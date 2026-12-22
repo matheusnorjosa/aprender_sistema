@@ -16,7 +16,6 @@ from __future__ import annotations
 # Normalize functions (moved from dat_ingest for decoupling)
 from .normalize import (
     hash_event_v2,
-    norm_text,
     normalize_date_field,
     normalize_email,
     normalize_project_alias,
@@ -30,7 +29,6 @@ from .normalize import (
 # Resolver functions (moved from dat_ingest for decoupling)
 from .resolvers import (
     normalize_projeto_name,
-    resolve_municipio,
     resolve_projeto,
     resolve_tipo_evento,
     resolve_user_by_email,
@@ -39,7 +37,6 @@ from .resolvers import (
 
 __all__ = [
     # Normalize
-    "norm_text",
     "normalize_sector",
     "normalize_project_alias",
     "split_municipios_super",
@@ -52,7 +49,6 @@ __all__ = [
     # Resolvers
     "resolve_user_by_email",
     "resolve_user_by_name",
-    "resolve_municipio",
     "resolve_projeto",
     "resolve_tipo_evento",
     "normalize_projeto_name",

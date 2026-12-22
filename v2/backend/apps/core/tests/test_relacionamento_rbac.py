@@ -32,6 +32,7 @@ from apps.core.models import (
     Gerencia,
     PermissaoFuncional,
     Usuario,
+    VisitaExpedicao,
 )
 from apps.core.rbac import CanAccessDemandasMunicipio, CanManageDemandasMunicipio
 from apps.core.rbac.policies import COMPOSITE_POLICY_KEYS, PUBLIC_POLICY_KEYS, resolve_public_policies, user_has_policy
@@ -179,7 +180,10 @@ def dados() -> dict[str, Any]:
         descricao="Texto da demanda",
         contato_cargo="Secretaria de Educacao",
     )
-    return {"categoria": categoria, "demanda": demanda}
+    visita = VisitaExpedicao.objects.create(parceiro="Parceiro Exemplo", data=timezone.localdate())
+    visita.municipios.create(municipio=demanda.municipio)
+    visita.etapas.create(numero=9, concluida_em=timezone.localdate())
+    return {"categoria": categoria, "demanda": demanda, "visita": visita}
 
 
 def _payload_de_criacao(dados: dict[str, Any]) -> dict[str, Any]:
@@ -200,6 +204,10 @@ ROTAS_DE_LEITURA = (
     lambda d: "/api/relacionamento/municipios/",
     lambda d: f"/api/relacionamento/municipios/{d['demanda'].municipio_id}/",
     lambda d: "/api/relacionamento/categorias/",
+    lambda d: "/api/relacionamento/expedicoes/",
+    lambda d: f"/api/relacionamento/expedicoes/{d['visita'].pk}/",
+    lambda d: "/api/relacionamento/expedicoes/boletim/",
+    lambda d: "/api/relacionamento/expedicoes/parceiros/",
 )
 
 # (método, url, corpo, status de quem pode)
@@ -214,6 +222,25 @@ ROTAS_DE_ESCRITA = (
     ),
     ("post", lambda d: "/api/relacionamento/categorias/", lambda d: {"nome": "Formacao"}, 201),
     ("patch", lambda d: f"/api/relacionamento/categorias/{d['categoria'].pk}/", lambda d: {"ativa": False}, 200),
+    (
+        "post",
+        lambda d: "/api/relacionamento/expedicoes/",
+        lambda d: {"parceiro": "Outro Parceiro", "municipios": [d["demanda"].municipio_id]},
+        201,
+    ),
+    ("patch", lambda d: f"/api/relacionamento/expedicoes/{d['visita'].pk}/", lambda d: {"parceiro": "Novo"}, 200),
+    (
+        "post",
+        lambda d: f"/api/relacionamento/expedicoes/{d['visita'].pk}/etapa/",
+        lambda d: {"numero": 1, "concluida_em": timezone.localdate().isoformat()},
+        200,
+    ),
+    (
+        "post",
+        lambda d: f"/api/relacionamento/expedicoes/{d['visita'].pk}/resultado/",
+        lambda d: {"municipio": d["demanda"].municipio_id, "resultado": "EM_NEGOCIACAO"},
+        200,
+    ),
 )
 
 
@@ -222,6 +249,8 @@ def _estado() -> tuple[Any, ...]:
         list(Demanda.objects.order_by("pk").values_list("pk", "situacao")),
         list(CategoriaDemanda.objects.order_by("pk").values_list("pk", "nome", "ativa")),
         EncaminhamentoDemanda.objects.count(),
+        list(VisitaExpedicao.objects.order_by("pk").values_list("pk", "parceiro", "municipios__resultado")),
+        VisitaExpedicao.objects.filter(etapas__numero=1).count(),
     )
 
 
@@ -289,16 +318,19 @@ def test_anonimo_nao_grava(rota: int, dados):
         ("put", "demandas/{demanda}/"),
         ("delete", "categorias/{categoria}/"),
         ("put", "categorias/{categoria}/"),
+        ("delete", "expedicoes/{visita}/"),
+        ("put", "expedicoes/{visita}/"),
     ],
 )
 def test_nao_existe_exclusao_nem_put(metodo: str, caminho: str, dados):
-    url = "/api/relacionamento/" + caminho.format(demanda=dados["demanda"].pk, categoria=dados["categoria"].pk)
+    url = "/api/relacionamento/" + caminho.format(**{nome: objeto.pk for nome, objeto in dados.items()})
 
     resposta = getattr(_cliente(_quem_registra()), metodo)(url, {}, format="json")
 
     assert resposta.status_code == 405
     assert Demanda.objects.filter(pk=dados["demanda"].pk).exists()
     assert CategoriaDemanda.objects.filter(pk=dados["categoria"].pk).exists()
+    assert VisitaExpedicao.objects.filter(pk=dados["visita"].pk).exists()
 
 
 # ----------------------------------------------------------------------------

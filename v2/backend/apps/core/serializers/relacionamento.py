@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from django.db.models import Prefetch, prefetch_related_objects
 from django.utils import timezone
 from rest_framework import serializers
+
+from drf_spectacular.utils import extend_schema_field
 
 from apps.core.models import (
     CategoriaDemanda,
@@ -25,9 +27,14 @@ from apps.core.models import (
     EncaminhamentoDemanda,
     Formacao,
     Municipio,
+    MunicipioDaVisita,
+    ProjetoGeral,
     Solicitacao,
     Usuario,
+    VisitaExpedicao,
+    VisitanteExpedicao,
 )
+from apps.core.models.relacionamento import ETAPA_RELATORIO, ETAPA_VISITA, ETAPAS_DA_VISITA
 from apps.core.services.relacionamento_historico import nome_do_produto, titulo_do_evento
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
@@ -359,3 +366,274 @@ class HistoricoMunicipioSerializer(serializers.Serializer):
     formacoes_por_ano = FormacaoPorAnoSerializer(many=True)
     eventos = EventoDoMunicipioSerializer(many=True)
     linha_do_tempo = ItemDaLinhaDoTempoSerializer(many=True)
+
+
+# ----------------------------------------------------------------------------
+# Expedição Aprender (21/12/2026). O nome do visitante só sai para quem escreve e some um ano depois da visita.
+# ----------------------------------------------------------------------------
+
+GUARDA_DO_NOME = timedelta(days=365)
+_DATA_FUTURA = "A data não pode ser no futuro."
+
+
+class ColecaoDaVisitaSerializer(serializers.ModelSerializer):
+    class Meta:  # type: ignore[misc]
+        model = ProjetoGeral
+        fields = ["id", "nome"]
+        read_only_fields = fields
+
+
+class MunicipioDaVisitaSerializer(serializers.ModelSerializer):
+    rotulo = serializers.SerializerMethodField()
+
+    class Meta:  # type: ignore[misc]
+        model = MunicipioDaVisita
+        fields = ["municipio", "rotulo", "resultado", "resultado_em"]
+        read_only_fields = fields
+
+    def get_rotulo(self, obj: MunicipioDaVisita) -> str:
+        return f"{obj.municipio.nome} · {obj.municipio.uf}"
+
+
+class VisitanteSerializer(serializers.ModelSerializer):
+    class Meta:  # type: ignore[misc]
+        model = VisitanteExpedicao
+        fields = ["nome", "cargo", "funcao", "municipio", "transporte"]
+        extra_kwargs = {
+            "nome": {"required": True, "allow_blank": False, **_mensagem("Informe o nome do visitante.")},
+            "cargo": _mensagem("Informe o cargo do visitante."),
+            "municipio": _mensagem("Escolha o município do visitante."),
+        }
+
+    def validate_nome(self, value: str) -> str:
+        return _sem_contato_pessoal(value)
+
+    def validate_cargo(self, value: str) -> str:
+        return _sem_contato_pessoal(value)
+
+    def validate_funcao(self, value: str) -> str:
+        return _sem_contato_pessoal(value)
+
+    def to_representation(self, instance: VisitanteExpedicao) -> dict[str, Any]:
+        dados = super().to_representation(instance)
+        if not self.context.get("pode_escrever"):
+            dados.pop("nome")
+        return dados
+
+
+class EtapaSerializer(serializers.Serializer):
+    numero = serializers.IntegerField()
+    titulo = serializers.CharField()
+    responsavel = serializers.CharField()
+    concluida_em = serializers.DateField(allow_null=True)
+
+
+class VisitaSerializer(serializers.ModelSerializer):
+    """Leitura da lista: sem visitantes, só quantos são."""
+
+    situacao = serializers.ChoiceField(
+        choices=["EM_PREPARACAO", "ADIADA", "CANCELADA", "REALIZADA", "CONCLUIDA"], read_only=True
+    )
+    etapa_atual = serializers.SerializerMethodField()
+    municipios = MunicipioDaVisitaSerializer(many=True, read_only=True)
+    total_visitantes = serializers.SerializerMethodField()
+
+    class Meta:  # type: ignore[misc]
+        model = VisitaExpedicao
+        fields = ["id", "parceiro", "data", "situacao", "etapa_atual", "municipios", "total_visitantes"]
+
+    def get_etapa_atual(self, obj: VisitaExpedicao) -> int | None:
+        """A primeira etapa pendente; `None` quando todas foram concluídas."""
+        concluidas = obj.concluidas
+        return next((n for n in range(1, len(ETAPAS_DA_VISITA) + 1) if n not in concluidas), None)
+
+    def get_total_visitantes(self, obj: VisitaExpedicao) -> int:
+        return len(obj.visitantes.all())
+
+
+class VisitaDetalheSerializer(VisitaSerializer):
+    colecoes = ColecaoDaVisitaSerializer(many=True, read_only=True)
+    visitantes = VisitanteSerializer(many=True, read_only=True)
+    etapas = serializers.SerializerMethodField()
+    registrada_por = serializers.SerializerMethodField()
+
+    class Meta(VisitaSerializer.Meta):  # type: ignore[misc]
+        fields = [
+            *VisitaSerializer.Meta.fields,
+            "colecoes",
+            "visitantes",
+            "etapas",
+            "relatorio",
+            "registrada_por",
+            "created_at",
+        ]
+
+    @extend_schema_field(EtapaSerializer(many=True))
+    def get_etapas(self, obj: VisitaExpedicao) -> list[dict[str, Any]]:
+        concluidas = {etapa.numero: etapa.concluida_em.isoformat() for etapa in obj.etapas.all()}
+        return [
+            {"numero": n, "titulo": titulo, "responsavel": responsavel, "concluida_em": concluidas.get(n)}
+            for n, (titulo, responsavel) in enumerate(ETAPAS_DA_VISITA, start=1)
+        ]
+
+    def get_registrada_por(self, obj: VisitaExpedicao) -> str:
+        return _nome(obj.registrada_por)
+
+
+class VisitaEscritaSerializer(serializers.ModelSerializer):
+    """Registrar e corrigir. `visitantes`, quando vem, é a lista inteira. A situação sai das etapas."""
+
+    municipios = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Municipio.objects.all(),
+        allow_empty=False,
+        error_messages={"required": "Escolha ao menos um município.", "empty": "Escolha ao menos um município."},
+    )
+    visitantes = VisitanteSerializer(many=True, required=False)
+
+    class Meta:  # type: ignore[misc]
+        model = VisitaExpedicao
+        fields = ["parceiro", "data", "colecoes", "municipios", "visitantes", "suspensao", "relatorio"]
+        extra_kwargs = {
+            "parceiro": _mensagem("Informe o parceiro."),
+            "colecoes": {"required": False, "allow_empty": True},
+        }
+
+    def validate_parceiro(self, value: str) -> str:
+        return _sem_contato_no_texto(value)
+
+    def validate_relatorio(self, value: str) -> str:
+        return _sem_contato_no_texto(value)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        visita: VisitaExpedicao | None = self.instance
+        hoje = timezone.localdate()
+        data = attrs["data"] if "data" in attrs else getattr(visita, "data", None)
+        erros: dict[str, str] = {}
+
+        inscritos = list(visita.municipios.all()) if visita else []
+        ids = {m.pk for m in attrs["municipios"]} if "municipios" in attrs else {m.municipio_id for m in inscritos}
+        if any(m.resultado and m.municipio_id not in ids for m in inscritos):
+            erros["municipios"] = "Um município com resultado marcado não pode sair da visita."
+
+        if "visitantes" in attrs:
+            de_onde = {v["municipio"].pk for v in attrs["visitantes"]}
+        else:
+            de_onde = {v.municipio_id for v in visita.visitantes.all()} if visita else set()
+        if de_onde - ids:
+            erros["visitantes"] = "Há visitante de um município que não está na visita."
+        elif attrs.get("visitantes") and (data or _registrada_em(visita)) <= hoje - GUARDA_DO_NOME:
+            erros["visitantes"] = "Esta visita tem mais de um ano: os nomes dos visitantes não são mais guardados."
+
+        concluidas = visita.concluidas if visita else set()
+        if ETAPA_VISITA in concluidas:
+            contratos = [m.resultado_em for m in inscritos if m.resultado_em]
+            if data is None or data > hoje:
+                erros["data"] = "A visita já aconteceu: informe a data em que ela foi."
+            elif contratos and data > min(contratos):
+                erros["data"] = "Há contrato fechado antes dessa data."
+            if attrs.get("suspensao"):
+                erros["suspensao"] = "A visita já aconteceu: não dá para adiar nem cancelar."
+        if ETAPA_RELATORIO in concluidas and not attrs.get("relatorio", "x"):
+            erros["relatorio"] = "A etapa do relatório está concluída: o texto não pode ficar vazio."
+        if erros:
+            raise serializers.ValidationError(erros)
+        return attrs
+
+    def to_representation(self, instance: VisitaExpedicao) -> dict[str, Any]:
+        return VisitaDetalheSerializer(instance, context=self.context).data
+
+
+def _registrada_em(visita: VisitaExpedicao | None) -> date:
+    return timezone.localtime(visita.created_at).date() if visita else timezone.localdate()
+
+
+class EtapaEscritaSerializer(serializers.Serializer):
+    """Concluir (com a data) ou reabrir (`null`) uma etapa. As etapas andam em qualquer ordem, menos a visita e o
+    relatório. Espera `context["visita"]`."""
+
+    numero = serializers.IntegerField(min_value=1, max_value=len(ETAPAS_DA_VISITA))
+    concluida_em = serializers.DateField(allow_null=True)
+
+    def validate_concluida_em(self, value: date | None) -> date | None:
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError(_DATA_FUTURA)
+        return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        erro = self._impedimento(self.context["visita"], attrs["numero"], concluir=attrs["concluida_em"] is not None)
+        if erro:
+            raise serializers.ValidationError({"numero": erro})
+        return attrs
+
+    def _impedimento(self, visita: VisitaExpedicao, numero: int, *, concluir: bool) -> str:
+        concluidas = visita.concluidas
+        if visita.suspensao == VisitaExpedicao.Suspensao.CANCELADA:
+            return "A visita está cancelada. Retome a visita antes de mudar as etapas."
+        if numero == ETAPA_VISITA and concluir:
+            if visita.suspensao:
+                return "A visita está adiada. Retome a visita antes de marcar que ela aconteceu."
+            if visita.data is None or visita.data > timezone.localdate():
+                return "Informe a data em que a visita aconteceu antes de concluir esta etapa."
+        elif numero == ETAPA_VISITA:
+            if ETAPA_RELATORIO in concluidas or any(m.resultado for m in visita.municipios.all()):
+                return "Reabra a etapa do relatório e limpe os resultados antes de reabrir a visita."
+        elif numero == ETAPA_RELATORIO and concluir:
+            if ETAPA_VISITA not in concluidas:
+                return "Conclua a etapa da visita antes do relatório."
+            if not visita.relatorio:
+                return "Escreva o relatório da visita antes de concluir esta etapa."
+        return ""
+
+
+class ResultadoEscritaSerializer(serializers.Serializer):
+    """Marcar (ou limpar, com texto vazio) o resultado de um município. Espera `context["visita"]`."""
+
+    municipio = serializers.IntegerField()
+    resultado = serializers.ChoiceField(choices=MunicipioDaVisita.Resultado.choices, allow_blank=True)
+    resultado_em = serializers.DateField(allow_null=True, required=False, default=None)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        visita: VisitaExpedicao = self.context["visita"]
+        if ETAPA_VISITA not in visita.concluidas:
+            raise serializers.ValidationError({"resultado": "O resultado entra depois que a visita acontece."})
+        if attrs["municipio"] not in {m.municipio_id for m in visita.municipios.all()}:
+            raise serializers.ValidationError({"municipio": "Esse município não está na visita."})
+        if attrs["resultado"] != MunicipioDaVisita.Resultado.FECHADO:
+            attrs["resultado_em"] = None
+            return attrs
+        dia: date | None = attrs["resultado_em"]
+        if dia is None:
+            raise serializers.ValidationError({"resultado_em": "Informe a data em que o contrato foi fechado."})
+        if dia > timezone.localdate():
+            raise serializers.ValidationError({"resultado_em": _DATA_FUTURA})
+        if visita.data and dia < visita.data:
+            raise serializers.ValidationError({"resultado_em": "O contrato não pode ser anterior à visita."})
+        return attrs
+
+
+class _ContagemDoBoletimSerializer(serializers.Serializer):
+    municipios = serializers.IntegerField()
+    fechados = serializers.IntegerField(help_text="Fechados em até um ano da visita.")
+    fechados_depois = serializers.IntegerField()
+    em_negociacao = serializers.IntegerField()
+    nao_fecharam = serializers.IntegerField()
+    sem_resultado = serializers.IntegerField()
+    conversao = serializers.IntegerField(allow_null=True, help_text="% de fechados em até um ano.")
+
+
+class VisitaDoBoletimSerializer(_ContagemDoBoletimSerializer):
+    id = serializers.IntegerField()
+    parceiro = serializers.CharField()
+    data = serializers.DateField()
+    apuracao_ate = serializers.DateField()
+
+
+class TotalDoBoletimSerializer(_ContagemDoBoletimSerializer):
+    visitas = serializers.IntegerField()
+
+
+class BoletimSerializer(serializers.Serializer):
+    ano = serializers.IntegerField()
+    total = TotalDoBoletimSerializer()
+    visitas = VisitaDoBoletimSerializer(many=True)

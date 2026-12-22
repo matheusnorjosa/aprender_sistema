@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Exists, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -29,18 +29,34 @@ from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 
-from apps.core.models import AuditLog, CategoriaDemanda, Demanda, EncaminhamentoDemanda, Municipio
+from apps.core.models import (
+    AuditLog,
+    CategoriaDemanda,
+    Demanda,
+    EncaminhamentoDemanda,
+    Municipio,
+    MunicipioDaVisita,
+    VisitaExpedicao,
+    VisitanteExpedicao,
+)
+from apps.core.models.relacionamento import ETAPA_VISITA
 from apps.core.rbac import CanAccessDemandasMunicipio, CanManageDemandasMunicipio
 from apps.core.rbac.policies import user_has_policy
 from apps.core.serializers.organizacao import MunicipioOptionSerializer
 from apps.core.serializers.relacionamento import (
     CATEGORIA_REPETIDA,
+    BoletimSerializer,
     CategoriaDemandaSerializer,
     DemandaDetalheSerializer,
     DemandaEscritaSerializer,
     DemandaSerializer,
     EncaminhamentoDemandaSerializer,
+    EtapaEscritaSerializer,
     HistoricoMunicipioSerializer,
+    ResultadoEscritaSerializer,
+    VisitaDetalheSerializer,
+    VisitaEscritaSerializer,
+    VisitaSerializer,
     linha_do_tempo,
 )
 from apps.core.services.audit import registrar_auditoria
@@ -150,7 +166,7 @@ class _RelacionamentoViewSet(viewsets.GenericViewSet):
     """Leitura para as ações de `LEITURA`; qualquer outra (inclusive método sem rota) exige escrever."""
 
     http_method_names = ["get", "post", "patch", "head", "options"]
-    LEITURA = frozenset({"list", "retrieve", "resumo", "relatorio"})
+    LEITURA = frozenset({"list", "retrieve", "resumo", "relatorio", "boletim", "parceiros"})
 
     def get_permissions(self) -> list[Any]:
         # Os @action não declaram permission_classes: quem decide é só este método.
@@ -429,3 +445,207 @@ class MunicipioHistoricoViewSet(mixins.RetrieveModelMixin, _RelacionamentoViewSe
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         historico = historico_do_municipio(self.get_object())
         return Response(HistoricoMunicipioSerializer(historico, context=self.get_serializer_context()).data)
+
+
+UM_ANO = timedelta(days=365)  # a venda conta como resultado da visita até um ano depois
+
+
+def _contagem(municipios: list[tuple[date, MunicipioDaVisita]]) -> dict[str, int | None]:
+    """Uma linha do boletim, a partir de (data da visita, município)."""
+    Resultado = MunicipioDaVisita.Resultado
+    por_resultado = {r: sum(m.resultado == r for _, m in municipios) for r in ("", *Resultado.values)}
+    no_prazo = sum(m.resultado_em is not None and m.resultado_em <= dia + UM_ANO for dia, m in municipios)
+    return {
+        "municipios": len(municipios),
+        "fechados": no_prazo,
+        "fechados_depois": por_resultado[Resultado.FECHADO] - no_prazo,
+        "em_negociacao": por_resultado[Resultado.EM_NEGOCIACAO],
+        "nao_fecharam": por_resultado[Resultado.NAO_FECHOU],
+        "sem_resultado": por_resultado[""],
+        "conversao": round(100 * no_prazo / len(municipios)) if municipios else None,
+    }
+
+
+class ExpedicaoViewSet(
+    LockOnWriteMixin,
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    _RelacionamentoViewSet,
+):
+    """Expedição Aprender: as visitas de municípios à Aprender (fatia 3, 21/12/2026)."""
+
+    queryset = VisitaExpedicao.objects.select_related("registrada_por")
+    # ponytail: sem página; são até 3 visitas por mês. Se passar de algumas centenas, paginar.
+    pagination_class = None
+
+    def get_queryset(self) -> QuerySet[VisitaExpedicao]:
+        return (
+            super()
+            .get_queryset()  # PATCH trava a linha (LockOnWriteMixin)
+            .prefetch_related(
+                "etapas",
+                "visitantes",
+                "colecoes",
+                Prefetch("municipios", queryset=MunicipioDaVisita.objects.select_related("municipio")),
+            )
+        )
+
+    def get_serializer_class(self) -> Any:
+        if self.action in ("create", "partial_update"):
+            return VisitaEscritaSerializer
+        return VisitaSerializer if self.action == "list" else VisitaDetalheSerializer
+
+    def _gravar_listas(self, visita: VisitaExpedicao, dados: dict[str, Any]) -> list[str]:
+        """Municípios (sem perder o resultado de quem fica), visitantes e coleções. Devolve o que mudou."""
+        mudados: list[str] = []
+        if "municipios" in dados:
+            novos = {m.pk for m in dados["municipios"]}
+            atuais = {m.municipio_id for m in visita.municipios.all()}
+            if novos != atuais:
+                visita.municipios.exclude(municipio_id__in=novos).delete()
+                MunicipioDaVisita.objects.bulk_create(
+                    MunicipioDaVisita(visita=visita, municipio_id=pk) for pk in sorted(novos - atuais)
+                )
+                mudados.append("municipios")
+        if "visitantes" in dados:
+            lista = [VisitanteExpedicao(visita=visita, **v) for v in dados["visitantes"]]
+            campos = ("nome", "cargo", "funcao", "municipio_id", "transporte")
+            if [[getattr(v, c) for c in campos] for v in lista] != [
+                [getattr(v, c) for c in campos] for v in visita.visitantes.all()
+            ]:
+                visita.visitantes.all().delete()
+                VisitanteExpedicao.objects.bulk_create(lista)
+                mudados.append("visitantes")
+        if "colecoes" in dados and {c.pk for c in dados["colecoes"]} != {c.pk for c in visita.colecoes.all()}:
+            visita.colecoes.set(dados["colecoes"])
+            mudados.append("colecoes")
+        return mudados
+
+    def _reler(self, visita: VisitaExpedicao) -> VisitaExpedicao:
+        """Sem o que estava guardado em memória: a resposta é o que ficou no banco."""
+        return VisitaExpedicao.objects.select_related("registrada_por").get(pk=visita.pk)
+
+    @transaction.atomic
+    def perform_create(self, serializer: VisitaEscritaSerializer) -> None:
+        dados = dict(serializer.validated_data)
+        listas = {campo: dados.pop(campo) for campo in ("municipios", "visitantes", "colecoes") if campo in dados}
+        visita = VisitaExpedicao.objects.create(**dados, registrada_por=self.request.user)
+        self._gravar_listas(visita, listas)
+        self._auditar(
+            AuditLog.Action.CREATE,
+            "VisitaExpedicao",
+            visita_id=visita.pk,
+            municipios=sorted(m.pk for m in listas["municipios"]),
+            visitantes=len(listas.get("visitantes", [])),
+        )
+        serializer.instance = self._reler(visita)
+
+    def perform_update(self, serializer: VisitaEscritaSerializer) -> None:
+        """Sem mudança real, não grava nada. Já vem em transação (LockOnWriteMixin)."""
+        visita: VisitaExpedicao = serializer.instance
+        dados = dict(serializer.validated_data)
+        listas = {campo: dados.pop(campo) for campo in ("municipios", "visitantes", "colecoes") if campo in dados}
+        mudados = [campo for campo, valor in dados.items() if getattr(visita, campo) != valor]
+        for campo in mudados:
+            setattr(visita, campo, dados[campo])
+        mudados += self._gravar_listas(visita, listas)
+        if not mudados:
+            return
+        visita.save()
+        extra = {"suspensao": visita.suspensao} if "suspensao" in mudados else {}
+        self._auditar(AuditLog.Action.UPDATE, "VisitaExpedicao", visita_id=visita.pk, campos=mudados, **extra)
+        serializer.instance = self._reler(visita)
+
+    def _visita_travada(self) -> VisitaExpedicao:
+        """Para os POST de detalhe, que o LockOnWriteMixin não trava. Chamar dentro de uma transação."""
+        visita = self.get_object()
+        return VisitaExpedicao.objects.select_for_update().get(pk=visita.pk)
+
+    def _detalhe(self, visita: VisitaExpedicao) -> Response:
+        return Response(VisitaDetalheSerializer(self._reler(visita), context=self.get_serializer_context()).data)
+
+    @extend_schema(
+        request=EtapaEscritaSerializer, responses=VisitaDetalheSerializer, summary="Concluir ou reabrir uma etapa"
+    )
+    @action(detail=True, methods=["post"])
+    def etapa(self, request: Request, pk: str | None = None) -> Response:
+        with transaction.atomic():
+            visita = self._visita_travada()
+            serializer = EtapaEscritaSerializer(data=request.data, context={"visita": visita})
+            serializer.is_valid(raise_exception=True)
+            numero, dia = serializer.validated_data["numero"], serializer.validated_data["concluida_em"]
+            if dia is None:
+                visita.etapas.filter(numero=numero).delete()
+            else:
+                visita.etapas.update_or_create(numero=numero, defaults={"concluida_em": dia})
+            self._auditar(
+                AuditLog.Action.UPDATE, "VisitaExpedicao", visita_id=visita.pk, etapa=numero, concluida=dia is not None
+            )
+        return self._detalhe(visita)
+
+    @extend_schema(
+        request=ResultadoEscritaSerializer,
+        responses=VisitaDetalheSerializer,
+        summary="Marcar o resultado de um município da visita",
+    )
+    @action(detail=True, methods=["post"])
+    def resultado(self, request: Request, pk: str | None = None) -> Response:
+        with transaction.atomic():
+            visita = self._visita_travada()
+            serializer = ResultadoEscritaSerializer(data=request.data, context={"visita": visita})
+            serializer.is_valid(raise_exception=True)
+            dados = serializer.validated_data
+            visita.municipios.filter(municipio_id=dados["municipio"]).update(
+                resultado=dados["resultado"], resultado_em=dados["resultado_em"]
+            )
+            self._auditar(
+                AuditLog.Action.UPDATE,
+                "VisitaExpedicao",
+                visita_id=visita.pk,
+                municipio_id=dados["municipio"],
+                resultado=dados["resultado"],
+            )
+        return self._detalhe(visita)
+
+    @extend_schema(
+        responses={200: {"type": "array", "items": {"type": "string"}}}, summary="Os parceiros já usados nas visitas"
+    )
+    @action(detail=False, methods=["get"])
+    def parceiros(self, request: Request) -> Response:
+        nomes = VisitaExpedicao.objects.order_by("parceiro").values_list("parceiro", flat=True).distinct()
+        return Response(list(nomes))
+
+    @extend_schema(
+        parameters=[OpenApiParameter("ano", int, description="Ano da visita; sem ele, o ano corrente.")],
+        responses=BoletimSerializer,
+        summary="Boletim de eficiência das visitas do ano",
+    )
+    @action(detail=False, methods=["get"])
+    def boletim(self, request: Request) -> Response:
+        """Só as visitas que aconteceram. Um município que veio em duas visitas conta nas duas."""
+        texto = request.query_params.get("ano") or str(timezone.localdate().year)
+        if not (texto.isascii() and texto.isdecimal() and 2000 <= int(texto[:9]) <= 2100):
+            raise ValidationError({"ano": ["Informe um ano entre 2000 e 2100."]})
+        visitas = self.get_queryset().filter(etapas__numero=ETAPA_VISITA, data__year=int(texto)).order_by("data", "id")
+        linhas = [
+            (visita, visita.data, [(visita.data, m) for m in visita.municipios.all()])
+            for visita in visitas
+            if visita.data  # o filtro do ano já garante; aqui é para o verificador de tipos
+        ]
+        boletim = {
+            "ano": int(texto),
+            "total": {"visitas": len(linhas), **_contagem([par for _, _, pares in linhas for par in pares])},
+            "visitas": [
+                {
+                    "id": visita.pk,
+                    "parceiro": visita.parceiro,
+                    "data": dia,
+                    "apuracao_ate": dia + UM_ANO,
+                    **_contagem(pares),
+                }
+                for visita, dia, pares in linhas
+            ],
+        }
+        return Response(BoletimSerializer(boletim).data)

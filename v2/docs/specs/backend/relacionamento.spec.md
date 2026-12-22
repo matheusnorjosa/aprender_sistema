@@ -1,5 +1,5 @@
 ---
-title: Relacionamento (demandas dos municípios e categorias)
+title: Relacionamento (demandas dos municípios, categorias e Expedição Aprender)
 status: canonical
 last_verified: 2026-12-21
 sources_of_truth:
@@ -12,6 +12,7 @@ sources_of_truth:
   - v2/backend/apps/core/tests/test_relacionamento_api.py
   - v2/backend/apps/core/tests/test_relacionamento_rbac.py
   - v2/backend/apps/core/tests/test_relacionamento_municipio.py
+  - v2/backend/apps/core/tests/test_relacionamento_expedicao.py
 owner: backend
 related:
   - ../INDEX_SDD.md
@@ -58,6 +59,8 @@ interna das demandas.
 | GET `/api/relacionamento/municipios/` | leitura | os municípios da busca, `[{id, nome, uf}]` em ordem de nome, sem paginação: só os que têm compra válida (ativa e com quantidade, a regra de `municipios_liberados`) ou alguma demanda; o inativo também entra (Matheus, 21/12/2026). Uma consulta |
 | GET `/api/relacionamento/municipios/{id}/` | leitura | o histórico do município (seção abaixo); não há escrita |
 | GET `/api/relacionamento/categorias/` | leitura | paginada, ordem alfabética, com `total_demandas` |
+| GET `/api/relacionamento/expedicoes/`, `/{id}/`, `/boletim/`, `/parceiros/` | leitura | a Expedição Aprender (seção própria abaixo) |
+| POST `/api/relacionamento/expedicoes/`, PATCH `/{id}/`, POST `/{id}/etapa/` e `/{id}/resultado/` | escrita | respondem o detalhe da visita |
 | POST `/api/relacionamento/categorias/`, PATCH `/api/relacionamento/categorias/{id}/` `{nome, ativa}` | escrita | |
 
 Não há DELETE nem PUT (405 para quem escreve).
@@ -176,8 +179,45 @@ formadores), qualquer que seja o número de linhas.
 - **Nunca sai**: `observacoes` (da compra, do plano e do evento), `local`, e-mail, convidados, quem gravou
   (`created_by`) e login. Os testes procuram esses textos no JSON inteiro.
 
+## Expedição Aprender
+
+As visitas de municípios à Aprender (fatia 3; desenho aprovado por Matheus em 21/12/2026). Mesmas policies das
+demandas, sem capacidade nova. Uma visita não se apaga: cancela-se.
+
+| Rota (`/api/relacionamento/expedicoes/…`) | O que faz |
+|---|---|
+| GET `` | todas, sem paginação, sem data primeiro e depois da mais nova à mais antiga; sem nomes, só `total_visitantes` |
+| POST ``, PATCH `{id}/` | `parceiro`, `data`, `colecoes` (ids), `municipios` (ids), `visitantes`, `suspensao`, `relatorio`. As listas, quando vêm, são a lista inteira |
+| GET `{id}/` | a visita com `colecoes`, `visitantes`, `etapas` (as 10, com título e responsável), `relatorio`, `registrada_por` |
+| POST `{id}/etapa/` `{numero, concluida_em}` | conclui a etapa na data; `null` reabre |
+| POST `{id}/resultado/` `{municipio, resultado, resultado_em}` | marca o resultado do município; texto vazio limpa |
+| GET `boletim/?ano=AAAA` | a eficiência das visitas do ano (sem `ano`, o corrente; 2000 a 2100) |
+| GET `parceiros/` | os nomes já usados, para sugerir |
+
+- **`parceiro` é texto**: o sistema não tem o cadastro de parceiros, e por isso não confere a área deles.
+- **Municípios**: qualquer um, também quem nunca comprou (a visita é de captação). Ao menos um.
+- **`situacao`** (só leitura) sai das etapas e de `suspensao`: `CONCLUIDA` (etapa 10), `REALIZADA` (etapa 9), senão
+  `ADIADA`, `CANCELADA` ou `EM_PREPARACAO`.
+- **Etapas** em qualquer ordem, menos duas. A 9 (a visita) exige data que já chegou e visita não suspensa; a 10 (o
+  relatório) exige a 9 e o texto do relatório. Visita cancelada não muda de etapa; adiada continua em preparação.
+- **Visita realizada** não perde a data, não vai para o futuro e não é adiada nem cancelada. A etapa 9 só reabre sem
+  relatório concluído e sem resultado marcado.
+- **Resultado** é marcado à mão (não vem das compras), depois da visita. `FECHADO` exige a data, entre a visita e
+  hoje; `EM_NEGOCIACAO` e `NAO_FECHOU` não têm data. Município com resultado não sai da visita.
+- **Boletim**: só visitas realizadas. `fechados` conta contrato em até 365 dias da visita; depois disso é
+  `fechados_depois` e não entra na `conversao`. Município que veio em duas visitas conta nas duas.
+- **Visitantes** (nome, cargo, função, município, transporte): telefone, e-mail e CPF nunca, como no contato da
+  demanda. **Quem só lê não recebe `nome`.** A tarefa diária `apagar_nomes_de_visitantes` (03:30) apaga o nome 365
+  dias depois da visita (sem data, do registro) e deixa cargo, função e município. Visita mais antiga que isso não
+  aceita visitantes.
+- **AuditLog** (`VisitaExpedicao`): ids, contagens, escolhas e nomes dos campos. Nunca nome, parceiro ou relatório.
+
+Fora desta entrega: área do parceiro, hospedagem, brindes e acesso do parceiro ao sistema.
+
 ## Pontos de atenção
 
+- O relatório da visita é texto livre e não tem prazo de guarda: o servidor recusa telefone, e-mail e CPF, mas não
+  reconhece nome de pessoa.
 - O nome de quem registrou ou corrigiu fica escrito no texto da linha do tempo: a anonimização da conta
   (`services/anonimizacao.py`) não reescreve esse texto.
 - O nome e o cargo do contato no município são dado pessoal de terceiro, sem prazo de retenção definido.

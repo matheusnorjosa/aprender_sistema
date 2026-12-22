@@ -118,6 +118,23 @@ def purge_old_audit_logs() -> dict[str, Any]:
     return {"deleted": deleted, "retention_days": days}
 
 
+@shared_task
+def apagar_nomes_de_visitantes() -> dict[str, int]:
+    """LGPD (decisão de 21/12/2026): um ano depois da visita da Expedição, o nome do visitante some; ficam o cargo e
+    o município. Visita sem data conta do dia em que foi registrada. Idempotente. Diária, 03:30."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from apps.core.models import VisitanteExpedicao
+    from apps.core.serializers.relacionamento import GUARDA_DO_NOME
+
+    limite = timezone.localdate() - GUARDA_DO_NOME
+    vencidas = Q(visita__data__lte=limite) | Q(visita__data__isnull=True, visita__created_at__date__lte=limite)
+    apagados = VisitanteExpedicao.objects.filter(vencidas).exclude(nome="").update(nome="")
+    logger.info("apagar_nomes_de_visitantes: %d nome(s) apagado(s)", apagados)
+    return {"apagados": apagados}
+
+
 @shared_task(name="apps.core.tasks.probe_google_credentials")
 def probe_google_credentials() -> dict[str, int]:
     """Verificação DIÁRIA das credenciais Google (#2039): força o refresh de cada uma.

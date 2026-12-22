@@ -4,6 +4,10 @@
  * A rota `/integra/*` é aberta pelo AppRoutes só com a policy `access_integra` (o gate está em
  * `AppRoutes.access-by-profile.test.tsx`); aqui a moldura é montada direto.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -32,7 +36,23 @@ function renderIntegra(rota: string, policies: readonly string[] = POLICIES_DA_S
   );
 }
 
+const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../integra.css'), 'utf-8');
+
 describe('Integra — moldura e página', { timeout: 60000 }, () => {
+  test('o cabeçalho preso das tabelas longas para abaixo da faixa: a moldura guarda a altura medida dela', async () => {
+    const altura = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(58);
+    renderIntegra('/integra');
+    const faixa = (await screen.findByText('DADOS SIMULADOS')).closest('p')!;
+    altura.mockRestore();
+    expect(faixa.closest<HTMLElement>('.integra')!.style.getPropertyValue('--integra-altura-faixa')).toBe('58px');
+    expect(css).toMatch(/@media screen[^{]*\{[^@]*\.integra-cabecalho-preso \.ant-table-thead > tr > th \{\s*position: sticky;[^}]*var\(--integra-altura-faixa/);
+  });
+
+  test('o título focado só por programa não mostra contorno; o dos links continua', () => {
+    expect(css).toMatch(/\.integra h1\[tabindex='-1'\]:focus \{\s*outline: none;/);
+    expect(css).toMatch(/\.integra a:focus-visible,[^{]*\{\s*outline: 2px solid/);
+  });
+
   test('a faixa DADOS SIMULADOS aparece como nota em toda tela da Integra', async () => {
     for (const rota of ['/integra', '/integra/ica', '/integra/semaforo', '/integra/deslocamento', '/integra/para-validar']) {
       const { unmount } = render(

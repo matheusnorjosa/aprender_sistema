@@ -12,7 +12,7 @@ import type { Pessoa } from '../dados/tipos';
 import type { ChavePerfil } from './navegacao';
 import { SEMENTE_SEMAFORO, type CicloAvaliado, type DadosSemaforo, type MunicipioSemaforo, type SituacaoMunicipio } from './dados';
 import { emDiaUtil, estadoDaTarefa, mudancaEntreCiclos, somarDiasUteis } from './regras';
-import type { Ciclo, Cor, DecisaoComite, Indicador, Mudanca, ResultadoCor } from './tipos';
+import type { Ciclo, Cor, CorIndicador, DecisaoComite, Indicador, Mudanca, ResultadoCor } from './tipos';
 
 export interface CicloNaRede {
   ciclo: Ciclo;
@@ -94,7 +94,7 @@ export interface QuadroDaRede {
   provisorio_desde: string | null;
 }
 
-const CURTO: Record<Indicador, (texto: string) => string> = {
+const CURTO: Record<Indicador, (texto: string, cor: CorIndicador) => string> = {
   media_pesquisa: (t) => `média ${t}`,
   nps: (t) => `NPS ${t}`,
   cronograma: (t) => `cronograma ${t}`,
@@ -102,7 +102,8 @@ const CURTO: Record<Indicador, (texto: string) => string> = {
   // de 2 para cima, o número fica ("2 reclamações").
   ocorrencias: (t) =>
     t.replace(/^1 reclamação/, 'reclamação').replace(/\bleves?\b/, (l) => (l === 'leve' ? 'ocorrência leve' : 'ocorrências leves')),
-  resposta_pesquisa: () => 'sem resposta',
+  // `corRespostaPesquisa`: o vermelho é o 2º ciclo seguido.
+  resposta_pesquisa: (_t, cor) => (cor === 'vermelho' ? '2 ciclos sem resposta' : '1 ciclo sem resposta'),
 };
 
 /** O motivo do quadro (T5-04): o indicador que decidiu, a contagem quando foram vários, ou a decisão do Comitê. */
@@ -112,7 +113,7 @@ export function motivoCurto(cor: Cor, r: ResultadoCor): string | null {
   if (r.em_recuperacao) return 'em recuperação';
   if (r.decisivos.length > 1) return `${r.decisivos.length} ${r.motivo === 'indicador_vermelho' ? 'vermelhos' : 'amarelos'}`;
   const decisivo = r.avaliacoes.find((a) => a.indicador === r.decisivos[0]);
-  return decisivo ? CURTO[decisivo.indicador](decisivo.texto) : null;
+  return decisivo ? CURTO[decisivo.indicador](decisivo.texto, decisivo.cor) : null;
 }
 
 const GRAVIDADE: Record<Cor, number> = { vermelho: 0, amarelo: 1, verde: 2 };

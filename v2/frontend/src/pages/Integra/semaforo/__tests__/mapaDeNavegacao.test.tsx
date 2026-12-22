@@ -299,6 +299,7 @@ describe('Semáforo — item ativo fora da porta', { timeout: 60000 }, () => {
     ['relacionamento', 'ocorrencia/nova', 'ocorrencia'],
     ['spe', 'configuracoes/cadastro', 'administracao'],
     ['pedagogica', 'pedagogica/relatorios', 'relatorios'],
+    ['pedagogica', 'pedagogica/relatorios/3', 'relatorios'],
     ['pedagogica', 'pedagogica', 'pedagogica'],
     ['coordenador', 'coordenador/resultados', 'resultados'],
     // O "Registrar" do coordenador e do formador é a Tela 7.2, não a Tela 9 da gestora.
@@ -331,6 +332,7 @@ describe('Semáforo — item ativo fora da porta', { timeout: 60000 }, () => {
     expect(perfilDaRota('pesquisa')).toBe('articulador');
     expect(perfilDaRota(`municipio/${FICHA}`)).toBe('gestora_referencia');
     expect(perfilDaRota('pedagogica/relatorios')).toBe('pedagogica');
+    expect(perfilDaRota('pedagogica/relatorios/3')).toBe('pedagogica');
     expect(perfilDaRota('')).toBe('spe');
     expect(perfilDaRota('configuracoes/parametros')).toBe('spe');
     // As rotas antigas: o endereço `relatorio-mensal` é a porta do coordenador; `lider`, a tela da SPE.

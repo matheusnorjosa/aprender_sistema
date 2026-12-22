@@ -160,7 +160,7 @@ const ACENDE: readonly (readonly [RegExp, readonly ChaveItem[]])[] = [
   [/^escuta\/nova$/, ['registrar']],
   [/^ocorrencia\/nova$/, ['ocorrencia', 'registrar']],
   [/^ocorrencias$/, ['ocorrencias']],
-  [/^pedagogica\/relatorios$/, ['relatorios']],
+  [/^pedagogica\/relatorios(\/|$)/, ['relatorios']],
   [/^pedagogica$/, ['pedagogica']],
   [/^coordenador\/resultados$/, ['resultados']],
   [/^coordenador\/registrar$/, ['registrarCiclo']],
@@ -366,6 +366,8 @@ export const TELAS_DO_DESENHO = {
   },
   // Sem desenho no PDF (X-04): a zona 4 da Tela 6 com todos os ciclos do ano.
   relatorios: { titulo: 'Relatórios do ciclo' },
+  // Também sem desenho: a Tela 7.3 só para leitura, aberta da lista de relatórios.
+  relatorioLeitura: { titulo: 'Relatório do ciclo do coordenador' },
 } as const satisfies Record<string, DadosDaTela>;
 
 /** As telas da seção 2.1 que ainda não existem no protótipo (o marco vem do plano aprovado, seção 6 da especificação). */

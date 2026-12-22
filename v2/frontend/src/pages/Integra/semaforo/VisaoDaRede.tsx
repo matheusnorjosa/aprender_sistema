@@ -14,12 +14,13 @@
  * (14/12/2026).
  */
 import { useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import { Grid } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
-import { formatarDia } from '../ica/componentes/estilos';
+import { CLASSE_CAMPO, formatarDia } from '../ica/componentes/estilos';
 import { useMunicipiosInativos } from '../dados/municipiosInativos';
+import { semAcento } from '../../Relacionamento/comum';
 import MarcaMunicipioInativo, { MarcaInativoNoControle, TEXTO_INATIVO } from '../MarcaMunicipioInativo';
 import { VISUAL_SEMAFORO } from '../visual';
 import { coordenadoresDoMunicipio, nomeDoMunicipio } from './componentes/corEAlerta';
@@ -258,7 +259,7 @@ function CorDaLinha({ q }: { q: QuadroDaRede }): JSX.Element {
  * 576 px, inteira de 992 px para cima (a 768, Gestora e Coordenador vão para a linha expandida); abaixo de 576, um
  * cartão por município com os mesmos rótulos (4.2).
  */
-function ListaDaRede({ quadros }: { quadros: readonly QuadroDaRede[] }): JSX.Element {
+function ListaDaRede({ quadros, vazio }: { quadros: readonly QuadroDaRede[]; vazio: string }): JSX.Element {
   const { dados } = useSemaforoDemo();
   const celular = Grid.useBreakpoint().sm !== true;
   const gestora = (m: MunicipioSemaforo): string => dados.pessoas.find((p) => p.id === m.gestora_referencia)?.nome ?? '—';
@@ -275,7 +276,7 @@ function ListaDaRede({ quadros }: { quadros: readonly QuadroDaRede[] }): JSX.Ele
     { titulo: 'Coordenador', valor: (q) => coordenadores(q.municipio), coluna: { responsive: VISIVEL_A_PARTIR.lg } },
   ];
 
-  if (quadros.length === 0) return <p className="m-0">Nenhum município com esses filtros.</p>;
+  if (quadros.length === 0) return <p className="m-0">{vazio}</p>;
   if (celular) {
     return (
       <ul aria-label="Municípios da rede" className="m-0 list-none space-y-2 p-0">
@@ -490,7 +491,7 @@ const CORES_DO_FILTRO = [
   ['verde', 'Verde'],
 ] as const;
 
-/** A rede publicada (Tela 5); com `somenteLista`, a tela Municípios: só os filtros e a lista (X-02). */
+/** A rede publicada (Tela 5); com `somenteLista`, a tela Municípios: só a busca, os filtros e a lista (X-02). */
 export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: boolean }): JSX.Element {
   const { dados, situacoes } = useSemaforoDemo();
   const [busca, setBusca] = useSearchParams();
@@ -526,6 +527,16 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
     );
   };
 
+  // A busca por nome só na tela Municípios, que mostra a lista inteira. O campo não é controlado: o endereço só muda
+  // depois da tecla, e controlado por ele o campo perderia letras. Quando o endereço muda por fora (o menu, ou o
+  // "voltar" do navegador com o foco ainda no campo), acerta.
+  const nome = somenteLista ? (busca.get('nome') ?? '') : '';
+  const campoNome = useRef<HTMLInputElement>(null);
+  const tipo = useNavigationType();
+  useEffect(() => {
+    if (campoNome.current && (tipo === 'POP' || campoNome.current !== document.activeElement)) campoNome.current.value = nome;
+  }, [nome, tipo]);
+
   if (!ciclo) return <p className="m-0">Nenhum ciclo publicado ainda.</p>;
 
   // Decisão de 04/12: todas as gestoras consultam a rede inteira, com o filtro "Gestora de referência" (antes, a gestora
@@ -542,7 +553,9 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
     (!filtro.coordenador || m.projetos.some((p) => String(p.coordenador) === filtro.coordenador)) &&
     (!filtro.projeto || m.projetos.some((p) => p.nome === filtro.projeto)) &&
     (!filtro.uf || m.uf === filtro.uf);
-  const visiveis = retrato.filter((q) => daRede(q.municipio) && (!filtro.cor || q.cor === filtro.cor));
+  const visiveis = retrato.filter(
+    (q) => daRede(q.municipio) && (!filtro.cor || q.cor === filtro.cor) && semAcento(nomeDoMunicipio(q.municipio)).includes(semAcento(nome.trim())),
+  );
   const lista = somenteLista || busca.get('modo') === 'lista';
   const todos = busca.get('todos') === '1';
   const temAnterior = publicados.indexOf(ciclo) < publicados.length - 1;
@@ -565,6 +578,7 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
   ];
   const contagem = (cor: 'verde' | 'amarelo' | 'vermelho'): number => visiveis.filter((q) => q.cor === cor).length;
   const n = visiveis.length;
+  const vazio = nome.trim() ? 'Nenhum município com essa busca e esses filtros.' : 'Nenhum município com esses filtros.';
 
   return (
     <div>
@@ -579,12 +593,28 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
         {!somenteLista && <MosaicoOuLista lista={lista} aoTrocar={(ehLista) => mudar('modo', ehLista ? 'lista' : null, true)} />}
       </div>
       <div className="mt-3">
+        {somenteLista && (
+          <div className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center">
+            <label htmlFor="rede-nome" className="shrink-0 text-sm" style={{ color: tons.neutro.texto }}>
+              Buscar município
+            </label>
+            <input
+              ref={campoNome}
+              id="rede-nome"
+              type="search"
+              autoComplete="off"
+              className={`${CLASSE_CAMPO} min-h-10 sm:max-w-xs`}
+              defaultValue={nome}
+              onChange={(e) => mudar('nome', e.target.value)}
+            />
+          </div>
+        )}
         <LinhaDeFiltros filtros={filtros} />
       </div>
       {/* WCAG 4.1.3: o foco fica no filtro, e o leitor de tela ouve o resultado. */}
       <p role="status" className="sr-only">
         {n === 0
-          ? 'Nenhum município com esses filtros.'
+          ? vazio
           : `${n} ${n === 1 ? 'município' : 'municípios'}: ${contagem('vermelho')} no vermelho, ${contagem('amarelo')} no amarelo, ${contagem('verde')} no verde.`}
       </p>
 
@@ -617,10 +647,10 @@ export default function VisaoDaRede({ somenteLista = false }: { somenteLista?: b
                 </p>
               )}
               {somenteLista ? (
-                <ListaDaRede quadros={visiveis} />
+                <ListaDaRede quadros={visiveis} vazio={vazio} />
               ) : (
                 <AteVerTodos quadros={visiveis} todos={todos}>
-                  {(mostrados) => <ListaDaRede quadros={mostrados} />}
+                  {(mostrados) => <ListaDaRede quadros={mostrados} vazio={vazio} />}
                 </AteVerTodos>
               )}
             </>

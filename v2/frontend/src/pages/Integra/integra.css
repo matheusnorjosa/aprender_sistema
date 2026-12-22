@@ -15,6 +15,14 @@
 }
 
 /*
+ * O título que recebe o foco só por programa, na troca de tela (IntegraLayout), sem o contorno do navegador: ele não é
+ * um controle e não entra no Tab. O foco continua nele, para o leitor de tela.
+ */
+.integra h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+/*
  * No Semáforo, o anel de foco do antd sai do `colorPrimaryBorder` do tema (#7dad88, 2,56:1 no branco; a WCAG 1.4.11
  * pede 3:1). O mesmo verde-escuro dos links. Especificidade 0,4,0: vence o `:where(.css-…).ant-btn:…:focus-visible` e o
  * `:where(.css-…).ant-table-wrapper .ant-table-row-expand-icon:focus-visible` (o "+" das linhas da tabela).
@@ -277,6 +285,31 @@ html:has(.integra) {
 @media (min-width: 768px) {
   html:has(.integra) {
     scroll-padding-top: 4rem;
+  }
+}
+
+/*
+ * Tabelas longas (Tarefas e Tempos por município): o cabeçalho fica preso ao rolar, logo abaixo da faixa DADOS SIMULADOS
+ * (a altura dela vem do IntegraLayout). É no `th`, e não o `sticky` do antd: ele parte a tabela em duas, e o leitor de
+ * tela perde o nome das colunas. Quem rola é a janela; até 768 px, o `overflow-x` do index.css faria do contêiner da
+ * tabela quem rola e soltaria o cabeçalho. Só na tela (o papel fica como antes) e com altura para ler as linhas (com
+ * zoom de 400%, a faixa e o cabeçalho tomariam a janela).
+ */
+@media screen and (min-height: 480px) {
+  .integra .integra-cabecalho-preso.ant-table-wrapper {
+    overflow: visible;
+  }
+
+  .integra .integra-cabecalho-preso .ant-table-thead > tr > th {
+    position: sticky;
+    /* 1 px por baixo da faixa: sem fresta quando a altura dela não é inteira. */
+    top: calc(var(--integra-altura-faixa, 0px) - 1px);
+    z-index: 2;
+  }
+
+  /* Soma-se ao `scroll-padding-top` da página: o foco que chega por Tab para abaixo do cabeçalho preso. */
+  .integra .integra-cabecalho-preso .ant-table-tbody :is(a, button) {
+    scroll-margin-top: 4rem;
   }
 }
 

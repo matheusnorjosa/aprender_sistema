@@ -177,7 +177,7 @@ describe('motivo do quadro, em poucas palavras (T5-04)', () => {
     [['media_pesquisa'], 'média 3,50'],
     [['cronograma'], 'cronograma 78%'],
     [['ocorrencias'], '1 ocorrência leve'],
-    [['resposta_pesquisa'], 'sem resposta'],
+    [['resposta_pesquisa'], '1 ciclo sem resposta'],
   ] as const)('%s → "%s"', (decisivos, texto) => {
     expect(motivoCurto(base.cor, { ...base, decisivos: [...decisivos] })).toBe(texto);
   });
@@ -189,6 +189,13 @@ describe('motivo do quadro, em poucas palavras (T5-04)', () => {
   ])('ocorrências "%s" → "%s": uma reclamação sem o número, como no desenho', (texto, curto) => {
     const avaliacoes = base.avaliacoes.map((a) => (a.indicador === 'ocorrencias' ? { ...a, cor: 'vermelho' as const, texto } : a));
     expect(motivoCurto('vermelho', { ...base, decisivos: ['ocorrencias'], avaliacoes })).toBe(curto);
+  });
+
+  test('pesquisa sem resposta: o vermelho diz 2 ciclos', () => {
+    const avaliacoes = base.avaliacoes.map((a) =>
+      a.indicador === 'resposta_pesquisa' ? { ...a, cor: 'vermelho' as const, texto: 'Não respondeu em dois ciclos seguidos' } : a,
+    );
+    expect(motivoCurto('vermelho', { ...base, decisivos: ['resposta_pesquisa'], avaliacoes })).toBe('2 ciclos sem resposta');
   });
 
   test('mais de um indicador: a contagem ("3 amarelos")', () => {

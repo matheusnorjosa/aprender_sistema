@@ -230,7 +230,7 @@ describe('Tela 3 · Painel da gestora de referência', { timeout: 30000 }, () =>
     const ORDEM = { vencida: 0, vence_hoje: 1, no_prazo: 2 } as Record<string, number>;
     const esperado = [...DELA.map((t) => [estadoDaTarefa(t, HOJE), t.prazo_em] as const), ...PRAZOS_DA_ESCUTA.map((p) => ['no_prazo', p] as const)]
       .sort((a, b) => ORDEM[a[0]]! - ORDEM[b[0]]! || a[1].localeCompare(b[1]))
-      .map(([, p]) => (p === HOJE ? 'hoje' : `${p.slice(8, 10)}/${p.slice(5, 7)}`));
+      .map(([, p]) => (p === HOJE ? 'hoje' : `${p.slice(8, 10)}/${p.slice(5, 7)}${p.startsWith(HOJE.slice(0, 4)) ? '' : `/${p.slice(0, 4)}`}`));
     expect(linhasDaTabela().map((l) => within(l).getAllByRole('cell')[3]!.textContent)).toEqual(esperado);
   });
 

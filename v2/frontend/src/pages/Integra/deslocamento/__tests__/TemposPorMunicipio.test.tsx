@@ -51,6 +51,14 @@ describe('Deslocamento — tempos por município', { timeout: 60000 }, () => {
     expect(document.body).not.toHaveTextContent('17h48');
   });
 
+  test('o cabeçalho da tabela fica preso ao rolar, na mesma tabela das linhas (o leitor de tela ouve o nome da coluna)', async () => {
+    await abrir();
+    const tabela = screen.getByRole('table', { name: 'Tempo de cada município' });
+    expect(tabela.closest('.ant-table-wrapper')).toHaveClass('integra-cabecalho-preso');
+    expect(within(tabela).getByRole('columnheader', { name: 'Ida e volta' })).toBeInTheDocument();
+    expect(linhas().length).toBeGreaterThan(0);
+  });
+
   test('rodada 5: o resumo e as faixas dizem que os números corrigidos diferem do PDF', async () => {
     await abrir();
     expect(screen.getByText(/^Com as correções do Projeto/)).toHaveTextContent(

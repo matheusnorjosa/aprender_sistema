@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 
-import { OBSERVACOES_DESLOCAMENTO, REGRAS_DO_CALCULO } from '../../dados/deslocamento';
+import { DESLOCAMENTO_MUNICIPIOS, OBSERVACOES_DESLOCAMENTO, REGRAS_DO_CALCULO } from '../../dados/deslocamento';
 import { renderTelaDeslocamento } from './telaDeslocamento';
 
 async function abrir(): Promise<void> {
@@ -23,6 +23,11 @@ describe('Deslocamento — como o tempo é calculado', { timeout: 60000 }, () =>
     // A escolha do modal é uma regra, sem valor.
     expect(itens[6]).toHaveTextContent('Escolha do modal');
     expect(itens[6]).not.toHaveTextContent('Valor:');
+    // O número que vale, o mesmo do fim da página, com a ressalva do que o relatório escreve.
+    const soPorTerra = DESLOCAMENTO_MUNICIPIOS.filter((m) => m.terrestre_por_decisao_da_gestao).length;
+    expect(itens[6]).toHaveTextContent(`Terrestre para os ${soPorTerra} municípios definidos pela gestão`);
+    expect(itens[6]).toHaveTextContent('o relatório escreve 16');
+    expect(itens[6]).not.toHaveTextContent('os 16 municípios');
     // O texto do relatório cita a coluna "Alternativa", que na tela tem outro nome.
     expect(screen.getByText(/Onde o relatório fala da coluna “Alternativa”/)).toHaveTextContent('veja “O outro meio, para comparar”: em Tempos por município');
     expect(itens[7]).toHaveTextContent('Ida e volta');

@@ -15,6 +15,7 @@ Retorna: [{id, label, kind, alias?}]
 from __future__ import annotations
 
 import re
+import unicodedata
 from itertools import islice
 from typing import Any
 
@@ -62,8 +63,12 @@ def _chave_de_busca(texto: str) -> str:
 
     "São Lourenço - MG", "São Lourenço-MG" e "SAO LOURENCO MG" dão "sao lourenco mg". O `icontains` do PostgreSQL não
     ignora acento e a extensão `unaccent` não está instalada: a busca dos lookups casa em Python, com esta chave nos dois lados.
+    Todo caractere que não é letra nem número separa as palavras, inclusive os que não são ASCII (meia-risca, travessão,
+    hífen não separável, apóstrofo tipográfico): por isso a chave não passa pelo `norm_text`, que os descartaria e juntaria
+    "Lourenço–MG" em "lourencomg". Só as marcas de acento saem (NFKD), então o texto composto e o decomposto dão a mesma chave.
     """
-    return " ".join(re.findall(r"[a-z0-9]+", norm_text(texto)))
+    sem_marcas = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", sem_marcas.lower()))
 
 
 def _casa(busca: str, *textos: str) -> bool:

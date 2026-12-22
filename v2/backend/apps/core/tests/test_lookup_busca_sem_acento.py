@@ -19,6 +19,7 @@ de teto os nomes diferem já na primeira letra ou só no número, para valer igu
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 from django.db import connection
@@ -164,6 +165,55 @@ def test_municipio_com_hifen_no_nome_acha_com_hifen_ou_com_espaco(coord):
     assert _labels(coord, "municipios", q="mogi-guacu") == ["Mogi-Guaçu-SP"]
     assert _labels(coord, "municipios", q="mogi guacu") == ["Mogi-Guaçu-SP"]
     assert _labels(coord, "municipios", q="mogi guaçu - sp") == ["Mogi-Guaçu-SP"]
+
+
+TRACOS_UNICODE = [
+    pytest.param("\u2010", id="hifen-U+2010"),
+    pytest.param("\u2011", id="hifen-nao-separavel-U+2011"),
+    pytest.param("\u2013", id="meia-risca"),
+    pytest.param("\u2014", id="travessao"),
+    pytest.param("\u2212", id="sinal-de-menos"),
+]
+
+
+@pytest.mark.parametrize("traco", TRACOS_UNICODE)
+def test_municipio_traco_unicode_sem_espaco_separa_nome_e_uf(coord, lourencos, traco):
+    # "São Lourenço–MG", colado de um texto: o traço que não é ASCII separa como o hífen, não junta as palavras.
+    assert _labels(coord, "municipios", q=f"são lourenço{traco}mg") == [SLM]
+    assert _labels(coord, "municipios", q=f"SAO LOURENCO {traco} MG") == [SLM]
+
+
+@pytest.mark.parametrize("traco", TRACOS_UNICODE)
+def test_municipio_traco_unicode_no_nome_acha_o_nome_com_hifen(coord, traco):
+    MunicipioFactory(nome="Mogi-Guaçu", uf="SP")
+    MunicipioFactory(nome="Mogi das Cruzes", uf="SP")
+
+    assert _labels(coord, "municipios", q=f"mogi{traco}guaçu") == ["Mogi-Guaçu-SP"]
+    assert _labels(coord, "municipios", q=f"mogi{traco}guacu{traco}sp") == ["Mogi-Guaçu-SP"]
+
+
+def test_municipio_apostrofo_tipografico_e_reto_valem_igual(coord):
+    MunicipioFactory(nome="Pau d'Arco", uf="PA")  # apóstrofo reto no cadastro
+    MunicipioFactory(nome="Santa Bárbara d\u2019Oeste", uf="SP")  # apóstrofo tipográfico no cadastro
+    MunicipioFactory(nome="Pau Brasil", uf="BA")
+
+    for q in ["d'arco", "d\u2019arco", "pau d arco", "PAU D\u2019ARCO - PA"]:
+        assert _labels(coord, "municipios", q=q) == ["Pau d'Arco-PA"], q
+    for q in ["d'oeste", "d\u2019oeste", "barbara d oeste", "bárbara d\u2019oeste-sp"]:
+        assert _labels(coord, "municipios", q=q) == ["Santa Bárbara d\u2019Oeste-SP"], q
+
+
+def test_municipio_acento_decomposto_vale_igual_ao_composto(coord, lourencos):
+    # NFD: "a" + til combinante, "c" + cedilha combinante (como alguns teclados e planilhas entregam).
+    decomposto = unicodedata.normalize("NFD", "são lourenço - mg")
+    assert decomposto != "são lourenço - mg"
+
+    assert _labels(coord, "municipios", q=decomposto) == [SLM]
+    # E o cadastro decomposto também casa com o texto composto.
+    MunicipioFactory(nome=unicodedata.normalize("NFD", "Ágata Decomposta"), uf="CE")
+    assert _labels(coord, "municipios", q="agata decomposta") == [
+        f"{unicodedata.normalize('NFD', 'Ágata Decomposta')}-CE"
+    ]
 
 
 @pytest.mark.parametrize("q", ["-", " - ", "/", "–"])
@@ -333,6 +383,18 @@ def test_projeto_acha_pelo_codigo(coord, projetos, q):
     assert _labels(coord, "projetos", q=q) == ["Matemática Beta"]
 
 
+@pytest.mark.parametrize("traco", TRACOS_UNICODE)
+def test_projeto_traco_unicode_sem_espaco_separa_as_palavras(coord, projetos, traco):
+    assert _labels(coord, "projetos", q=f"língua{traco}portuguesa") == ["Língua Portuguesa Alfa"]
+
+
+def test_projeto_apostrofo_tipografico_e_reto_valem_igual(coord, gerencia):
+    ProjetoFactory(nome="Vozes d'Alma", codigo="VOZES", gerencia=gerencia)
+
+    assert _labels(coord, "projetos", q="d\u2019alma") == ["Vozes d'Alma"]
+    assert _labels(coord, "projetos", q="d'alma") == ["Vozes d'Alma"]
+
+
 def test_projeto_termo_so_de_pontuacao_nao_casa_ninguem(coord, projetos):
     assert _labels(coord, "projetos", q=" - ") == []
 
@@ -342,6 +404,31 @@ def test_projeto_sem_codigo_nao_casa_por_codigo_vazio(coord, gerencia):
 
     assert _labels(coord, "projetos", q="alfa") == []
     assert _labels(coord, "projetos", q="codigo delta") == ["Sem Código Delta"]
+
+
+@pytest.mark.parametrize(
+    ("papel", "ve_a_gerencia"),
+    [
+        pytest.param("COORDENADOR", True, id="coordenador"),
+        pytest.param("APOIO", True, id="apoio"),
+        pytest.param("GERENTE", True, id="gerente"),
+        pytest.param("FORMADOR", False, id="formador"),
+        pytest.param(None, False, id="sem-papel"),
+    ],
+)
+def test_projeto_o_escopo_por_papel_nao_muda_com_a_busca_sem_acento(gerencia, projetos, papel, ve_a_gerencia):
+    # Quem só tem papel G/C/A numa gerência vê os projetos DELA; formador e quem não tem papel não veem nenhum, com ou sem
+    # acento na busca. Os projetos de outra gerência e os sem gerência nunca entram.
+    outra = GerenciaFactory()
+    ProjetoFactory(nome="Língua de Outra Gerência", gerencia=outra)
+    ProjetoFactory(nome="Língua Sem Gerência", gerencia=None)
+    pessoa = UsuarioFactory(first_name="Pessoa", last_name="Escopo")
+    if papel is not None:
+        com_papel(pessoa, papel, gerencia)
+
+    esperado = ["Lingua Sem Acento Gama", "Língua Portuguesa Alfa"] if ve_a_gerencia else []
+    for q in ["lingua", "Língua", "LINGUA"]:
+        assert sorted(_labels(pessoa, "projetos", q=q)) == esperado, q
 
 
 def test_projeto_o_escopo_por_gerencia_nao_muda_com_a_busca_sem_acento(coord, projetos):
@@ -459,3 +546,12 @@ def test_tipo_evento_o_teto_de_50_vale_depois_do_filtro(coord):
         TipoEventoFactory(nome=f"Oficina Única {i:02d}")
 
     assert _labels(coord, "tipos-evento", q="unica") == [f"Oficina Única {i:02d}" for i in range(1, 51)]
+
+
+def test_tipo_evento_o_acerto_depois_dos_50_primeiros_do_alfabeto_aparece(coord):
+    # 60 tipos antes do alvo no alfabeto, nenhum casa. Se o corte de 50 viesse antes do filtro, o alvo sumiria.
+    for i in range(1, 61):
+        TipoEventoFactory(nome=f"Aaa {i:03d}")
+    TipoEventoFactory(nome="Zeta Única")
+
+    assert _labels(coord, "tipos-evento", q="unica") == ["Zeta Única"]

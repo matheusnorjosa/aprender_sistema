@@ -414,6 +414,15 @@ class VisitanteSerializer(serializers.ModelSerializer):
     def validate_funcao(self, value: str) -> str:
         return _sem_contato_pessoal(value)
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # No PATCH da visita o DRF não cobra campo obrigatório do item aninhado; a lista vem sempre inteira.
+        faltam = [campo for campo in ("nome", "cargo", "municipio") if campo not in attrs]
+        if faltam:
+            raise serializers.ValidationError(
+                {campo: self.fields[campo].error_messages["required"] for campo in faltam}
+            )
+        return attrs
+
     def to_representation(self, instance: VisitanteExpedicao) -> dict[str, Any]:
         dados = super().to_representation(instance)
         if not self.context.get("pode_escrever"):
@@ -524,6 +533,18 @@ class VisitaEscritaSerializer(serializers.ModelSerializer):
             erros["visitantes"] = "Há visitante de um município que não está na visita."
         elif attrs.get("visitantes") and (data or _registrada_em(visita)) <= hoje - GUARDA_DO_NOME:
             erros["visitantes"] = "Esta visita tem mais de um ano: os nomes dos visitantes não são mais guardados."
+
+        elif (
+            visita
+            and "visitantes" not in attrs
+            and data != visita.data
+            and (data or _registrada_em(visita)) <= hoje - GUARDA_DO_NOME
+            and visita.visitantes.exclude(nome="").exists()
+        ):
+            # A tarefa da madrugada apagaria os nomes, e corrigir a data depois não os traz de volta.
+            erros["data"] = (
+                "Com essa data os nomes dos visitantes seriam apagados. Confira o ano ou tire os visitantes."
+            )
 
         concluidas = visita.concluidas if visita else set()
         if ETAPA_VISITA in concluidas:

@@ -14,6 +14,8 @@ from typing import Any
 
 from django.test import Client, RequestFactory, override_settings
 
+import pytest
+
 from apps.core.utils.net import UNKNOWN_IP, get_client_ip
 
 _FACTORY = RequestFactory()
@@ -152,6 +154,7 @@ def test_healthz_detailed_rejects_forged_xff():
 # --- DoD lint guard: no raw X-Forwarded-For read outside the canonical module -
 
 
+@pytest.mark.guarda
 def test_no_raw_xff_read_outside_net_module():
     """DoD (#1660): HTTP_X_FORWARDED_FOR may only be READ in the canonical
     resolver (apps/core/utils/net.py) and in tests. A new call site reading the

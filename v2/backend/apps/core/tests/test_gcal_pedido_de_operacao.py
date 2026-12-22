@@ -497,6 +497,7 @@ def _mencoes_fora_da_lista(apps: Path) -> list[str]:
     return achados
 
 
+@pytest.mark.guarda
 def test_a_varredura_acha_quem_enfileira_por_fora(tmp_path):
     """Prova de que a sentinela de baixo dispara: um módulo que enfileira por conta própria é achado; os
     testes e os arquivos da lista não."""
@@ -512,6 +513,7 @@ def test_a_varredura_acha_quem_enfileira_por_fora(tmp_path):
     assert _mencoes_fora_da_lista(tmp_path) == ["core/services/atalho.py: task_publish_solicitacao_to_gcal"]
 
 
+@pytest.mark.guarda
 def test_so_as_entradas_enfileiram_publicar_e_cancelar():
     """Quem enfileira uma destas tarefas por fora pula o pedido: a linha fica sem identificador novo, a
     tarefa não age (ou age sobre o pedido de outro) e o PENDING não fica preso à transação da fila. Por isso

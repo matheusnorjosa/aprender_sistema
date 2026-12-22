@@ -10,7 +10,8 @@ on:
   # ⚠️ O QUE SE PERDE (leia antes de reativar o push): não existe mais execução que
   # prove a main DEPOIS do merge, e push direto na main deixa de ser conferido. O
   # portão passou a ser EXCLUSIVAMENTE o PR (ruleset "Protect main": PR obrigatório
-  # + 14 checks required). Os outros 8 workflows dedupados referenciam esta nota.
+  # + os 4 agregadores [required], desde 15/12/2026). A CI noturna (ci-noturna.yml) voltou a
+  # provar a main depois do merge (P11).
   pull_request:
     branches: [ main ]
 
@@ -93,7 +94,12 @@ jobs:
         # cache — precisa exercitar a suite backend, senao o PR fica verde-falso; ver #1459).
         # scripts/check_doc_frontmatter.py fica fora de v2/backend, mas a guarda que o mantem
         # usando o leitor unico (test_doc_frontmatter::test_um_leitor_so) e teste do backend (FER-64).
-        BACKEND_IMPACT_REGEX='^(\.python-version$|v2/backend/|v2/infra/|v2/tests/|v2/.dockerignore$|\.github/workflows/ci\.yaml$|\.github/workflows/_backend-test\.yml$|\.github/actions/setup-python-deps/|scripts/check_doc_frontmatter\.py$)'
+        # Pelo mesmo motivo (21/12/2026): scripts/check_doc_links.py, v2/scripts/xdist_canary_report.py
+        # e v2/frontend/nginx.conf, cujos unicos testes sao do backend (test_check_doc_links,
+        # test_xdist_canary_report, e o log sem query e o limit_req do login do admin em
+        # test_cpf_fora_de_telas_busca_logs e test_login_admin_bloqueio). Sem eles aqui, o PR que
+        # mexia so nesses arquivos saia verde sem rodar o teste.
+        BACKEND_IMPACT_REGEX='^(\.python-version$|v2/backend/|v2/infra/|v2/tests/|v2/.dockerignore$|\.github/workflows/ci\.yaml$|\.github/workflows/_backend-test\.yml$|\.github/actions/setup-python-deps/|scripts/check_doc_frontmatter\.py$|scripts/check_doc_links\.py$|v2/scripts/xdist_canary_report\.py$|v2/frontend/nginx\.conf$)'
         BACKEND_MATCHED_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -E "$BACKEND_IMPACT_REGEX" || true)"
         BACKEND_MATCHED_COUNT="$(printf '%s\n' "$BACKEND_MATCHED_FILES" | sed '/^$/d' | wc -l | tr -d ' ')"
 
@@ -353,7 +359,7 @@ jobs:
   # Job 2a: Backend tests - core suite (paralelo, xdist -n logical)
   # ----------------------------------------------------------------
   backend-tests-core:
-    name: "[info] backend tests core (parte ${{ matrix.parte }}/2)"
+    name: "[backend] backend tests core (parte ${{ matrix.parte }}/2)"
     needs:
       - backend-impact
     if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'completo'
@@ -401,7 +407,7 @@ jobs:
   # Job 2b: Backend tests - dev_tools suite (paralelo, xdist -n auto)
   # ----------------------------------------------------------------
   backend-tests-devtools:
-    name: "[info] backend tests dev_tools (runner)"
+    name: "[backend] backend tests dev_tools (runner)"
     needs:
       - backend-impact
     if: needs.backend-impact.outputs.backend_changed == 'true' && needs.backend-impact.outputs.backend_modo == 'completo'
@@ -586,8 +592,8 @@ jobs:
         cd v2/backend
         pyright apps/core config
 
-  # Job 4 (docker parity) saiu do PR no P11 (08/12/2026): roda na CI noturna (ci-noturna.yml),
-  # que é condição do promote.yml.
+  # Job 4 (docker parity) saiu do PR no P11 (08/12/2026) e da CI noturna em 15/12/2026: o smoke das
+  # imagens no build do merge (action smoke-producao, no deploy.yaml) cobre a imagem de produção.
   # ----------------------------------------------------------------
   # Job 4b: Prod compose contract lint (#1458 achado #5)
   # Valida que docker-compose.prod.yml continua um contrato coerente

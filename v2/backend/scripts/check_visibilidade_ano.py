@@ -23,7 +23,7 @@ Rótulos:
   regra:    regra de domínio (choque, compra, aprovação). Fica.
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
-            telas do Google, cobriu 19: restam os `pendente` dos PRs 3 e 5 e a trilha do painel de qualidade, que
+            telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10: restam os `pendente` do PR 5 e a trilha do painel de qualidade, que
             espera a decisão de Matheus.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
@@ -103,7 +103,7 @@ SERVICOS_DE_LEITURA: tuple[str, ...] = (
     "solicitacao_approval.py",  # lotes de aprovar e rejeitar (desenho §4.2)
     "solicitacao_scope.py",  # onde o filtro do evento entra (PR 2)
     "relacionamento_historico.py",  # histórico do município (Diretoria e Relacionamento)
-    "horas_formacao.py",  # população da CH e do ranking de formadores (Diretoria e DAT; a Grade é do PR 3)
+    "horas_formacao.py",  # população da CH e do ranking de formadores (Diretoria e DAT; a Grade passa `para`, desde o PR 3)
 )
 MODULO_DA_VISIBILIDADE = "visibilidade_ano"
 # Só as funções que MONTAM o filtro cobrem uma leitura: `ano_vigente()`, `casa_tudo()` e `ve_historico()` não filtram nada.

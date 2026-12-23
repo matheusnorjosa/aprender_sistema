@@ -447,3 +447,39 @@ class TestCusto:
         desligar(settings)
         with hoje(*HOJE):
             assert str(scope_auditoria(AuditLog.objects.all(), agenda.personas["controle"]).query) == crua
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# G2 da revisão do #2497: o retrato da exclusão de EVENTO com data nos extremos do calendário
+# ---------------------------------------------------------------------------------------------------------------
+
+EXTREMOS_DO_RETRATO = {
+    "ano_0001": ("0001-01-01T00:00:00+00:00", "0001-01-01T01:00:00+00:00"),
+    "ano_9999_com_fuso": ("9999-12-31T22:00:00-12:00", "9999-12-31T23:59:59-12:00"),
+    "fim_extremo_com_inicio_na_faixa_da_clausula": ("2026-12-31T22:00:00-03:00", "9999-12-31T23:59:59-12:00"),
+    "inicio_extremo": ("0001-01-01T00:00:00+00:00", "2027-03-10T12:00:00+00:00"),
+}
+
+
+class TestTrilhaDeEventoComDataExtrema:
+    """A linha DELETE de evento com data que estoura em `astimezone` dava 500 na trilha do Controle (OverflowError, fora do
+    `try`). O predicado fecha a linha (a falta de dado nega), e a trilha segue de pé; o DAT e o superusuário a leem."""
+
+    def _linha(self, inicio: str, fim: str, pk: int) -> AuditLog:
+        return AuditLog.objects.create(
+            action=AuditLog.Action.DELETE,
+            model_name="Solicitacao",
+            details={"solicitacao_data": {"id": pk, "inicio": inicio, "fim": fim}},
+        )
+
+    @pytest.mark.parametrize("extremo", list(EXTREMOS_DO_RETRATO))
+    def test_o_controle_recebe_200_sem_a_linha_e_o_dat_a_le(self, agenda, settings, extremo):
+        extrema = self._linha(*EXTREMOS_DO_RETRATO[extremo], pk=990001)
+        corrente = self._linha("2027-03-10T12:00:00+00:00", "2027-03-10T14:00:00+00:00", pk=990002)
+        ligar(settings)
+        with hoje(*HOJE):
+            resposta = cliente(agenda.personas["controle"]).get(URL, {"page_size": 500})
+            do_dat = cliente(agenda.personas["dat"]).get(URL, {"page_size": 500})
+        vistas = ids(resposta)
+        assert corrente.id in vistas and extrema.id not in vistas
+        assert extrema.id in ids(do_dat)

@@ -9,7 +9,10 @@ começa em 31/12, o fim em 01/01 ou depois.
 
 A conta é feita NO BANCO, sobre o TEXTO do retrato JSON (`details`), sem trazer linha nenhuma para o Python:
 
-- o custo não cresce com as linhas (nenhum `IN` com um id por linha, nenhuma consulta a mais): é uma condição no `WHERE`;
+- o número de consultas e o tamanho do SQL não crescem com as linhas (nenhum `IN` com um id por linha, nenhuma consulta a
+  mais): é uma condição no `WHERE`, e nenhuma linha vai para o Python. O TEMPO ainda cresce com a varredura da tabela (cerca de
+  5 µs por linha de bloqueio ou de deslocamento, medido com dados de fábrica: 100 mil linhas levaram 0,47 s para o Controle e
+  0,04 s para o DAT, que não filtra);
 - o retrato de uma linha nunca derruba a trilha: texto que não tem a forma de uma data ou de um instante conhecido (data
   impossível como `2027-13-45`, fuso estranho, número, vazio) não casa com nenhuma das formas e a linha é FECHADA (a falta
   de dado nega). Nada é convertido para data no banco, então nenhum valor torto vira erro de SQL;

@@ -350,7 +350,9 @@ como hoje.
 a de deslocamento, `start_date` e `end_date` (e, na edição, `prev_values`). A linha some se **qualquer** janela dela (a de depois e
 a de antes) é de histórico. `filtrar_linhas_da_agenda` compara o TEXTO do JSON no próprio `WHERE`, com `COLLATE "C"`: nenhuma linha
 vai para o Python, nenhuma consulta nova, o SQL tem tamanho fixo (não monta um `IN` com um id por linha de exclusão, como o escopo
-do evento) e o custo da trilha não cresce com o número de linhas desses dois modelos além da varredura do próprio `WHERE`. O instante
+do evento). **O tempo ainda cresce com a varredura** da tabela da trilha: cerca de 5 µs por linha de bloqueio ou de deslocamento
+(medido com dados de fábrica: 100 mil linhas levaram 0,47 s para o Controle e 0,04 s para o DAT, que não filtra), contra cerca de
+28 µs por linha de exclusão de evento medidos na revisão do #2497. O instante
 vale se tem a forma `isoformat()` com o fuso de Fortaleza (`-03:00`) ou em UTC (`+00:00` ou `Z`, como os importadores gravam) e é
 comparado com a meia-noite de Fortaleza no fuso dele; a data do deslocamento vale se é `AAAA-MM-DD`. **Qualquer outra forma** (data
 impossível como `2027-13-45`, fuso estranho, sem fuso, número, vazio, texto solto) **não casa com nenhuma e a linha é fechada** (a
@@ -370,13 +372,22 @@ instrução (o `Q` na própria cadeia ou numa instrução seguinte da mesma fun�
 **Limites declarados.**
 
 - **A tela da Grade não lê `aviso`.** O frontend não mudou neste PR: o mês de histórico aparece como "Nenhum dado disponível." (a
-  mesma mensagem da grade sem pessoas). O texto do aviso entra com a tela (PR 6 ou 7), antes de ligar.
+  mesma mensagem da grade sem pessoas). O texto do aviso entra com a tela (PR 6 ou 7), antes de ligar. Duas regras se chocam aqui:
+  o `CLAUDE.md` manda mudar serializer, tipo em `types/` e tela na mesma entrega, e o escopo do PR 3 manda não mexer no frontend. Valeu
+  o escopo do PR: o campo `aviso` entra no contrato OpenAPI como opcional, o tipo do frontend não muda, e a tela ignora a chave
+  que não conhece.
 - **Linha de bloqueio ou de deslocamento sem janela legível** na trilha (importador antigo, retrato incompleto) fica fechada ao
   Controle; o superusuário e o DAT a leem. O Controle perde a linha de import com fuso diferente de Fortaleza e de UTC.
 - **A pessoa de Coordenadores da Superintendência** (Gerente ou Apoio da Superintendência que atua como formador) só entra pelo
   evento que a pessoa que lê vê; antes entrava por evento de qualquer data.
 - Lista de pessoas por participação (`gerencia_id` ausente): a tela já não a oferece (decisão de 14/12/2026), e a API a filtra
-  pela mesma regra.
+  pela mesma regra. Essas leituras são de `Participation`, que a guarda não enxerga (limite F5 do PR 4): quem as protege é o teste
+  de comportamento, não o scanner.
+- **A máscara de `T` e `P` mantém o título** ("Bloqueio total" ou "Bloqueio parcial") e o código: diz que o que barra é um
+  bloqueio, e se é total ou parcial, mas não o dia, a hora nem o dono (a mesma natureza do G6 do #2497 para o código do aviso).
+- **A ordem entre a recusa de data e o 403 não é a mesma nos dois cadastros:** no bloqueio delegado a recusa de data de histórico
+  (400) vem antes do 403 de quem não delega; no deslocamento o 403 vem antes (a permissão `PodeColocarEssaPessoa` roda antes do
+  serializer). Nenhum dos dois consulta o alvo, e a resposta não diz nada do histórico além do que a pessoa mandou.
 
 ## Painéis, relatórios, mapa e Google (PR 4 de 7)
 

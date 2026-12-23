@@ -126,7 +126,6 @@ __all__ = [
     "Config",
     # Auditoria
     "AuditLog",
-    # Virada de ano: o que o DAT liberou do histórico para o Controle ler
     # Integracao
     "GoogleOAuthCredential",
     "GCalCopiaCursor",

@@ -93,6 +93,7 @@ TELAS = [
     ("planos", URL_PLANOS, ("superusuario", "dat", "controle"), "planos"),
 ]
 HISTORICO = ("superusuario", "dat")
+TELAS_DO_CONTROLE = [tela for tela in TELAS if "controle" in tela[2]]
 
 
 @pytest.mark.parametrize(("tela", "url", "quem", "tabela"), TELAS)
@@ -106,12 +107,10 @@ def test_ligado_a_lista_traz_so_o_que_a_pessoa_ve(ligada, gente, mundo, tela, ur
     assert _ids(resposta) == mundo.ids(getattr(mundo, tabela), esperado)
 
 
-@pytest.mark.parametrize(("tela", "url", "quem", "tabela"), TELAS)
+@pytest.mark.parametrize(("tela", "url", "quem", "tabela"), TELAS_DO_CONTROLE)
 def test_ligado_o_detalhe_de_historico_para_quem_nao_o_ve_e_o_de_um_id_que_nao_existe(
     ligada, gente, mundo, tela, url, quem, tabela
 ):
-    if "controle" not in quem:
-        pytest.skip("só o DAT e o superusuário abrem esta tela")
     c = cliente(gente.controle)
     linhas = getattr(mundo, tabela)
     inexistente = max(linha.pk for linha in linhas.values()) + 1000
@@ -141,10 +140,8 @@ def test_ligado_quem_e_do_historico_abre_todos_os_anos_no_detalhe(
 
 
 @pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])
-@pytest.mark.parametrize(("tela", "url", "quem", "tabela"), TELAS)
+@pytest.mark.parametrize(("tela", "url", "quem", "tabela"), TELAS_DO_CONTROLE)
 def test_desligado_o_controle_ve_todos_os_anos(settings, gente, mundo, estado, tela, url, quem, tabela):
-    if "controle" not in quem:
-        pytest.skip("só o DAT e o superusuário abrem esta tela")
     if estado == "campo_ativo_desligado":
         settings.VIRADA_DE_ANO_ATIVA = True
         gravar_config(ativo=False)

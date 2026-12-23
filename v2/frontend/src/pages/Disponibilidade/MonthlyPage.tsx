@@ -13,6 +13,7 @@
  */
 
 import { useState, useMemo, JSX } from 'react';
+import { Alert } from 'antd';
 import dayjs from 'dayjs';
 import { FORTALEZA_TZ } from '../../utils/datetime';
 import useMonthlyQuery from './useMonthlyQuery';
@@ -81,6 +82,8 @@ export default function MonthlyPage(): JSX.Element {
   // Semana ou mês inteiro. As duas grades são do mesmo mês: os mesmos dias.
   const mesInteiro = useResponsive().modo === 'aberta';
   const days = formadores.data?.days ?? coordenadores.data?.days;
+  // Virada de ano: o mês de histórico, visto por quem não é do histórico, vem com a grade vazia e este aviso.
+  const aviso = formadores.data?.aviso ?? coordenadores.data?.aviso;
   const semanas = useMemo(
     () => semanasDoMes(filters.year, filters.month, days ?? []),
     [filters.year, filters.month, days],
@@ -207,12 +210,14 @@ export default function MonthlyPage(): JSX.Element {
         </nav>
 
         {/* Legenda */}
-        <aside aria-label="Legenda de cores">
-          <Legend legend={formadores.data?.legend || coordenadores.data?.legend} />
-        </aside>
+        {!aviso && (
+          <aside aria-label="Legenda de cores">
+            <Legend legend={formadores.data?.legend || coordenadores.data?.legend} />
+          </aside>
+        )}
 
         {/* Semana mostrada (abaixo de 1280 px) */}
-        {!mesInteiro && semanaAtual.length > 0 && (
+        {!aviso && !mesInteiro && semanaAtual.length > 0 && (
           <div role="group" aria-label="Semana mostrada" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -238,7 +243,16 @@ export default function MonthlyPage(): JSX.Element {
           </div>
         )}
 
-        {/* Grades */}
+        {/* Grades. No mês de histórico o aviso toma o lugar delas: as duas viriam vazias. */}
+        {aviso ? (
+          <Alert
+            type="info"
+            showIcon
+            role="status"
+            message={aviso}
+            description="Os dados deste mês são de um ano anterior e não aparecem nesta grade. Escolha um mês mais recente."
+          />
+        ) : (
         <div className="space-y-4">
             {/* Grade de Formadores */}
             <article aria-labelledby="formadores-heading">
@@ -348,6 +362,7 @@ export default function MonthlyPage(): JSX.Element {
               )}
             </article>
         </div>
+        )}
       </div>
 
       {/* Drawer compartilhado */}

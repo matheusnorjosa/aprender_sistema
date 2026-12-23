@@ -22,7 +22,7 @@ from django.core.cache import cache
 import pytest
 
 from apps.core.models import Participation, Solicitacao
-from apps.core.tests.factories import SolicitacaoFactory
+from apps.core.tests.factories import SolicitacaoFactory, UsuarioFactory, com_papel
 from apps.core.tests.virada_agenda_apoio import URL_GRADE, Agenda
 from apps.core.tests.virada_apoio import em, gravar_config, hoje
 from apps.core.tests.virada_eventos_apoio import HOJE, cliente, desligar, ligar
@@ -255,6 +255,30 @@ class TestListaDePessoas:
             do_dat = grade.pedir("dat", 2027, 1)
         assert [p["id"] for p in do_controle.data["people"]] == [grade.formador.pk]
         assert {p["id"] for p in do_dat.data["people"]} == {grade.formador.pk, outro.pk}
+
+    def test_quem_so_atuou_em_evento_de_historico_nao_entra_nos_coordenadores_da_superintendencia(
+        self, grade, settings
+    ):
+        """Aba Coordenadores da Superintendência: o Gerente ou Apoio dela que atua como formador entra pelo evento aprovado SUPER
+        "de qualquer data". Para quem não vê o histórico, só vale o evento que ele vê."""
+        so_do_historico = UsuarioFactory()
+        com_papel(so_do_historico, "GERENTE", grade.cenario.g1)
+        Participation.objects.create(solicitacao=grade.eventos["dez"], usuario=so_do_historico, role="FORMADOR")
+        do_corrente = UsuarioFactory()
+        com_papel(do_corrente, "APOIO", grade.cenario.g1)
+        Participation.objects.create(solicitacao=grade.eventos["jan"], usuario=do_corrente, role="FORMADOR")
+        ligar(settings)
+        parametros: dict[str, Any] = {
+            "year": 2027,
+            "month": 1,
+            "role": "COORDENADOR",
+            "gerencia_id": grade.cenario.g1.pk,
+        }
+        with hoje(*HOJE):
+            do_controle = cliente(grade.cenario.personas["controle"]).get(URL_GRADE, parametros)
+            do_dat = cliente(grade.cenario.personas["dat"]).get(URL_GRADE, parametros)
+        assert {p["id"] for p in do_controle.data["people"]} == {do_corrente.pk}
+        assert {p["id"] for p in do_dat.data["people"]} == {do_corrente.pk, so_do_historico.pk}
 
     def test_desligado_a_lista_e_a_de_hoje(self, grade, settings):
         outro = grade.cenario.personas["apoio"]

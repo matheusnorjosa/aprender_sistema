@@ -31,6 +31,7 @@ from apps.core.services.solicitacao_projetos import (
     projetos_do_evento,
     q_tem_projeto,
 )
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_solicitacao
 
 MAP_LIMIT_MAX = 1000
 VALID_STATUS_FILTERS = {"pendente", "aprovado", "reprovado"}
@@ -172,10 +173,16 @@ def _parse_map_filter_values(
 def _apply_filters_to_solicitacoes(
     queryset: QuerySet[Solicitacao],
     filters: MapFilterValues,
+    user: UsuarioOuNulo,
 ) -> QuerySet[Solicitacao]:
     """
     Aplica filtros parseados ao queryset de solicitações (eventos).
+
+    Virada de ano: é o ponto único por onde os dois endpoints do mapa leem eventos, e o filtro de visibilidade
+    por ano entra aqui, uma vez, para o mapa, os totais e os coordenadores não divergirem. A guarda estrutural
+    reconhece esta função como escopo vivo (`ESCOPOS_FORA_DO_ARQUIVO`).
     """
+    queryset = queryset.filter(q_visivel_solicitacao(user))
     if filters.status:
         queryset = queryset.filter(status=filters.status)
     if filters.projeto_id is not None:
@@ -261,7 +268,7 @@ def metrics_map(request: Request) -> Response:
     filters, filters_applied = _parse_map_filter_values(request)
     limit = _parse_map_limit(request)
 
-    queryset = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters)
+    queryset = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)
     pares_de_compra = _pares_de_compra(filters)
 
     # Agregações por município (com coordenadas)
@@ -426,7 +433,7 @@ def metrics_map_coordinators(request: Request) -> Response:
     Permissions: HasPerm("view_map_metrics") (Controle, DAT, Superintendência, Gerência, Diretoria)
     """
     filters, filters_applied = _parse_map_filter_values(request, require_uf=True)
-    solicitacoes_filtradas = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters)
+    solicitacoes_filtradas = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)
 
     # Coordenadores do evento (responsável + COORD_ACOMPANHA, uma vez por evento) no estado especificado;
     # eventos e pessoas em consultas fixas, sem N+1

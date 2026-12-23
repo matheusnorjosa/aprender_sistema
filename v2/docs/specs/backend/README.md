@@ -50,7 +50,7 @@ Django no mesmo compose.
 | [`ponte-planilha.spec.md`](./ponte-planilha.spec.md) | leitura da agenda pelo projeto.planilha (CON-11) e dos municípios com compra pelo DFF e FRV (FC-19) | `views_ponte.py`, `services/ponte_planilha.py` |
 | [`relacionamento.spec.md`](./relacionamento.spec.md) | demandas dos municípios e categorias | `views/relacionamento.py`, `models/relacionamento.py` |
 | [`evento-sem-projeto.spec.md`](./evento-sem-projeto.spec.md) | evento de tipo sem projeto (visita comercial) | `services/evento_sem_projeto.py`, `serializers/solicitacao.py`, `services/solicitacao_scope.py` |
-| [`virada-de-ano.spec.md`](./virada-de-ano.spec.md) | visibilidade por ano: núcleo desligado (PR 1 de 7) | `services/visibilidade_ano.py` |
+| [`virada-de-ano.spec.md`](./virada-de-ano.spec.md) | visibilidade por ano: núcleo, eventos e painéis desligados (PRs 1, 2 e 4 de 7) | `services/visibilidade_ano.py` |
 
 ## Histórico
 

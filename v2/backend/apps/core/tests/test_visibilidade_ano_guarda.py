@@ -174,14 +174,14 @@ def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
     assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
 
 
-def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_a_5():
+def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_e_5():
     """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar."""
-    assert len(guarda.ALLOWLIST) >= 50
+    assert guarda.ALLOWLIST  # encolhe a cada PR de leitura (2 a 5); o PR 7 fecha o que sobrar
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    # os leitores que o desenho §4.2 manda filtrar nos PRs 3 a 5, um por família, estão na lista
+    # os leitores que o desenho §4.2 manda filtrar nos PRs 3 e 5, um por família, estão na lista; a da trilha do painel
+    # de qualidade espera a decisão de Matheus (pergunta no PR 4)
     for chave in (
-        "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao",
-        "views_reports.py::reports_status_counts::Solicitacao",
+        "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
         "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock",
         "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
         "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento",
@@ -192,9 +192,54 @@ def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_a_5():
         "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
         "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
         "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
-        "views/metrics/map_metrics.py::metrics_map::Solicitacao",
     ):
         assert chave in guarda.ALLOWLIST, chave
+
+
+# As 19 leituras dos painéis, relatórios, mapa e telas do Google para pessoas que o PR 4 COBRIU com o filtro: saíram da
+# lista, e a guarda reprova se alguma voltar a ficar sem ele.
+COBERTAS_PELO_PR_4: tuple[str, ...] = (
+    "views_dashboard.py::dashboard_overview::Solicitacao",
+    "views_gcal/detail.py::DashboardEventsExportView.get::Solicitacao",
+    "views_gcal/detail.py::DashboardEventsView.get::Solicitacao",
+    "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao",
+    "views_gcal/detail.py::GCalDriftView.get::Solicitacao",
+    "views_gcal/insights.py::SuccessRateView.get::Solicitacao",
+    "views_gcal/insights.py::TopInsightsView.get::Solicitacao",
+    "views_gcal/summary.py::AlertsSummaryView.get::Solicitacao",
+    "views_gcal/summary.py::DashboardMetricsView.get::Solicitacao",
+    "views_gcal/summary.py::GCalListView.get::Solicitacao",
+    "views_gcal/summary.py::GCalStatusSummaryView.get::Solicitacao",
+    "views_reports.py::reports_by_uf::Solicitacao",
+    "views_reports.py::reports_status_counts::Solicitacao",
+    "views_reports.py::reports_top_projects::Solicitacao",
+    "views_reports.py::reports_weekly_approved::Solicitacao",
+    "views/metrics/dashboard_metrics.py::productivity_metrics::Solicitacao",
+    "views/metrics/dashboard_metrics.py::quality_metrics::Solicitacao",
+    "views/metrics/map_metrics.py::metrics_map::Solicitacao",
+    "views/metrics/map_metrics.py::metrics_map_coordinators::Solicitacao",
+)
+
+
+def test_o_pr_4_cobriu_os_paineis_e_tirou_as_entradas():
+    """As 19 leituras de evento dos painéis saíram da lista (a guarda as acha cobertas); a árvore inteira passa."""
+    assert len(set(COBERTAS_PELO_PR_4)) == 19
+    for chave in COBERTAS_PELO_PR_4:
+        assert chave not in guarda.ALLOWLIST, chave
+    assert guarda.verificar(APPS_CORE).vazio()
+
+
+def test_a_trilha_do_painel_de_qualidade_segue_pendente_ate_a_decisao():
+    """A taxa de retrabalho conta ids de evento da trilha sem o filtro de ano. Cobrir muda o que o número quer dizer, e
+    quem decide é Matheus (pergunta no PR 4): a entrada fica `pendente`, com o motivo escrito."""
+    rotulo, texto = guarda.ALLOWLIST["views/metrics/dashboard_metrics.py::quality_metrics::AuditLog"]
+    assert rotulo == "pendente"
+    assert "Matheus" in texto
+
+
+def test_os_escopos_dos_paineis_existem_e_aplicam_o_filtro_na_arvore_real():
+    """Se alguém tirar o filtro de um helper compartilhado, as leituras que passam por ele reaparecem como achados."""
+    assert guarda.escopos_fora_do_arquivo_que_aplicam_o_filtro(APPS_CORE) == frozenset(guarda.ESCOPOS_FORA_DO_ARQUIVO)
 
 
 def test_a_selecao_de_arquivos_cobre_views_e_servicos_de_leitura():
@@ -609,6 +654,46 @@ def test_a_funcao_de_escopo_so_cobre_quando_a_definicao_dela_usa_a_visibilidade(
     assert guarda.verificar(raiz, allowlist={}).vazio()
 
 
+def test_a_funcao_de_escopo_fora_do_arquivo_so_cobre_quando_a_definicao_dela_usa_a_visibilidade(tmp_path):
+    """Os helpers dos painéis (Google e mapa) valem como escopo vivo só quando o filtro mora dentro deles."""
+    raiz = tmp_path / "core"
+    (raiz / "views_gcal").mkdir(parents=True)
+    corpo = "return _filter_events_queryset(request, Solicitacao.objects.all())"
+    (raiz / "views_x.py").write_text(listar(corpo, SO_O_MODELO), encoding="utf-8")
+    helper = raiz / "views_gcal" / "helpers.py"
+    helper.write_text("def _filter_events_queryset(request, base_qs):\n    return base_qs\n", encoding="utf-8")
+    assert guarda.escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz) == frozenset()
+    assert guarda.verificar(raiz, allowlist={}).fora_da_lista == ["views_x.py::listar::Solicitacao"]
+    # o filtro entra por dentro do helper: as leituras que passam por ele ficam cobertas
+    helper.write_text(
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "def _filter_events_queryset(request, base_qs):\n"
+        "    return base_qs.filter(q_visivel_solicitacao(request.user))\n",
+        encoding="utf-8",
+    )
+    assert guarda.escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz) == frozenset({"_filter_events_queryset"})
+    assert guarda.verificar(raiz, allowlist={}).vazio()
+
+
+def test_sem_o_arquivo_declarado_o_helper_de_mesmo_nome_nao_vale_como_escopo(tmp_path):
+    """Limite declarado: o scanner reconhece o escopo pelo NOME, na árvore inteira. Sem o arquivo declarado
+    (`ESCOPOS_FORA_DO_ARQUIVO`) ele não existe como escopo vivo; com o arquivo canônico vivo, um homônimo sem filtro em
+    outro arquivo seria tomado como coberto (revisão humana, não o scanner, pega isso)."""
+    raiz = tmp_path / "core"
+    raiz.mkdir()
+    (raiz / "views_x.py").write_text(
+        "from apps.core.models import Solicitacao\n"
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n\n\n"
+        "def _filter_events_queryset(request, base_qs):\n"
+        "    return base_qs.filter(q_visivel_solicitacao(request.user))\n\n\n"
+        "def listar(request):\n"
+        "    return _filter_events_queryset(request, Solicitacao.objects.all())\n",
+        encoding="utf-8",
+    )
+    assert guarda.escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz) == frozenset()
+    assert guarda.verificar(raiz, allowlist={}).fora_da_lista == ["views_x.py::listar::Solicitacao"]
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 5. Leitura nova na árvore REAL e o script de linha de comando
 # ---------------------------------------------------------------------------------------------------------------
@@ -659,6 +744,81 @@ def test_leitura_nova_num_arquivo_novo_de_view_reprova(copia_da_arvore):
     assert guarda.verificar(copia_da_arvore).fora_da_lista == novas
 
 
+@pytest.mark.parametrize(
+    ("arquivo", "filtro", "leituras"),
+    [
+        (
+            "views_gcal/helpers.py",
+            'base_qs.filter(q_visivel_solicitacao(request.user), status="aprovado")',
+            {
+                "views_gcal/detail.py::DashboardEventsExportView.get::Solicitacao",
+                "views_gcal/detail.py::DashboardEventsView.get::Solicitacao",
+                "views_gcal/insights.py::SuccessRateView.get::Solicitacao",
+                "views_gcal/insights.py::TopInsightsView.get::Solicitacao",
+                "views_gcal/summary.py::AlertsSummaryView.get::Solicitacao",
+            },
+        ),
+        (
+            "views_gcal/helpers.py",
+            "    qs = qs.filter(q_visivel_solicitacao(request.user))\n",
+            {
+                "views_gcal/summary.py::GCalListView.get::Solicitacao",
+                "views_gcal/summary.py::GCalStatusSummaryView.get::Solicitacao",
+            },
+        ),
+        (
+            "views/metrics/map_metrics.py",
+            "    queryset = queryset.filter(q_visivel_solicitacao(user))\n",
+            {
+                "views/metrics/map_metrics.py::metrics_map::Solicitacao",
+                "views/metrics/map_metrics.py::metrics_map_coordinators::Solicitacao",
+            },
+        ),
+    ],
+)
+def test_helper_dos_paineis_sem_o_filtro_reprova_as_leituras_que_passam_por_ele(
+    copia_da_arvore, arquivo, filtro, leituras
+):
+    """Mutante: tirar o filtro do helper compartilhado reprova TODAS as leituras que contam com ele."""
+    alvo = copia_da_arvore / arquivo
+    fonte = alvo.read_text(encoding="utf-8")
+    assert filtro in fonte
+    sem = "" if filtro.startswith("    ") else filtro.replace("q_visivel_solicitacao(request.user), ", "")
+    alvo.write_text(fonte.replace(filtro, sem), encoding="utf-8")
+    assert set(guarda.verificar(copia_da_arvore).fora_da_lista) == leituras
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "filtro", "sem", "leitura"),
+    [
+        (
+            "views_gcal/detail.py",
+            "Solicitacao.objects.filter(q_visivel_solicitacao(request.user))\n",
+            "Solicitacao.objects\n",
+            "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao",
+        ),
+        (
+            "views_dashboard.py",
+            "qs_all = Solicitacao.objects.filter(q_visivel_solicitacao(request.user))",
+            "qs_all = Solicitacao.objects.all()",
+            "views_dashboard.py::dashboard_overview::Solicitacao",
+        ),
+        (
+            "views/metrics/dashboard_metrics.py",
+            "qs = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), created_at__gte=cutoff)",
+            "qs = Solicitacao.objects.filter(created_at__gte=cutoff)",
+            "views/metrics/dashboard_metrics.py::productivity_metrics::Solicitacao",
+        ),
+    ],
+)
+def test_leitura_dos_paineis_sem_o_filtro_na_propria_cadeia_reprova(copia_da_arvore, arquivo, filtro, sem, leitura):
+    alvo = copia_da_arvore / arquivo
+    fonte = alvo.read_text(encoding="utf-8")
+    assert filtro in fonte
+    alvo.write_text(fonte.replace(filtro, sem, 1), encoding="utf-8")
+    assert leitura in guarda.verificar(copia_da_arvore).fora_da_lista
+
+
 def test_leitura_nova_num_servico_de_leitura_reprova(copia_da_arvore):
     servico = copia_da_arvore / "services" / "solicitacao_approval.py"
     servico.write_text(
@@ -697,11 +857,19 @@ def test_o_script_reprova_e_nomeia_a_leitura_nova(copia_da_arvore):
 
 
 def test_o_script_reprova_a_entrada_vencida(copia_da_arvore):
-    """A leitura some (função apagada): a entrada da lista passa a ser lixo e o script diz qual."""
-    view = copia_da_arvore / "views_dashboard.py"
-    fonte = view.read_text(encoding="utf-8").replace("Solicitacao.objects", "Outra.objects")
-    view.write_text(fonte, encoding="utf-8")
+    """A leitura some (função apagada): a entrada da lista passa a ser lixo e o script diz qual.
+
+    Escolhe a entrada na própria lista (a primeira): cada PR de leitura tira as suas, e uma entrada fixa quebraria o
+    teste do PR seguinte.
+    """
+    chave = sorted(guarda.ALLOWLIST)[0]
+    arquivo = chave.partition("::")[0]
+    modelo = chave.rsplit("::", 1)[1].split("#")[0]
+    view = copia_da_arvore / arquivo
+    fonte = view.read_text(encoding="utf-8")
+    assert f"{modelo}.objects" in fonte
+    view.write_text(fonte.replace(f"{modelo}.objects", "Outra.objects"), encoding="utf-8")
     resultado = _rodar_o_script(str(copia_da_arvore))
     assert resultado.returncode == 1
-    assert "views_dashboard.py::dashboard_overview::Solicitacao" in resultado.stdout
+    assert chave in resultado.stdout
     assert "sem leitura correspondente" in resultado.stdout

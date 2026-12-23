@@ -22,6 +22,7 @@ from .models import Solicitacao
 from .rbac.policies import CanViewReports
 from .responses import APIResponse
 from .services.solicitacao_projetos import contar_por_projeto
+from .services.visibilidade_ano import q_visivel_solicitacao
 
 
 @api_view(["GET"])
@@ -71,7 +72,10 @@ def reports_status_counts(request: Request) -> Response:
         return Response({"detail": "end deve ser posterior ou igual a start"}, status=400)
 
     # Query - filtrar por data do evento (inicio), não por created_at
-    queryset = Solicitacao.objects.filter(inicio__date__gte=start_date, inicio__date__lte=end_date)
+    # Virada de ano: só o que a pessoa vê pelo ano (o `start` livre não alcança o histórico escondido).
+    queryset = Solicitacao.objects.filter(
+        q_visivel_solicitacao(request.user), inicio__date__gte=start_date, inicio__date__lte=end_date
+    )
 
     counts = queryset.values("status").annotate(count=Count("id"))
     counts_dict = {item["status"]: item["count"] for item in counts}
@@ -140,7 +144,10 @@ def reports_top_projects(request: Request) -> Response:
     # Query - filtrar por data do evento (inicio). O evento de dois projetos conta nos dois (#2036):
     # soma por vaga, e só então ordena e corta.
     por_projeto = contar_por_projeto(
-        Solicitacao.objects.filter(inicio__date__gte=start_date, inicio__date__lte=end_date), "nome"
+        Solicitacao.objects.filter(
+            q_visivel_solicitacao(request.user), inicio__date__gte=start_date, inicio__date__lte=end_date
+        ),
+        "nome",
     )
     top_projects = sorted(por_projeto.items(), key=lambda par: (-par[1]["count"], par[0]))[:limit]
 
@@ -201,6 +208,7 @@ def reports_weekly_approved(request: Request) -> Response:
     # Single aggregated query: GROUP BY week instead of N COUNT queries (#781)
     weekly_counts = (
         Solicitacao.objects.filter(
+            q_visivel_solicitacao(request.user),
             status="aprovado",
             inicio__date__gte=start_date,
             inicio__date__lte=end_date,
@@ -255,7 +263,9 @@ def reports_by_uf(request: Request) -> Response:
 
     # Query aggregated by UF (últimos 30 dias)
     by_uf = (
-        Solicitacao.objects.filter(inicio__date__gte=start_date, inicio__date__lte=end_date)
+        Solicitacao.objects.filter(
+            q_visivel_solicitacao(request.user), inicio__date__gte=start_date, inicio__date__lte=end_date
+        )
         .exclude(municipio__isnull=True)
         .values("municipio__uf")
         .annotate(count=Count("id"))

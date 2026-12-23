@@ -22,6 +22,7 @@ from drf_spectacular.utils import extend_schema
 
 from apps.core.permissions import HasPerm
 from apps.core.serializers.gcal_dashboard_contract import DashboardOverviewResponseSerializer
+from apps.core.services.visibilidade_ano import q_visivel_datado, q_visivel_solicitacao
 
 
 @extend_schema(
@@ -67,8 +68,9 @@ def dashboard_overview(request: Request) -> Response:
     # O dia de Fortaleza (RD-06): o filtro `inicio__date` usa o fuso local; o dia UTC vira às 21h (#1900).
     hoje = timezone.localdate(now)
 
-    # Base querysets
-    qs_all = Solicitacao.objects.all()
+    # Base querysets. Virada de ano: todos os números saem do que a pessoa vê pelo ano, para o KPI e a lista
+    # não divergirem (um número maior que a lista revelaria que o histórico existe).
+    qs_all = Solicitacao.objects.filter(q_visivel_solicitacao(request.user))
     qs_aprovadas = qs_all.filter(status="aprovado")
 
     # KPIs
@@ -79,7 +81,10 @@ def dashboard_overview(request: Request) -> Response:
     # Total formadores distintos em solicitações aprovadas (fix #594); só o papel FORMADOR (G20)
     total_formadores = (
         Participation.objects.filter(
-            solicitacao__status="aprovado", usuario__isnull=False, role=Participation.Role.FORMADOR
+            q_visivel_datado(request.user, "solicitacao__inicio", "solicitacao__fim"),
+            solicitacao__status="aprovado",
+            usuario__isnull=False,
+            role=Participation.Role.FORMADOR,
         )
         .values("usuario_id")
         .distinct()

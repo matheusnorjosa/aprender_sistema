@@ -33,6 +33,7 @@ from apps.core.serializers.gcal_dashboard_contract import (
 from apps.core.services.gcal import compute_payload_hash
 from apps.core.services.gcal.validation import _event_id_for
 from apps.core.services.solicitacao_projetos import q_tem_projeto, rotulo_dos_projetos
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 from apps.core.views_gcal.helpers import DashboardEventsPagination, _filter_events_queryset
 
 
@@ -214,10 +215,12 @@ class EventDetailAPIView(APIView):
         }
     )
     def get(self, request: Request, pk: int, *args: Any, **kwargs: Any) -> Response:
-        # Buscar solicitação com select_related para otimizar queries
+        # Buscar solicitação com select_related para otimizar queries. Virada de ano: o evento do histórico que a
+        # pessoa não vê dá a mesma resposta do id que não existe (404), sem revelar que ele existe.
         try:
             solicitacao = (
-                Solicitacao.objects.select_related(
+                Solicitacao.objects.filter(q_visivel_solicitacao(request.user))
+                .select_related(
                     "usuario",
                     "municipio",
                     "tipo_evento",
@@ -286,7 +289,9 @@ class GCalDriftView(APIView):
         # CON-08: a linha cancelada na agenda não se corrige (o Reaplicar a recusa); sem o exclude, ela ficaria
         # listada para sempre depois de um erro, que zera o hash.
         qs = (
-            Solicitacao.objects.filter(status="aprovado", gcal_status=Solicitacao.GCalStatus.PUBLISHED)
+            Solicitacao.objects.filter(
+                q_visivel_solicitacao(request.user), status="aprovado", gcal_status=Solicitacao.GCalStatus.PUBLISHED
+            )
             .exclude(cancelado_na_agenda=True)
             .select_related("municipio", "projeto", "projeto_2", "projeto_3", "tipo_evento", "usuario", "coordenador")
         )

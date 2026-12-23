@@ -10,6 +10,13 @@ sources_of_truth:
   - v2/backend/apps/core/services/solicitacao_availability.py
   - v2/backend/apps/core/services/horas_formacao.py
   - v2/backend/apps/core/services/relacionamento_historico.py
+  - v2/backend/apps/core/views_dashboard.py
+  - v2/backend/apps/core/views_reports.py
+  - v2/backend/apps/core/views/metrics/dashboard_metrics.py
+  - v2/backend/apps/core/views/metrics/map_metrics.py
+  - v2/backend/apps/core/views_gcal/helpers.py
+  - v2/backend/apps/core/views_gcal/detail.py
+  - v2/backend/apps/core/views_gcal/summary.py
   - v2/backend/apps/core/views_availability.py
   - v2/backend/apps/core/views_solicitacao.py
   - v2/backend/config/settings.py
@@ -20,6 +27,7 @@ sources_of_truth:
   - v2/backend/apps/core/tests/test_virada_eventos_auditoria.py
   - v2/backend/apps/core/tests/test_virada_eventos_disponibilidade.py
   - v2/backend/apps/core/tests/test_virada_eventos_diretoria.py
+  - v2/backend/apps/core/tests/test_virada_paineis_relatorios.py
   - v2/backend/apps/core/tests/test_virada_eventos_recusa.py
   - v2/backend/scripts/check_visibilidade_ano.py
 owner: backend
@@ -32,9 +40,10 @@ related:
 
 # Virada de ano: visibilidade por ano
 
-> **Estado: núcleo (PR 1 de 7) e eventos (PR 2 de 7), DESLIGADOS.** O interruptor nasce desligado e, desligado, o sistema se
+> **Estado: núcleo (PR 1 de 7), eventos (PR 2 de 7) e painéis, relatórios, mapa e Google (PR 4 de 7), DESLIGADOS.** O interruptor nasce desligado e, desligado, o sistema se
 > comporta exatamente como hoje. O PR 2 liga o filtro de ano nas leituras de **evento** (`Solicitacao`) e a recusa de
-> escrita no evento de histórico; bloqueios, deslocamentos e a Grade (PR 3), painéis, relatórios, mapa e Google (PR 4), DAT,
+> escrita no evento de histórico; o PR 4 liga o mesmo filtro nos painéis, relatórios, mapa e telas do Google para pessoas
+> (só leitura). Bloqueios, deslocamentos e a Grade (PR 3), DAT,
 > plano, ações e Relacionamento (PR 5), a rota do superusuário (PR 6) e o ato de ligar (PR 7) ainda não existem. Nenhum PR entra
 > na `main` antes da carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`. A data em que o ano
 > anterior some é **configurável** (decisão de Matheus de 21/12/2026, #2458); sem configuração vale 01/02 do ano vigente.
@@ -185,6 +194,12 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     não cobre. `scope_solicitacoes` e `scope_meus_eventos` só valem como cobertura quando a definição deles (em
     `services/solicitacao_scope.py`) usa a visibilidade; desde o PR 2 usam, e quem passa por eles está coberto. O mesmo vale
     para `scope_auditoria` (a trilha de auditoria).
+  - **Escopos fora de `solicitacao_scope.py` (PR 4):** `ESCOPOS_FORA_DO_ARQUIVO` declara três funções por nome e arquivo
+    (`_filter_events_queryset` e `_apply_common_filters` em `views_gcal/helpers.py`, `_apply_filters_to_solicitacoes` em
+    `views/metrics/map_metrics.py`). Valem como cobertura só quando a definição delas usa a visibilidade, como as de `ESCOPOS`; um
+    teste mutante tira o filtro de cada helper e a guarda reprova todas as leituras que passam por ele. O escopo vale pelo
+    **nome**, na árvore inteira: um homônimo sem filtro em outro arquivo seria tomado como coberto (a revisão humana pega isso,
+    o scanner não).
   - **`exclude(q_visivel_*)` e `~q_visivel_*` não cobrem:** o que está dentro de `.exclude(...)`, de `~` ou de `not` lê só o
     histórico (a leitura que sobra é justamente a que o filtro esconde), então a guarda não o conta como filtro.
   - Escrita (`create`, `bulk_create`, `bulk_update`, `update`, `delete`, `get_or_create`, `update_or_create`) não é
@@ -196,10 +211,10 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     município) e `horas_formacao` (população do ranking de formadores; a Grade é do PR 3). Nas **views** (só nelas) a guarda
     vê também `AuditLog.objects`: a trilha leva a justificativa e o retrato do evento.
   - **A `ALLOWLIST` foi semeada com todas as leituras de 18/12 como `pendente`** (66: as 64 de 18/12 mais 2 do Relacionamento que a main trouxe depois, de forma mecânica): é decisão dos PRs 2
-    a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. O **PR 2 tratou 23**: cobriu 16 (as leituras do
+    a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. O **PR 4 cobriu 19** (os painéis, relatórios, mapa e telas do Google, ver a seção abaixo). O **PR 2 tratou 23**: cobriu 16 (as leituras do
     `SolicitacaoViewSet`, da Pré-agenda, de Meus Eventos, da Home, do "carregar de um evento anterior", o lock do lote e os
     erros de status do lote, os 3 lotes do Google e o `check-many`, que herda de `scope_solicitacoes`) e reclassificou 7 como `regra` (releituras
-    de linhas já filtradas). A revisão independente acrescentou a trilha de auditoria (`AuditLog`, nas views) e os dois serviços da Diretoria: a lista passou a **56 leituras**, 46 `pendente` (dos PRs 3, 4 e 5) e 10 `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
+    de linhas já filtradas). A revisão independente acrescentou a trilha de auditoria (`AuditLog`, nas views) e os dois serviços da Diretoria: a lista passou a **56 leituras**, 46 `pendente` (dos PRs 3, 4 e 5) e 10 `regra`; com o PR 4 ela tem **37**: 27 `pendente` (dos PRs 3 e 5 e a trilha do painel de qualidade, que espera a decisão de Matheus) e 10 `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. No PR 7, `pendente` sobrando só pode
     ligar se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
   - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
@@ -274,8 +289,52 @@ confirmou: quem vê o evento corrente lê o id do de histórico (nunca projeto n
 corrigido nesta rodada: a decisão é do Projeto. A trilha dos outros modelos com ano (acima) é pendência dos PRs 3 e 5. O
 evento **não tem "sem ano"**: `inicio` e `fim` são obrigatórios, então não há linha de evento fora
 do filtro por falta de data. Ficam para os PRs seguintes, e por isso o interruptor não pode ser ligado antes deles: a Grade,
-os bloqueios e os deslocamentos (PR 3); a lista e o resumo do Google, o CSV, o detalhe por pk do Google, os relatórios, os
-painéis e o mapa (PR 4).
+os bloqueios e os deslocamentos (PR 3); compras, ações, registros, cadastros, plano e Relacionamento (PR 5).
+
+## Painéis, relatórios, mapa e Google (PR 4 de 7)
+
+As telas de leitura que mostram **números e listas de eventos para pessoas** passam pelo mesmo filtro do PR 2,
+`q_visivel_solicitacao(user)`, e só leem (nenhuma escrita muda). O superusuário e o DAT veem todos os anos; o Controle, a
+Diretoria e os demais veem só o corrente. O Controle **não** vê o histórico, nem por liberação. A regra é a mesma de
+"Quem lê o quê": quem muda o resultado é o ano do evento, nunca o papel.
+
+**O princípio.** O número e a lista saem do **mesmo recorte**. Um contador maior que a lista revelaria que o histórico existe,
+então o filtro entra na consulta-base de cada painel e todo número derivado (taxa, total, por UF, por semana, top) nasce dela.
+Os filtros livres (`start`, `end`, `date_from`, `data_inicio`, `days`) são AND com o recorte: ampliar a janela não alcança o que
+o papel não vê.
+
+| Superfície | Onde o filtro entra |
+|---|---|
+| Google: lista de eventos, exportação CSV e JSON, taxa de sucesso, top por município e projeto, alertas | `_filter_events_queryset` (`views_gcal/helpers.py`), o ponto único por onde passam |
+| Google: resumo por status e lista (`/api/gcal/status-summary/`, `/api/gcal/list/`) | `_apply_common_filters` (`views_gcal/helpers.py`) |
+| Google: detalhe por id (`/api/gcal/dashboard/events/{id}/detail/`) | direto na consulta: o evento escondido dá o **mesmo 404** do id que não existe, com o mesmo corpo |
+| Google: deriva do payload (`/api/gcal/drift/`) e métricas de publicação (`/api/gcal/dashboard/metrics/`, com os erros recentes) | direto na consulta |
+| Relatórios (`/api/reports/`: status, top projetos, aprovados por semana, por UF) | `q_visivel_solicitacao` junto do filtro de datas, em cada consulta |
+| Painel geral (`/api/dashboard/overview/`) | a consulta-base `qs_all`; o total de formadores usa `q_visivel_datado` sobre o evento da participação |
+| Painel de equipe (produtividade e qualidade) | a consulta-base de cada um; o ranking de formadores é do PR 2 |
+| Mapa (`/api/metrics/map/` e `/coordinators/`) | `_apply_filters_to_solicitacoes` (`views/metrics/map_metrics.py`), o ponto único dos dois endpoints: mapa, totais e coordenadores não divergem |
+
+**Quem abre cada tela (permissão, não ano).** O Controle abre as telas do Google e os relatórios; **não** abre o mapa, o painel
+de equipe nem o painel geral (403, como antes). A Diretoria abre o mapa, o painel de equipe e o painel geral; não abre o Google
+nem os relatórios. O DAT abre o Google, os relatórios, o mapa e o painel de equipe. O filtro de ano não muda quem passa pela
+permissão: quem levava 403 segue levando 403, ligado ou desligado.
+
+**O que não muda.** Sincronização, payload e cópia Google para o sistema, `conferir_agenda`, as tarefas do Celery e toda
+escrita no Google (publicar, reaplicar, ressincronizar, cancelar) leem todos os anos. Os **lotes** do Google (`batch.py`) são
+do PR 2. Desligado (variável ou campo `ativo`), as rotas respondem **igual** e com as **mesmas consultas SQL** de antes (um
+teste compara, rota a rota, com o filtro trocado por `Q()`; a única normalização é o alias `U0` da subconsulta e o nome do
+cursor do CSV, que não mudam o que o banco faz).
+
+**Limites e perguntas abertas (decisão de Matheus, não do código).**
+
+- **Taxa de retrabalho** (`/api/metrics/team/quality/`). O denominador (`total`) passa a sair do recorte, mas o numerador conta
+  os ids de evento das linhas `UPDATE` da trilha de auditoria **sem** o filtro. Ligado, a taxa pode passar de 100% e o
+  numerador inclui edições de evento de histórico. A leitura de `AuditLog` fica `pendente` na guarda até Matheus decidir se
+  a taxa entra no filtro de ano.
+- **Contagem de compras do mapa** (`totals.compras`, `compras` por UF e por município). Segue **qualquer ano**: vem da
+  regra da compra (`compra_elegibilidade`), que a spec manda aceitar compra de qualquer ano, e as compras são do PR 5. A
+  pergunta é se o mapa deve contar só a compra do ano corrente. Até a decisão, quem não é do histórico vê no mapa os
+  eventos do corrente e as compras de todos os anos.
 
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 
@@ -288,9 +347,9 @@ painéis e o mapa (PR 4).
 
 ## O que ainda NÃO existe (PRs 3 a 7)
 
-- A aplicação do filtro fora do **evento**: bloqueios, deslocamentos e a Grade com o `mes_visivel` e a `impressao_visibilidade`
-  na chave do cache (PR 3); painéis, relatórios, mapa e as telas e lotes do Google (PR 4); compras, ações, registros,
-  cadastros, plano, tarefas e Relacionamento (PR 5).
+- A aplicação do filtro fora do **evento** e de suas telas de leitura: bloqueios, deslocamentos e a Grade com o `mes_visivel`
+  e a `impressao_visibilidade` na chave do cache (PR 3); compras, ações, registros, cadastros, plano, tarefas e
+  Relacionamento (PR 5).
 - O escopo da trilha de auditoria para as linhas dos demais modelos com ano (bloqueio e deslocamento no PR 3; compra,
   registro, cadastro, ação, plano, ciclo e demanda no PR 5): hoje só a linha de `Solicitacao` é filtrada.
 - A recusa de escrita nas views de bloqueio, deslocamento, compra, ação, plano e demanda: o predicado `historico_so_leitura`
@@ -318,7 +377,7 @@ painéis e o mapa (PR 4).
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```

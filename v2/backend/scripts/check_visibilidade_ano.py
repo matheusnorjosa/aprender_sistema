@@ -22,7 +22,9 @@ Rótulos:
   maquina:  rota de máquina (sincronização, payload e `conferir_agenda` do Google, ponte, Celery, importador). Fica.
   regra:    regra de domínio (choque, compra, aprovação). Fica.
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
-            (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`: restam os `pendente` dos PRs 3, 4 e 5.)
+            (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
+            telas do Google, cobriu 19: restam os `pendente` dos PRs 3 e 5 e a trilha do painel de qualidade, que
+            espera a decisão de Matheus.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -49,7 +51,9 @@ Limites declarados: só enxerga `Modelo.objects` (também `_default_manager`, `_
 não vê o uso ANTES do filtro: em `qs = X.objects.all(); n = qs.count(); qs = qs.filter(q_visivel_...(u))` o `count`
 vaza e a leitura passa como coberta. A chave "arquivo::função::Modelo" distingue a 2ª leitura da mesma função com o
 sufixo `#2`, `#3`, que é POSICIONAL (a ordem no arquivo): ao reclassificar as entradas de uma função, o rótulo
-acompanha a posição da leitura e não a leitura em si.
+acompanha a posição da leitura e não a leitura em si. Uma função de escopo vale pelo NOME, na árvore inteira: com o
+arquivo declarado em `ESCOPOS_FORA_DO_ARQUIVO` vivo (filtro na definição), um homônimo SEM filtro em outro arquivo seria
+tomado como coberto.
 """
 
 from __future__ import annotations
@@ -109,6 +113,15 @@ PREFIXO_DO_FILTRO = "q_visivel_"
 # Funções de escopo que aplicam o filtro por dentro (PR 2): valem como cobertura SÓ quando a definição os usa.
 ESCOPOS: frozenset[str] = frozenset({"scope_solicitacoes", "scope_meus_eventos", "scope_auditoria"})
 ARQUIVO_DOS_ESCOPOS = "services/solicitacao_scope.py"
+# Funções de escopo que moram FORA de `solicitacao_scope.py` (painéis do Google e mapa, PR 4): o filtro entra uma vez
+# na definição delas e todo chamador passa por ali. Nome da função -> arquivo (relativo a `apps/core`). Valem como
+# cobertura SÓ quando a definição usa a visibilidade, como as de `ESCOPOS`; uma função nova entra aqui só se TODO
+# chamador dela passa o queryset de eventos por dentro dela.
+ESCOPOS_FORA_DO_ARQUIVO: dict[str, str] = {
+    "_filter_events_queryset": "views_gcal/helpers.py",
+    "_apply_common_filters": "views_gcal/helpers.py",
+    "_apply_filters_to_solicitacoes": "views/metrics/map_metrics.py",
+}
 GERENCIADORES: frozenset[str] = frozenset({"objects", "_default_manager", "_base_manager"})
 ESCRITAS: frozenset[str] = frozenset(
     {"create", "bulk_create", "bulk_update", "update", "delete", "get_or_create", "update_or_create"}
@@ -144,8 +157,9 @@ _TRILHA_DE_REGRA = (
 )
 _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), não a de evento: nada de evento sai daqui"
 _TRILHA_DE_PAINEL = (
-    "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano; "
-    "é do PR 4 (painéis) cobrir ou reclassificar"
+    "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano, "
+    "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
+    "evento de histórico. Cobrir muda o que o número quer dizer: espera a decisão de Matheus (pergunta no PR 4)"
 )
 _SEMENTE_DA_DIRETORIA = (
     "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
@@ -173,10 +187,6 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "views/dat_module.py::DATCadastroViewSet.get_queryset::DATCadastro": ("pendente", _SEMENTE),
     "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra": ("pendente", _SEMENTE),
     "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _SEMENTE),
-    "views/metrics/dashboard_metrics.py::productivity_metrics::Solicitacao": ("pendente", _SEMENTE),
-    "views/metrics/dashboard_metrics.py::quality_metrics::Solicitacao": ("pendente", _SEMENTE),
-    "views/metrics/map_metrics.py::metrics_map::Solicitacao": ("pendente", _SEMENTE),
-    "views/metrics/map_metrics.py::metrics_map_coordinators::Solicitacao": ("pendente", _SEMENTE),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
@@ -191,23 +201,8 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#4": ("pendente", _SEMENTE),
     "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#5": ("pendente", _SEMENTE),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
-    "views_dashboard.py::dashboard_overview::Solicitacao": ("pendente", _SEMENTE),
     "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento": ("pendente", _SEMENTE),
-    "views_gcal/detail.py::DashboardEventsExportView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/detail.py::DashboardEventsView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/detail.py::GCalDriftView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/insights.py::SuccessRateView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/insights.py::TopInsightsView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/summary.py::AlertsSummaryView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/summary.py::DashboardMetricsView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/summary.py::GCalListView.get::Solicitacao": ("pendente", _SEMENTE),
-    "views_gcal/summary.py::GCalStatusSummaryView.get::Solicitacao": ("pendente", _SEMENTE),
     "views_options.py::_projetos_options_data::PlanoFormacoes": ("pendente", _SEMENTE),
-    "views_reports.py::reports_by_uf::Solicitacao": ("pendente", _SEMENTE),
-    "views_reports.py::reports_status_counts::Solicitacao": ("pendente", _SEMENTE),
-    "views_reports.py::reports_top_projects::Solicitacao": ("pendente", _SEMENTE),
-    "views_reports.py::reports_weekly_approved::Solicitacao": ("pendente", _SEMENTE),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog#2": ("regra", _TRILHA_DE_REGRA),
@@ -425,6 +420,24 @@ def escopos_que_aplicam_o_filtro(raiz: Path) -> frozenset[str]:
     )
 
 
+def escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz: Path) -> frozenset[str]:
+    """As funções de `ESCOPOS_FORA_DO_ARQUIVO` cuja definição (no arquivo indicado) usa a visibilidade."""
+    vivos: set[str] = set()
+    for arquivo_rel in sorted(set(ESCOPOS_FORA_DO_ARQUIVO.values())):
+        arquivo = raiz / arquivo_rel
+        if not arquivo.exists():
+            continue
+        arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
+        filtros, _ = _importacoes(arvore)
+        nomes = {nome for nome, destino in ESCOPOS_FORA_DO_ARQUIVO.items() if destino == arquivo_rel}
+        vivos |= {
+            no.name
+            for no in ast.walk(arvore)
+            if isinstance(no, ast.FunctionDef) and no.name in nomes and _aplica_o_filtro(no, filtros, frozenset())
+        }
+    return frozenset(vivos)
+
+
 def arquivos_de_leitura(raiz: Path) -> list[Path]:
     """Views (`views*.py`, `views/**`, `views_gcal/**`) e os serviços de leitura para pessoas."""
     arquivos = set(raiz.glob("views*.py"))
@@ -437,7 +450,7 @@ def arquivos_de_leitura(raiz: Path) -> list[Path]:
 
 
 def leituras_da_arvore(raiz: Path) -> list[str]:
-    escopos = escopos_que_aplicam_o_filtro(raiz)
+    escopos = escopos_que_aplicam_o_filtro(raiz) | escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz)
     return sorted(
         chave
         for arquivo in arquivos_de_leitura(raiz)

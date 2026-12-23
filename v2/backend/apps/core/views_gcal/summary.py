@@ -33,6 +33,7 @@ from apps.core.serializers.gcal_dashboard_contract import (
 )
 from apps.core.services.oauth.token_manager import usuarios_para_reconectar
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 from apps.core.views_gcal.helpers import _apply_common_filters, _filter_events_queryset
 
 
@@ -170,8 +171,8 @@ class DashboardMetricsView(APIView):
 
     @extend_schema(responses=DashboardMetricsResponseSerializer)
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        # Base queryset: apenas solicitações aprovadas
-        qs = Solicitacao.objects.filter(status="aprovado")
+        # Base queryset: apenas solicitações aprovadas (e, na virada de ano, só as que a pessoa vê pelo ano)
+        qs = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), status="aprovado")
 
         # Parse filtros de janela (start/end)
         start_param = request.query_params.get("start")

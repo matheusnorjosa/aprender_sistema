@@ -35,6 +35,8 @@ from apps.core.services.solicitacao_availability import (
     enforce_solicitacao_availability,
     resumo_das_confirmacoes,
 )
+from apps.core.services.solicitacao_historico import exigir_evento_gravavel
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 from apps.core.utils.cache_utils import invalidate_availability_cache
 from apps.core.utils.net import get_client_ip
 
@@ -551,7 +553,7 @@ def _detalhes_dos_choques(guarda: GuardResult) -> dict[str, Any]:
     return {"alertas_confirmados": resumo_das_confirmacoes(guarda.confirmados_agora)}
 
 
-def _build_batch_status_errors(ids: list[int], found_ids: set[int]) -> list[dict[str, Any]]:
+def _build_batch_status_errors(ids: list[int], found_ids: set[int], user: Usuario) -> list[dict[str, Any]]:
     """
     Build per-ID errors for batch actions without N+1 queries.
 
@@ -561,8 +563,12 @@ def _build_batch_status_errors(ids: list[int], found_ids: set[int]) -> list[dict
       - \"Status já é 'X'\" when record exists but is not pending
       - code `busy` when still pending but locked by another decision (`skip_locked` skipped it)
       - \"Solicitação não encontrada\" when record does not exist
+    - Virada de ano: o id que `user` não vê (evento de histórico, que só o superusuário e o DAT veem) é tratado como
+      INEXISTENTE, com a mesma resposta (nunca "Status já é", nunca `busy`: nenhuma das duas existiria para quem não o vê).
     """
-    status_by_id: dict[int, str] = dict(Solicitacao.objects.filter(id__in=ids).values_list("id", "status"))
+    status_by_id: dict[int, str] = dict(
+        Solicitacao.objects.filter(q_visivel_solicitacao(user), id__in=ids).values_list("id", "status")
+    )
     errors: list[dict[str, Any]] = []
 
     for sol_id in ids:
@@ -616,6 +622,7 @@ def approve_solicitacao(
     client_ip = get_client_ip(request)
     with transaction.atomic():
         solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+        exigir_evento_gravavel(user, solicitacao)  # virada de ano: a data relida sob a trava, não a da leitura
         marcas = _bloquear_decisao_impedida(solicitacao, user, "aprovar")
         autoridade = _autoridade_no_escopo(solicitacao, user, "aprovar")
         if solicitacao.status != "pendente":
@@ -626,7 +633,7 @@ def approve_solicitacao(
         # esta linha, então quem garante exclusão entre solicitações distintas do mesmo
         # formador é o advisory lock por participante dentro do guard.
         guarda = enforce_solicitacao_availability(
-            solicitacao, action="approve", confirmar_alertas=confirmar_alertas, por=user.pk
+            solicitacao, action="approve", usuario=user, confirmar_alertas=confirmar_alertas, por=user.pk
         )
 
         prev_status = solicitacao.status
@@ -702,6 +709,7 @@ def reject_solicitacao(
     client_ip = get_client_ip(request)
     with transaction.atomic():
         solicitacao = Solicitacao.objects.select_for_update().get(pk=solicitacao.pk)
+        exigir_evento_gravavel(user, solicitacao)  # virada de ano: a data relida sob a trava, não a da leitura
         marcas = _bloquear_decisao_impedida(solicitacao, user, "reprovar")
         autoridade = _autoridade_no_escopo(solicitacao, user, "reprovar")
         if solicitacao.status != "pendente":
@@ -788,14 +796,18 @@ def batch_approve_solicitacoes(
 
     with transaction.atomic():
         # Fetch and lock pending solicitacoes to avoid double-approval races
+        # Virada de ano: trava só o que `user` vê (e portanto escreve); o histórico que ele não vê sai como inexistente
+        # (`_build_batch_status_errors`).
         solicitacoes = list(
-            Solicitacao.objects.filter(id__in=ids, status="pendente").select_for_update(skip_locked=True).order_by("id")
+            Solicitacao.objects.filter(q_visivel_solicitacao(user), id__in=ids, status="pendente")
+            .select_for_update(skip_locked=True)
+            .order_by("id")
         )
         found_ids = {sol.id for sol in solicitacoes}
         autoridade_global, autoridade_fora, no_escopo = _autoridades_do_lote(user, found_ids)
         impedidos = impedimentos(user, Solicitacao.objects.filter(id__in=found_ids))
 
-        errors.extend(_build_batch_status_errors(ids, found_ids))
+        errors.extend(_build_batch_status_errors(ids, found_ids, user))
 
         # Approve in batch
         for sol in solicitacoes:
@@ -821,7 +833,7 @@ def batch_approve_solicitacoes(
             # Conflito reprova só aquele item; o resto do lote segue.
             try:
                 guarda = enforce_solicitacao_availability(
-                    sol, action="batch_approve", confirmar_alertas=confirmar_alertas, por=user.pk
+                    sol, action="batch_approve", usuario=user, confirmar_alertas=confirmar_alertas, por=user.pk
                 )
             except (ValidationAPIError, AlertasAConfirmarError) as exc:
                 # RD-01: o choque a confirmar (inclusive o que nasce com um aprovado deste mesmo lote) sai
@@ -918,14 +930,18 @@ def batch_reject_solicitacoes(
 
     with transaction.atomic():
         # Fetch and lock pending solicitacoes to avoid double-reject races
+        # Virada de ano: trava só o que `user` vê (e portanto escreve); o histórico que ele não vê sai como inexistente
+        # (`_build_batch_status_errors`).
         solicitacoes = list(
-            Solicitacao.objects.filter(id__in=ids, status="pendente").select_for_update(skip_locked=True).order_by("id")
+            Solicitacao.objects.filter(q_visivel_solicitacao(user), id__in=ids, status="pendente")
+            .select_for_update(skip_locked=True)
+            .order_by("id")
         )
         found_ids = {sol.id for sol in solicitacoes}
         autoridade_global, autoridade_fora, no_escopo = _autoridades_do_lote(user, found_ids)
         impedidos = impedimentos(user, Solicitacao.objects.filter(id__in=found_ids))
 
-        errors.extend(_build_batch_status_errors(ids, found_ids))
+        errors.extend(_build_batch_status_errors(ids, found_ids, user))
 
         # Reject in batch
         for sol in solicitacoes:

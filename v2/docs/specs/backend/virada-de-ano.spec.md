@@ -1,12 +1,26 @@
 ---
 title: Virada de ano (visibilidade por ano, núcleo)
 status: draft
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
+  - v2/backend/apps/core/services/solicitacao_historico.py
+  - v2/backend/apps/core/services/solicitacao_scope.py
+  - v2/backend/apps/core/services/solicitacao_approval.py
+  - v2/backend/apps/core/services/solicitacao_availability.py
+  - v2/backend/apps/core/services/horas_formacao.py
+  - v2/backend/apps/core/services/relacionamento_historico.py
+  - v2/backend/apps/core/views_availability.py
+  - v2/backend/apps/core/views_solicitacao.py
   - v2/backend/config/settings.py
   - v2/backend/apps/core/tests/test_visibilidade_ano.py
   - v2/backend/apps/core/tests/test_visibilidade_ano_guarda.py
+  - v2/backend/apps/core/tests/test_virada_eventos.py
+  - v2/backend/apps/core/tests/test_virada_eventos_lote.py
+  - v2/backend/apps/core/tests/test_virada_eventos_auditoria.py
+  - v2/backend/apps/core/tests/test_virada_eventos_disponibilidade.py
+  - v2/backend/apps/core/tests/test_virada_eventos_diretoria.py
+  - v2/backend/apps/core/tests/test_virada_eventos_recusa.py
   - v2/backend/scripts/check_visibilidade_ano.py
 owner: backend
 related:
@@ -18,10 +32,12 @@ related:
 
 # Virada de ano: visibilidade por ano
 
-> **Estado: só o núcleo (PR 1 de 7), DESLIGADO e sem nenhuma view ligada.** Nada do que está aqui muda o que alguém
-> vê hoje. Os PRs 2 a 7 ligam as telas e o interruptor, e nenhum deles entra na `main` antes da
-> carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`. A data em que o ano anterior some é
-> **configurável** (decisão de Matheus de 21/12/2026, #2458); sem configuração vale 01/02 do ano vigente.
+> **Estado: núcleo (PR 1 de 7) e eventos (PR 2 de 7), DESLIGADOS.** O interruptor nasce desligado e, desligado, o sistema se
+> comporta exatamente como hoje. O PR 2 liga o filtro de ano nas leituras de **evento** (`Solicitacao`) e a recusa de
+> escrita no evento de histórico; bloqueios, deslocamentos e a Grade (PR 3), painéis, relatórios, mapa e Google (PR 4), DAT,
+> plano, ações e Relacionamento (PR 5), a rota do superusuário (PR 6) e o ato de ligar (PR 7) ainda não existem. Nenhum PR entra
+> na `main` antes da carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`. A data em que o ano
+> anterior some é **configurável** (decisão de Matheus de 21/12/2026, #2458); sem configuração vale 01/02 do ano vigente.
 >
 > **Regra de quem vê o histórico (decisão de Matheus de 22/12/2026, depois das 17h, #2458): só o superusuário e o DAT.**
 > O Controle nunca vê o histórico (2026 e anos anteriores), nem por liberação. Não há liberação mês a mês: sem tabela,
@@ -167,16 +183,23 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     chamada de um `q_visivel_*`, ou é argumento direto de uma função de escopo viva, ou é atribuída a uma variável que uma
     instrução seguinte da mesma função usa **com** a visibilidade. Importar o módulo, ou usar o filtro em outra instrução,
     não cobre. `scope_solicitacoes` e `scope_meus_eventos` só valem como cobertura quando a definição deles (em
-    `services/solicitacao_scope.py`) usa a visibilidade; hoje não usam (o PR 2 põe o filtro por dentro), então quem passa
-    por eles segue `pendente`.
+    `services/solicitacao_scope.py`) usa a visibilidade; desde o PR 2 usam, e quem passa por eles está coberto. O mesmo vale
+    para `scope_auditoria` (a trilha de auditoria).
+  - **`exclude(q_visivel_*)` e `~q_visivel_*` não cobrem:** o que está dentro de `.exclude(...)`, de `~` ou de `not` lê só o
+    histórico (a leitura que sobra é justamente a que o filtro esconde), então a guarda não o conta como filtro.
   - Escrita (`create`, `bulk_create`, `bulk_update`, `update`, `delete`, `get_or_create`, `update_or_create`) não é
     leitura; `select_for_update` é leitura (o lock do lote de aprovar). Apelido de import (do modelo e da visibilidade),
     `modulo.Modelo.objects` e `queryset =` de classe (mesmo rótulo do `get_queryset`) são reconhecidos. A chave
     `arquivo::função::Modelo` leva `#2`, `#3` na segunda leitura da mesma função.
   - Varre `views*.py`, `views/**`, `views_gcal/**` e os serviços `monthly_grid_service`, `solicitacao_anteriores`,
-    `solicitacao_approval` (os lotes de aprovar e rejeitar) e `solicitacao_scope`.
-  - **A `ALLOWLIST` está semeada com todas as leituras de hoje como `pendente`** (66: as 64 de 18/12 mais 2 do Relacionamento que a main trouxe depois, de forma mecânica): é decisão dos PRs 2
-    a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
+    `solicitacao_approval` (os lotes de aprovar e rejeitar), `solicitacao_scope`, `relacionamento_historico` (histórico do
+    município) e `horas_formacao` (população do ranking de formadores; a Grade é do PR 3). Nas **views** (só nelas) a guarda
+    vê também `AuditLog.objects`: a trilha leva a justificativa e o retrato do evento.
+  - **A `ALLOWLIST` foi semeada com todas as leituras de 18/12 como `pendente`** (66: as 64 de 18/12 mais 2 do Relacionamento que a main trouxe depois, de forma mecânica): é decisão dos PRs 2
+    a 5 cobrir cada uma ou reclassificar como `maquina` ou `regra`. O **PR 2 tratou 23**: cobriu 16 (as leituras do
+    `SolicitacaoViewSet`, da Pré-agenda, de Meus Eventos, da Home, do "carregar de um evento anterior", o lock do lote e os
+    erros de status do lote, os 3 lotes do Google e o `check-many`, que herda de `scope_solicitacoes`) e reclassificou 7 como `regra` (releituras
+    de linhas já filtradas). A revisão independente acrescentou a trilha de auditoria (`AuditLog`, nas views) e os dois serviços da Diretoria: a lista passou a **56 leituras**, 46 `pendente` (dos PRs 3, 4 e 5) e 10 `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. No PR 7, `pendente` sobrando só pode
     ligar se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
   - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
@@ -192,6 +215,68 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
   `scripts/rbac_lint.py`) **fica para um PR de CI separado**, com as quatro provas de mudança de gate (o `ci.yaml` não é
   editado neste PR).
 
+## Eventos (PR 2 de 7)
+
+O evento (`Solicitacao`) é lido para pessoas por um filtro só, `q_visivel_solicitacao(user)`, e escrito sob a recusa de
+`historico_so_leitura`. Só o superusuário e o DAT veem e escrevem o evento de histórico; todos os outros, o Controle
+inclusive, veem só o corrente e levam, para o id de um evento de histórico, o mesmo 404 de um id que não existe. Cada
+superfície abaixo passa pelo filtro; a guarda estrutural confere.
+
+**Leitura (o filtro de ano é um AND com o escopo do papel: só tira, nunca dá alcance).**
+
+| Superfície | Onde o filtro entra |
+|---|---|
+| Lista e detalhe de solicitações, busca (`?q=`), `publishable`, Aprovações (`status=pendente&flow=...`) | `scope_solicitacoes` (`services/solicitacao_scope.py`), **inclusive o ramo global** (que devolvia o queryset inteiro). O detalhe de histórico dá **404 idêntico** ao de um id que não existe (a resposta inteira). |
+| `?mine=true` ("Minhas solicitações") | filtro próprio na consulta (esse ramo não passa por `scope_solicitacoes`). O autor do evento de 2026 também deixa de vê-lo. |
+| Meus Eventos (`/api/me/events/`), inclusive a busca em observações | `scope_meus_eventos` |
+| Pré-agenda (`/api/pre-agenda/`) | `PreAgendaListView.get_queryset` |
+| Contadores da Home (`/api/stats/home/`) | `pending_approvals` conta só o que a pessoa vê, `my_requests` bate com `?mine=true`, `upcoming_events` leva o mesmo filtro. O número nunca é maior do que a lista deixa achar. |
+| "Carregar de um evento anterior" | `eventos_anteriores` oferece só o que a pessoa vê (copiar prepara uma escrita). |
+| Checagem de disponibilidade (`check-many` e `check`) | o evento de histórico **continua barrando a agenda** (a regra do choque lê todos os anos), mas quem não é do histórico não o vê **contado**: `ocultar_historico` (`services/solicitacao_historico.py`) troca o texto dos conflitos X (sobreposição), D (folga de deslocamento) e C (aviso de choque) que apontam para ele por "Já há um compromisso aprovado nesse horário" e tira o `ref_id` e, no aviso, o `caso` (a chave some da resposta; diria se o evento escondido é online ou da mesma cidade): sem `#id`, projeto, cidade nem `caso`. O código, o título, o `ok` e a `chave` do aviso (que o `confirmar_alertas` usa) ficam. T e P (bloqueio) não são de evento e não passam por aqui. O `exclude_solicitacao_id` de um evento de histórico é ignorado (senão o `ok` virar `true` entregaria o id). O pendente de 2026 aparece só como `oculto` (herdado de `scope_solicitacoes`). |
+| Recusa de criar, editar, aprovar e criar em lote por choque de agenda (400 `availability_conflict` e 409 `alertas_a_confirmar`) | `raise_if_blocked(guard, usuario=...)` (`services/solicitacao_availability.py`; o `usuario` é obrigatório, em `enforce_solicitacao_availability` também) mascara com a mesma `ocultar_historico` os `conflicts`, os `blocked_participants[].conflicts` e os `alertas`: sem `#id`, projeto, cidade, `ref_id` nem `caso`. A recusa, o `code` e a `chave` do aviso não mudam (o reenvio com a `chave` passa). **Só a resposta é mascarada**: a confirmação grava o `outro_id` e o `caso` reais, e a regra "virou online com choque" lê o aviso real. A sobreposição direta com o histórico **ocorre**: o evento novo que cruza a virada (31/12 23h30 a 01/01 02h) bate no de histórico que termina em 31/12, e o de histórico de vários dias que começa antes de 31/12 (28/12 a 05/01, ou 20/12 a 20/02) ocupa a agenda de janeiro e fevereiro. |
+| Trilha de auditoria (`/api/audit-logs/`, Controle e DAT) | `AuditLogViewSet.get_queryset` → `scope_auditoria` (`services/solicitacao_scope.py`): a linha de evento (`model_name="Solicitacao"`) cujo evento é de histórico some para quem não é do histórico (a justificativa e o retrato da exclusão são dados do evento). O evento da linha é o `details.solicitacao_id` ou, na exclusão, o `id` do retrato; o evento já apagado vale pelo retrato (`inicio` e `fim`). **Linha de evento sem id, ou de evento que não se acha, é fechada** (a falta de dado nega). O detalhe por id dá o 404 de um id inexistente. Retrato da exclusão com data impossível (`2027-13-45`) ou sem data: a linha é fechada para quem não é do histórico e a trilha não cai. O que depende de quem lê (interruptor, ano, carência, capacidade) é lido uma vez por requisição (`historico_so_leitura_em_lote`): o custo da trilha não cresce com as linhas de exclusão. **Linhas de outros modelos** (bloqueio, deslocamento, compra, registro, cadastro, ação, plano, ciclo e demanda) **seguem visíveis ao Controle com a data do ano que some: é pendência dos PRs 3 e 5, não decisão** (`TRILHA_DOS_OUTROS_MODELOS_PENDENTE` na guarda). O superusuário, o DAT e o interruptor desligado: a trilha de hoje. |
+| Histórico do município (`/api/relacionamento/municipios/<id>/`) | `historico_do_municipio(municipio, user)`: os eventos e a linha do tempo levam o filtro. As demandas e as compras do município seguem nos PRs 4 e 5 (na guarda como `pendente`). |
+| Ranking de formadores (`/api/metrics/team/formadores/`) | `ocupacoes_aprovadas(..., para=user)`, `horas_formacao(..., para=user)` e `eventos_e_municipios_por_pessoa(..., para=user)` contam só os eventos que quem lê vê. **Sem `para` nada é filtrado**: é a máquina e, até o PR 3, a Grade Mensal (`monthly_grid_service`), que precisa passar o usuário quando entrar. |
+| Lotes do Google (`publish-batch`, `dashboard/batch/reapply`, `dashboard/batch/resync`) | escrita sobre o evento por ids da pessoa (`CanUseGcal`: Controle e superusuário): a consulta leva `q_visivel_solicitacao`, e o id que ela não vê volta `Solicitação não encontrada` (igual ao inexistente) em `errors[]`, antes de qualquer pedido ou tarefa; o resto do lote segue. |
+| Lotes `batch-approve` e `batch-reject` | travam só o que a pessoa vê (`q_visivel_solicitacao(user)`, `skip_locked`); o id que ela não vê volta como **inexistente** (`{id, detail: "Solicitação não encontrada"}`, sem `code`: nunca "Status já é", nunca `busy`, mesmo se outra sessão o travar); o resto do lote segue. |
+
+**Escrita (D4).** O filtro esconde o histórico de quem não o vê (404 em `get_object`), e quem não o vê não o escreve: não há
+um 403 "somente leitura", porque ninguém lê sem escrever (o 403 só existia para o histórico que a liberação deixava ver).
+
+- `approve_solicitacao`, `reject_solicitacao` e `perform_destroy` repetem a checagem (`exigir_evento_gravavel`) sobre a linha
+  **relida sob a trava**: a data pode ter mudado, ou o corte pode ter passado, entre a leitura e a trava. A resposta é o
+  **mesmo 404** de um id que não existe, e nada é gravado. Na exclusão, o Google (quando o evento está lá) é tocado antes da
+  releitura: a recusa deixa a linha no sistema, como as outras recusas daquela etapa. Um teste por serviço prova a recusa com
+  a instância lida antes (data movida por outra sessão, e corte que passa entre a leitura e a trava), sem depender de nada
+  que não seja a regra.
+- **Criar ou mover a data para dentro do histórico** (POST, `lote` e PATCH) é recusado a quem não é do histórico, com erro
+  de validação no campo `inicio` (`code: "historico_so_o_dat_grava"`, "Dado do histórico: só o DAT grava."). Na edição vale o
+  valor de **depois** da mudança (`inicio` e `fim`; o `fim` conta, porque o evento que começa em 31/12 e termina em 01/01 é do
+  ano novo); o de antes o `get_object` já barrou.
+- O superusuário e o DAT escrevem em tudo; o interruptor desligado e a carência não recusam ninguém.
+- **Conferido no PR 2 (varredura do URLconf e dos chamadores):** `approve_solicitacao`, `reject_solicitacao` e os dois
+  lotes só são chamados pelo `SolicitacaoViewSet`, sempre com `request.user` (os alvos `solic-approve` e `solic-reject` do
+  Makefile passam pela API); nenhum comando, task, importador ou rota de máquina os usa. As únicas rotas de escrita sobre evento
+  são o `SolicitacaoViewSet` (a avaliação do formador e as participações entram pelo PATCH) e os três lotes do Google; não há rota
+  própria de participação nem de avaliação. A varredura completa (manager reverso, `apps.get_model`, `get_object_or_404`) é do PR 7.
+
+`services/solicitacao_historico.py` guarda a recusa (`exigir_evento_gravavel`, `exigir_data_gravavel`).
+
+**Leituras que ficaram `regra` na guarda** (10): as releituras sob trava de `approve_solicitacao`, `reject_solicitacao` e
+`perform_destroy`, a releitura do ator em `_bloquear_decisao_impedida` e as dos ids já filtrados do lote
+(`_autoridades_do_lote`, o `impedimentos` de cada lote). Releem uma linha que o ator já passou pelo filtro; filtrar de novo
+trocaria a corrida de duas decisões por um `DoesNotExist` e um 500. Mais três da trilha de auditoria lidas por regra (a de
+`Usuario` da redefinição de senha e as duas da PA-04 em `_projeto_saiu_do_super_depois_da_aprovacao`).
+
+**Limites declarados.** O choque confirmado grava, no evento corrente (`alertas_confirmados`, que o serializer devolve com
+`outro_id` e `caso`) e no `details` da linha de auditoria dele, o `outro_id` e o `caso` do evento de histórico que ele
+confirmou: quem vê o evento corrente lê o id do de histórico (nunca projeto nem cidade; o detalhe do id dá 404). Não foi
+corrigido nesta rodada: a decisão é do Projeto. A trilha dos outros modelos com ano (acima) é pendência dos PRs 3 e 5. O
+evento **não tem "sem ano"**: `inicio` e `fim` são obrigatórios, então não há linha de evento fora
+do filtro por falta de data. Ficam para os PRs seguintes, e por isso o interruptor não pode ser ligado antes deles: a Grade,
+os bloqueios e os deslocamentos (PR 3); a lista e o resumo do Google, o CSV, o detalhe por pk do Google, os relatórios, os
+painéis e o mapa (PR 4).
+
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 
 - D1: o evento pendente do ano anterior vira histórico a partir da data de corte, sem exceção (também nos lotes).
@@ -201,12 +286,15 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 - Propostas fechadas: o evento, bloqueio ou deslocamento que cruza 31/12 para 01/01 aparece também no ano novo; registro,
   cadastro, ação e compra sem ano ficam sempre visíveis; fixar o ano é só do superusuário.
 
-## O que ainda NÃO existe (PRs 2 a 7)
+## O que ainda NÃO existe (PRs 3 a 7)
 
-- A aplicação do filtro em qualquer view, serviço de leitura, relatório, lote ou exportação (PRs 2 a 5).
-- A **aplicação** da recusa de escrita nas views (404 para quem não vê): o predicado
-  `historico_so_leitura` existe, e cada PR de leitura o chama nas telas dele. Também falta o uso da `impressao_visibilidade`
-  na chave do cache da Grade e o `mes_visivel` da Grade (PRs 2 e 3).
+- A aplicação do filtro fora do **evento**: bloqueios, deslocamentos e a Grade com o `mes_visivel` e a `impressao_visibilidade`
+  na chave do cache (PR 3); painéis, relatórios, mapa e as telas e lotes do Google (PR 4); compras, ações, registros,
+  cadastros, plano, tarefas e Relacionamento (PR 5).
+- O escopo da trilha de auditoria para as linhas dos demais modelos com ano (bloqueio e deslocamento no PR 3; compra,
+  registro, cadastro, ação, plano, ciclo e demanda no PR 5): hoje só a linha de `Solicitacao` é filtrada.
+- A recusa de escrita nas views de bloqueio, deslocamento, compra, ação, plano e demanda: o predicado `historico_so_leitura`
+  existe, e cada PR de leitura o chama nas telas dele (o PR 2 fez as do evento).
 - A rota do superusuário que grava `ativo`, `ano_fixado` e `corte`, e a entrada de auditoria dela (PR 6).
 - Ligar: varredura do URLconf, medições em produção (só contagens), ensaio no clone com a data de corte simulada (PR 7).
 
@@ -230,7 +318,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```

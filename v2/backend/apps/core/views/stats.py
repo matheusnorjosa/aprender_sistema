@@ -60,6 +60,7 @@ from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in
 from apps.core.services.solicitacao_approval import decisoes_impedidas
 from apps.core.services.solicitacao_scope import q_das_proprias
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 
 class HomeStatsView(APIView):
@@ -129,7 +130,13 @@ class HomeStatsView(APIView):
         # não entram na contagem.
         pending_approvals = None
         if user_has_policy(user, "access_solicitation_approvals"):
-            pending_qs = Solicitacao.objects.filter(status="pendente", projeto__fluxo__in=("SUPER", "NAO_SUPER"))
+            # Virada de ano: só o que ela vê. O pendente do histórico não entra: o número nunca é maior do que a lista
+            # de Aprovações deixa achar.
+            pending_qs = Solicitacao.objects.filter(
+                q_visivel_solicitacao(user),
+                status="pendente",
+                projeto__fluxo__in=("SUPER", "NAO_SUPER"),
+            )
             if not user.is_superuser:
                 pending_qs = pending_qs.exclude(usuario=user)
             # Regra do dono (30/09): conta só o que ela decide (não restringe o que ela vê).
@@ -141,7 +148,9 @@ class HomeStatsView(APIView):
 
         # === EVENTOS FUTUROS (com fail-safe explícito — fix #1284) ===
         # O cancelado na agenda (CON-08 B) segue aprovado, mas não vai acontecer (decisão do dono, 24/11/2026).
-        upcoming_qs = Solicitacao.objects.filter(status="aprovado", inicio__gte=now).exclude(cancelado_confirmado_q())
+        upcoming_qs = Solicitacao.objects.filter(
+            q_visivel_solicitacao(user), status="aprovado", inicio__gte=now
+        ).exclude(cancelado_confirmado_q())
         upcoming_events: int | None = None
         # De quem são os eventos contados: a Página Inicial diz isso no rótulo.
         upcoming_events_escopo: str | None = None
@@ -171,7 +180,8 @@ class HomeStatsView(APIView):
         # legacy era redundante e podia zerar indevidamente — removido).
         my_requests = None
         if can_create:
-            my_requests = Solicitacao.objects.filter(q_das_proprias(user)).count()
+            # As mesmas da lista `?mine=true`, que também esconde o histórico: o contador não revela que ele existe.
+            my_requests = Solicitacao.objects.filter(q_das_proprias(user), q_visivel_solicitacao(user)).count()
 
         return Response(
             {

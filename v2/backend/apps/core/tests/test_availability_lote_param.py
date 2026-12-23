@@ -200,7 +200,7 @@ class TestMensagemDoGuard:
 
         guard = check_solicitacao_availability(dois, lock=False, lote=lote)
         with pytest.raises(ValidationAPIError) as exc:
-            raise_if_blocked(guard, action="create")
+            raise_if_blocked(guard, usuario=formador, action="create")
 
         assert not guard.ok
         assert "aprovado" not in exc.value.message
@@ -213,6 +213,6 @@ class TestMensagemDoGuard:
         novo = _evento(formador, cidade_a, tipo_evento, _utc(13), _utc(15), projeto=projeto)
 
         with pytest.raises(ValidationAPIError) as exc:
-            raise_if_blocked(check_solicitacao_availability(novo, lock=False), action="create")
+            raise_if_blocked(check_solicitacao_availability(novo, lock=False), usuario=formador, action="create")
 
         assert "tem outro evento aprovado neste horário" in exc.value.message

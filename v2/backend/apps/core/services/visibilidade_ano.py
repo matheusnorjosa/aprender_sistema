@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, cast
@@ -308,7 +309,11 @@ def historico_so_leitura(
     """
     if _ve_tudo(user) or referencia is None or aberta:
         return False
-    primeiro = _primeiro_ano_visivel(ano_vigente())
+    return _antes_do_corrente(_primeiro_ano_visivel(ano_vigente()), referencia, fim)
+
+
+def _antes_do_corrente(primeiro: int, referencia: date | datetime | int, fim: date | datetime | None) -> bool:
+    """A parte pura de `historico_so_leitura`: o dado é anterior ao `primeiro` ano visível e não cruza a virada para ele."""
     if isinstance(referencia, int):
         return referencia < primeiro
     inicio = _dia(referencia)
@@ -316,3 +321,27 @@ def historico_so_leitura(
         return False
     cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
     return not cruza_a_virada
+
+
+type _Referencia = date | datetime | int | None
+
+
+def historico_so_leitura_em_lote(user: UsuarioOuNulo) -> Callable[[_Referencia, date | datetime | None], bool]:
+    """`historico_so_leitura(user, referencia, fim)` para quem testa MUITAS linhas de uma vez (o laço da trilha de auditoria).
+
+    O interruptor, o `Config`, o ano vigente, a carência e a capacidade de `user` são lidos UMA vez, aqui; a função devolvida
+    só compara datas, sem tocar no cache nem no banco. Vale para a requisição em curso: chame de novo na seguinte.
+    Mesma regra, mesma função pura (`_antes_do_corrente`): o teste de paridade trava as duas juntas.
+    """
+    if _ve_tudo(user):
+
+        def nunca(referencia: _Referencia, fim: date | datetime | None = None) -> bool:
+            return False
+
+        return nunca
+    primeiro = _primeiro_ano_visivel(ano_vigente())
+
+    def so_leitura(referencia: _Referencia, fim: date | datetime | None = None) -> bool:
+        return referencia is not None and _antes_do_corrente(primeiro, referencia, fim)
+
+    return so_leitura

@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from .models import Solicitacao
 from .permissions import HasPerm
 from .serializers import SolicitacaoSerializer
+from .services.visibilidade_ano import q_visivel_solicitacao
 
 
 class PreAgendaListView(generics.ListAPIView):
@@ -39,7 +40,8 @@ class PreAgendaListView(generics.ListAPIView):
     def get_queryset(self) -> QuerySet[Solicitacao]:
         """Retorna apenas solicitações aprovadas, com filtros opcionais."""
         queryset: QuerySet[Solicitacao] = (
-            Solicitacao.objects.filter(status="aprovado")
+            # Virada de ano: o Controle não vê o histórico (só o superusuário e o DAT veem).
+            Solicitacao.objects.filter(q_visivel_solicitacao(self.request.user), status="aprovado")
             .select_related(
                 "usuario",
                 "municipio",

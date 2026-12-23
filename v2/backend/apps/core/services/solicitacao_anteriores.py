@@ -20,6 +20,8 @@ papel COORDENADOR vigente. Quem fica de fora vem com o motivo e o nome de exibi�
 o evento precisa saber quem substituir): o nome da conta ou, sem nome cadastrado, "Usuario #id" (o id é aceito); do
 convidado sem conta, o nome livre (`guest_nome`). Nunca o login, o CPF nem o e-mail.
 
+Virada de ano: só entram os eventos do ano que a pessoa vê (o histórico some a partir da data de corte).
+
 Quem pode ver os nomes: quem pode CRIAR no projeto (acima), de qualquer evento aprovado e realizado dele naquele município,
 seja de quem for. Não é o escopo da lista de solicitações (`scope_solicitacoes`): nada aqui confere se a
 pessoa veria aquele evento na lista.
@@ -49,6 +51,7 @@ from apps.core.services.solicitacao_scope import (
     projeto_fora_da_gerencia,
     projeto_fora_do_alcance_da_restrita,
 )
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 # Quantos eventos a lista traz (os mais recentes). Um projeto num município faz poucas formações por ano.
 LIMITE = 30
@@ -84,7 +87,13 @@ def eventos_anteriores(
     participacoes = (
         Participation.objects.filter(role__in=("FORMADOR", "COORD_ACOMPANHA")).select_related("usuario").order_by("id")
     )
-    do_par = Solicitacao.objects.filter(q_tem_projeto(pk__in=ids), municipio_id=municipio_id, cancelado_na_agenda=False)
+    # Virada de ano: só o que a pessoa vê. Copiar um evento prepara uma ESCRITA, e o histórico é só do DAT e do superusuário.
+    do_par = Solicitacao.objects.filter(
+        q_visivel_solicitacao(user),
+        q_tem_projeto(pk__in=ids),
+        municipio_id=municipio_id,
+        cancelado_na_agenda=False,
+    )
     achados_eventos = list(
         do_par.filter(status=Solicitacao.Status.APROVADO, fim__lt=timezone.now())
         .select_related("tipo_evento", "projeto", "projeto_2", "projeto_3", "coordenador", "usuario")

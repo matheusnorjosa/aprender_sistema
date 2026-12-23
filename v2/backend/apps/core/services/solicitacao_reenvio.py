@@ -172,7 +172,7 @@ def reenviar_solicitacao(
             raise ValidationAPIError(message=trava, code=REENVIO_INDISPONIVEL_CODE)
 
         guarda = enforce_solicitacao_availability(
-            solicitacao, action="reenviar", confirmar_alertas=confirmar_alertas, por=user.pk
+            solicitacao, action="reenviar", usuario=user, confirmar_alertas=confirmar_alertas, por=user.pk
         )
         prev_status = solicitacao.status
         solicitacao.status = Solicitacao.Status.PENDENTE

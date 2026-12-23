@@ -1099,6 +1099,66 @@ class TestHistoricoSoLeitura:
             assert va.historico_so_leitura(coordenadora, 2025) is True
 
 
+class TestHistoricoSoLeituraEmLote:
+    """`historico_so_leitura_em_lote(user)` é `historico_so_leitura(user, ...)` com o que depende de `user` lido uma vez."""
+
+    REFERENCIAS = (
+        (em(2025, 6, 10, 9), em(2025, 6, 10, 11)),
+        (em(2026, 12, 10, 9), em(2026, 12, 10, 11)),
+        (em(2026, 12, 31, 8), em(2026, 12, 31, 10)),
+        (em(2026, 12, 31, 22), em(2027, 1, 1, 2)),
+        (em(2026, 12, 31, 22), None),
+        (em(2026, 12, 28, 9), em(2027, 1, 5, 18)),
+        (em(2027, 1, 1, 0), em(2027, 1, 1, 2)),
+        (em(2027, 3, 10, 9), em(2027, 3, 10, 11)),
+        (date(2026, 12, 31), date(2027, 1, 1)),
+        (datetime(2027, 1, 1, 2, 30, tzinfo=UTC), None),
+        (datetime(2027, 1, 1, 2, 30), None),
+        (2025, None),
+        (2026, None),
+        (2027, None),
+        (None, None),
+    )
+
+    @pytest.mark.parametrize("hoje_", [(2027, 1, 15), (2027, 2, 15), (2027, 12, 31)])
+    def test_responde_igual_a_funcao_de_uma_chamada(self, ligada, dat, controle, coordenadora, hoje_):
+        with hoje(*hoje_):
+            for quem in (dat, controle, coordenadora, UsuarioFactory(superuser=True), AnonymousUser(), None):
+                em_lote = va.historico_so_leitura_em_lote(quem)
+                for referencia, fim in self.REFERENCIAS:
+                    assert em_lote(referencia, fim) is va.historico_so_leitura(quem, referencia, fim), (
+                        quem,
+                        referencia,
+                        fim,
+                    )
+
+    @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
+    def test_desligado_nunca_recusa(self, settings, coordenadora, mestre, ativo):
+        settings.VIRADA_DE_ANO_ATIVA = mestre
+        gravar_config(ativo=ativo)
+        with hoje(2027, 2, 15):
+            em_lote = va.historico_so_leitura_em_lote(coordenadora)
+            assert all(em_lote(referencia, fim) is False for referencia, fim in self.REFERENCIAS)
+
+    def test_le_o_config_uma_vez_e_nao_a_cada_chamada(self, ligada, controle):
+        with hoje(2027, 2, 15), mock.patch.object(va, "get_cfg", wraps=va.get_cfg) as leituras:
+            em_lote = va.historico_so_leitura_em_lote(controle)
+            depois_de_montar = leituras.call_count
+            for _ in range(50):
+                for referencia, fim in self.REFERENCIAS:
+                    em_lote(referencia, fim)
+        assert depois_de_montar > 0
+        assert leituras.call_count == depois_de_montar
+
+    def test_vale_o_ano_fixado_no_momento_de_montar(self, settings, coordenadora):
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, ano_fixado=2026)
+        with hoje(2027, 2, 15):
+            em_lote = va.historico_so_leitura_em_lote(coordenadora)
+            assert em_lote(em(2026, 12, 10, 9), em(2026, 12, 10, 11)) is False
+            assert em_lote(2025, None) is True
+
+
 class TestParidadeDaEscritaComOQ:
     """`historico_so_leitura` é a versão em Python do `Q` de visibilidade: as duas não podem discordar."""
 

@@ -9,8 +9,8 @@ Duas garantias:
 2. A catraca contra o "leitor esquecido": toda leitura direta (`Modelo.objects`) dos modelos com ano, nas views e nos
    serviços de leitura para pessoas, ou está coberta pelo filtro (por instrução, não por import) ou consta na
    `ALLOWLIST` de `scripts/check_visibilidade_ano.py` com rótulo e comentário. A lista foi semeada com TODAS as leituras
-   de hoje como `pendente`: o teste passa agora e reprova quando alguém acrescenta uma leitura sem rótulo, ou cobre uma
-   leitura e esquece de tirar a entrada.
+   de 18/12 como `pendente`; o PR 2 (eventos) cobriu as suas e reclassificou 7 como `regra`. O teste reprova quando alguém
+   acrescenta uma leitura sem rótulo, ou cobre uma leitura e esquece de tirar a entrada.
 
 O scanner mora no script, que roda sozinho (`python scripts/check_visibilidade_ano.py`). Este arquivo prova o
 mecanismo e roda o mesmo script sobre a árvore real. Ele NÃO basta como trava na CI: o testmon só liga a um teste as
@@ -22,9 +22,12 @@ numa view não seleciona este arquivo e fica verde; quem pega é o script, no jo
 
 from __future__ import annotations
 
+import ast
+import inspect
 import shutil
 import subprocess
 import sys
+import textwrap
 from datetime import datetime
 from datetime import timezone as dt_timezone
 from pathlib import Path
@@ -36,6 +39,7 @@ from django.db import models
 import pytest
 
 from apps.core.models import Solicitacao
+from apps.core.services.solicitacao_scope import scope_auditoria
 from apps.core.tests.factories import SolicitacaoFactory
 from apps.core.tests.virada_apoio import em, gravar_config
 
@@ -126,23 +130,59 @@ def test_a_arvore_de_hoje_passa_com_a_lista_semeada():
     assert achados.invalidas == []
 
 
-def test_a_lista_foi_semeada_com_as_leituras_de_hoje():
+# As leituras que o PR 2 (eventos) COBRIU com o filtro: saíram da lista, e a guarda reprova se alguma voltar a ficar sem ele.
+COBERTAS_PELO_PR_2: tuple[str, ...] = (
+    "views_solicitacao.py::SolicitacaoViewSet.get_queryset::Solicitacao",
+    "views_solicitacao.py::SolicitacaoViewSet.get_queryset::Solicitacao#2",
+    "views_solicitacao.py::SolicitacaoViewSet.get_queryset::Solicitacao#3",
+    "views/me.py::MeEventsListView.get_queryset::Solicitacao",
+    "views/stats.py::HomeStatsView.get::Solicitacao",
+    "views/stats.py::HomeStatsView.get::Solicitacao#2",
+    "views/stats.py::HomeStatsView.get::Solicitacao#3",
+    "views_preagenda.py::PreAgendaListView.get_queryset::Solicitacao",
+    "views_availability.py::AvailabilityCheckManyView.post::Solicitacao",
+    "services/solicitacao_anteriores.py::eventos_anteriores::Solicitacao",
+    "services/solicitacao_approval.py::_build_batch_status_errors::Solicitacao",
+    "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao#2",
+    "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao#2",
+    "views_gcal/batch.py::GCalPublishBatchView.post::Solicitacao",
+    "views_gcal/batch.py::GCalBatchReapplyView.post::Solicitacao",
+    "views_gcal/batch.py::GCalBatchResyncView.post::Solicitacao",
+)
+# E as que ele reclassificou como `regra`: releem uma linha (ou ids) que o ator já passou pelo filtro.
+REGRAS_DO_PR_2: tuple[str, ...] = (
+    "services/solicitacao_approval.py::_autoridades_do_lote::Solicitacao",
+    "services/solicitacao_approval.py::_bloquear_decisao_impedida::Solicitacao",
+    "services/solicitacao_approval.py::approve_solicitacao::Solicitacao",
+    "services/solicitacao_approval.py::reject_solicitacao::Solicitacao",
+    "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao",
+    "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao",
+    "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao",
+)
+
+
+def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
+    """As leituras de evento que o PR 2 cobriu não estão mais na lista (a guarda as acha cobertas), e as que ele
+    reclassificou estão como `regra` com o porquê escrito. Sobram `pendente` só nos PRs 3, 4 e 5."""
+    for chave in COBERTAS_PELO_PR_2:
+        assert chave not in guarda.ALLOWLIST, chave
+    for chave in REGRAS_DO_PR_2:
+        rotulo, texto = guarda.ALLOWLIST[chave]
+        assert rotulo == "regra", chave
+        assert "filtro de ano" in texto or "filtrou por ano" in texto, chave
+    assert {guarda.ALLOWLIST[c][0] for c in guarda.ALLOWLIST if c.endswith("::Solicitacao")} >= {"pendente", "regra"}
+    assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
+
+
+def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_a_5():
     """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar."""
-    assert len(guarda.ALLOWLIST) >= 60
+    assert len(guarda.ALLOWLIST) >= 50
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    # os leitores que o desenho §4.2 manda filtrar, um por família, estão na lista
+    # os leitores que o desenho §4.2 manda filtrar nos PRs 3 a 5, um por família, estão na lista
     for chave in (
-        "views_solicitacao.py::SolicitacaoViewSet.get_queryset::Solicitacao",
-        "views/me.py::MeEventsListView.get_queryset::Solicitacao",
-        "views/stats.py::HomeStatsView.get::Solicitacao",
-        "views_preagenda.py::PreAgendaListView.get_queryset::Solicitacao",
-        "views_gcal/batch.py::GCalPublishBatchView.post::Solicitacao",
         "views_gcal/detail.py::EventDetailAPIView.get::Solicitacao",
         "views_reports.py::reports_status_counts::Solicitacao",
-        "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao",
-        "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao",
         "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock",
-        "services/solicitacao_anteriores.py::eventos_anteriores::Solicitacao",
         "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
         "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento",
         "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
@@ -232,6 +272,9 @@ def test_leitura_nova_fora_da_lista_e_achada():
         "qs = Solicitacao.objects.all()\n    if request.GET:\n        qs = qs.filter(q_visivel_solicitacao(request.user))\n    return qs",
         "qs = Solicitacao.objects.all()\n    return scope_solicitacoes(qs, request.user)",
         "for e in Solicitacao.objects.filter(q_visivel_solicitacao(request.user)):\n        yield e",
+        # `exclude` em outra condição não tira a cobertura de quem filtra por `q_visivel_*`
+        "return Solicitacao.objects.exclude(a=1).filter(q_visivel_solicitacao(request.user))",
+        "return Solicitacao.objects.filter(q_visivel_solicitacao(request.user)).exclude(a=1)",
     ],
 )
 def test_leitura_coberta_pela_instrucao_nao_e_achada(corpo):
@@ -257,10 +300,72 @@ def test_leitura_coberta_pela_instrucao_nao_e_achada(corpo):
         "return Solicitacao.objects.filter(pk__in=[1] if ve_historico(request.user) else [])",
         "return Solicitacao.objects.filter(va.casa_tudo())",
         "return Solicitacao.objects.filter(a=va.ano_vigente())",
+        # `exclude(q_visivel_*)` e `~q_visivel_*` leem SÓ o histórico: não cobrem (a leitura vaza o que o filtro esconde)
+        "return Solicitacao.objects.exclude(q_visivel_solicitacao(request.user))",
+        "return Solicitacao.objects.exclude(Q(a=1) | va.q_visivel_solicitacao(request.user))",
+        "return Solicitacao.objects.filter(~q_visivel_solicitacao(request.user))",
+        "return Solicitacao.objects.filter(a=1).exclude(q_visivel_solicitacao(request.user)).count()",
+        "qs = Solicitacao.objects.all()\n    qs = qs.exclude(q_visivel_solicitacao(request.user))\n    return qs",
     ],
 )
 def test_importar_ou_usar_o_filtro_em_outra_instrucao_nao_cobre(corpo):
     assert achar(listar(corpo)) == ["views_x.py::listar::Solicitacao"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A trilha de auditoria (`AuditLog`) só é guardada nas VIEWS: as leituras dela nos serviços são regra de aprovação
+# ---------------------------------------------------------------------------------------------------------------
+
+LEITURA_DA_TRILHA = (
+    "from apps.core.models import AuditLog\n\n\ndef listar(request):\n    return AuditLog.objects.filter(a=1)\n"
+)
+
+
+def test_a_leitura_da_trilha_numa_view_e_achada():
+    assert guarda.achar_leituras(LEITURA_DA_TRILHA, "views_x.py") == ["views_x.py::listar::AuditLog"]
+    assert guarda.achar_leituras(LEITURA_DA_TRILHA, "views/admin.py") == ["views/admin.py::listar::AuditLog"]
+
+
+def test_a_leitura_da_trilha_num_servico_nao_e_achada():
+    assert guarda.achar_leituras(LEITURA_DA_TRILHA, "services/solicitacao_approval.py") == []
+
+
+def test_o_escopo_da_trilha_cobre_a_leitura_da_trilha():
+    fonte = (
+        "from apps.core.models import AuditLog\n\n\n"
+        "def listar(request):\n"
+        "    return scope_auditoria(AuditLog.objects.all(), request.user)\n"
+    )
+    assert guarda.achar_leituras(fonte, "views_x.py") == ["views_x.py::listar::AuditLog"]
+    assert guarda.achar_leituras(fonte, "views_x.py", frozenset({"scope_auditoria"})) == []
+
+
+def test_a_trilha_do_admin_passa_pelo_escopo_vivo():
+    """`AuditLogViewSet` lê `AuditLog.objects` e o `get_queryset` aplica `scope_auditoria`, que usa o filtro de ano."""
+    escopos = guarda.escopos_que_aplicam_o_filtro(APPS_CORE)
+    assert "scope_auditoria" in escopos
+    leituras = guarda.leituras_da_arvore(APPS_CORE)
+    assert not [chave for chave in leituras if chave.startswith("views/admin.py::AuditLogViewSet")]
+
+
+def test_a_trilha_so_filtra_o_evento_e_os_outros_modelos_estao_listados_como_pendentes():
+    """Cobertura da leitura não é cobertura de cada modelo: `scope_auditoria` tira só as linhas de `Solicitacao`. As dos
+    demais modelos com ano seguem visíveis ao Controle e estão na lista de pendentes, com o PR que as fecha."""
+    pendentes = guarda.TRILHA_DOS_OUTROS_MODELOS_PENDENTE
+    assert set(pendentes) == set(guarda.MODELOS_COM_ANO) - {
+        "Solicitacao"
+    }, "todo modelo com ano ou é filtrado ou é pendente"
+    assert all(pr.startswith("PR ") for pr in pendentes.values())
+    funcao = ast.parse(textwrap.dedent(inspect.getsource(scope_auditoria))).body[0]
+    assert isinstance(funcao, ast.FunctionDef)
+    fonte = "\n".join(ast.unparse(no) for no in funcao.body[1:])  # sem o docstring, que cita os modelos pendentes
+    assert "model_name='Solicitacao'" in fonte
+    filtrados = sorted(modelo for modelo in pendentes if modelo in fonte)
+    assert not filtrados, f"o escopo da trilha já filtra {filtrados}: tire o nome de TRILHA_DOS_OUTROS_MODELOS_PENDENTE"
+
+
+def test_os_servicos_de_evento_que_chegam_a_diretoria_estao_na_guarda():
+    assert {"relacionamento_historico.py", "horas_formacao.py"} <= set(guarda.SERVICOS_DE_LEITURA)
 
 
 def test_a_cobertura_de_uma_leitura_nao_cobre_a_outra_da_mesma_funcao():

@@ -74,6 +74,7 @@ from .services.solicitacao_exclusao import (
     tem_decisao_humana,
 )
 from .services.solicitacao_filtros_lista import filtrar_lista_de_eventos
+from .services.solicitacao_historico import exigir_data_gravavel, exigir_evento_gravavel
 from .services.solicitacao_projetos import ids_dos_projetos, q_tem_projeto
 from .services.solicitacao_publish import (
     MSG_LINHA_OCUPADA,
@@ -101,6 +102,7 @@ from .services.solicitacao_scope import (
     scope_publishable_solicitacoes,
     scope_solicitacoes,
 )
+from .services.visibilidade_ano import q_visivel_solicitacao
 from .utils.net import get_client_ip
 
 logger = logging.getLogger(__name__)
@@ -634,8 +636,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         # Base queryset (permissões)
         if mine == "true":
             # Forçar filtro por usuário atual: as que criou e aquelas em que é o responsável.
+            # Virada de ano: o autor do evento de 2026 também deixa de vê-lo (D1); o ano soma-se (AND) às próprias.
             qs = (
-                Solicitacao.objects.filter(q_das_proprias(self.request.user))
+                Solicitacao.objects.filter(q_das_proprias(self.request.user), q_visivel_solicitacao(self.request.user))
                 .select_related(
                     "usuario",
                     "municipio",
@@ -801,7 +804,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                 serializer, self.request.data.get("extra_participants", {}), coordenador, initial_status
             )
             guarda = enforce_solicitacao_availability(
-                instance, action="create", confirmar_alertas=chaves, por=self.request.user.id
+                instance, action="create", usuario=self.request.user, confirmar_alertas=chaves, por=self.request.user.id
             )
             self._fechar_evento(instance, initial_status, confirmados=guarda.confirmados_agora)
 
@@ -825,6 +828,10 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Returns:
             (coordenador responsável, `InitialStatusDecision`)
         """
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        exigir_data_gravavel(
+            self.request.user, serializer.validated_data.get("inicio"), serializer.validated_data.get("fim")
+        )
         projeto = serializer.validated_data.get("projeto")
         if serializer.validated_data.get("gerencia") is not None:
             # Evento sem projeto (17/12/2026): só o serializer o deixa chegar aqui (tipo sem projeto, capacidade e setor
@@ -1222,6 +1229,13 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         from .services.solicitacao_availability import enforce_solicitacao_availability
 
         instance = serializer.instance
+        # Virada de ano: levar a data para dentro do histórico é escrever nele. O valor de ANTES o `get_object` já
+        # barrou (404); aqui vai o de DEPOIS (o que veio, ou o que já estava).
+        exigir_data_gravavel(
+            self.request.user,
+            serializer.validated_data.get("inicio", instance.inicio),
+            serializer.validated_data.get("fim", instance.fim),
+        )
         if sem_projeto(instance):
             self._so_quem_cria(self.request.data.get("extra_participants", {}))
 
@@ -1367,6 +1381,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             guarda = enforce_solicitacao_availability(
                 instance,
                 action="update",
+                usuario=self.request.user,
                 confirmar_alertas=chaves,
                 por=self.request.user.id,
                 antes_de_confirmar=_recusar_choque_online_no_google,
@@ -1684,6 +1699,9 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
             if atual is None:
                 # Outro Excluir apagou a linha desde a checagem: nada a apagar e nada a auditar de novo (C-3).
                 return aviso
+            # Virada de ano: a data relida sob a trava, não a da leitura (o 404 de um id que não existe). O Google, quando o
+            # evento está lá, já foi tocado acima: a recusa deixa a linha no sistema, como as demais recusas desta etapa.
+            exigir_evento_gravavel(self.request.user, atual)
             # A decisão de outra pessoa pode ter commitado entre a checagem do começo (sem trava) e esta trava: sem reler
             # aqui, a aprovada ou reprovada era apagada junto com o registro da decisão (C1, auditoria de 08/12/2026).
             # Com o evento no Google, `remover_do_google_agora` já releu a decisão sob a trava ANTES de chamar o Google.
@@ -2331,7 +2349,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
                         },
                     )
                 try:
-                    guard.raise_if_blocked(resultado, action="create", confirmar_alertas=chaves)
+                    guard.raise_if_blocked(resultado, usuario=request.user, action="create", confirmar_alertas=chaves)
                 except APIError as exc:
                     erros[indice] = _erro_do_evento(indice, exc)
 

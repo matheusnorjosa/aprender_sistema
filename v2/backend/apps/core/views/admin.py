@@ -72,6 +72,7 @@ from apps.core.services.funcoes_setor import (
 from apps.core.services.funcoes_setor_edicao import congelamento_ativo, editar_funcoes, motivo_curto
 from apps.core.services.options_cache import invalidate_municipios_options_cache
 from apps.core.services.rbac_service import get_assignable_group_names, nomes_grupos_funcao
+from apps.core.services.solicitacao_scope import scope_auditoria
 
 
 class MunicipioViewSet(viewsets.ModelViewSet):
@@ -894,3 +895,7 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["action", "model_name"]
     ordering_fields = ["created_at", "action", "id"]
     ordering = ["-created_at"]
+
+    def get_queryset(self) -> QuerySet[AuditLog]:
+        """Virada de ano: a linha do evento de histórico (justificativa, retrato da exclusão) só o superusuário e o DAT leem."""
+        return scope_auditoria(super().get_queryset(), self.request.user)

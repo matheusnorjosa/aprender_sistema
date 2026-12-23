@@ -58,6 +58,10 @@ class Grade:
         self.bloqueio_jan = self._bloqueio(em(2027, 1, 20, 9), em(2027, 1, 20, 11))
         self.desloc_dez = self.agenda.deslocar("dez_2026")
         self.desloc_jan = self._desloc(date(2027, 1, 25), date(2027, 1, 25))
+        # histórico (começa antes de 31/12) que ocupa janeiro: o caso que a regra de 22/12 chama de "não existe", mas que o
+        # código trata (a Grade de janeiro não pode marcá-lo para quem não vê o histórico)
+        self.bloqueio_longo = self._bloqueio(em(2026, 12, 28, 8), em(2027, 1, 5, 18))
+        self.desloc_longo = self._desloc(date(2026, 12, 28), date(2027, 1, 5))
 
     def evento(self, nome: str, inicio: Any, fim: Any) -> Solicitacao:
         # SUPER: o fluxo que a grade sem gerência (balde `wide`) enxerga pela participação
@@ -212,7 +216,9 @@ class TestLinhasDoMesAberto:
         assert ("evento", grade.eventos["cruza"].pk) in itens  # cruza a virada: corrente
         assert ("bloqueio", grade.bloqueio_jan.pk) in itens
         assert ("deslocamento", grade.desloc_jan.pk) in itens
-        # dias 2 a 5 só tinham o evento de histórico: ficam vazios para o Controle
+        assert ("bloqueio", grade.bloqueio_longo.pk) not in itens
+        assert ("deslocamento", grade.desloc_longo.pk) not in itens
+        # dias 2 a 5 só tinham o evento, o bloqueio e o deslocamento de histórico: ficam vazios para o Controle
         marcados = grade.dias_marcados(resposta)
         assert not {2, 3, 4, 5} & set(marcados), marcados
         assert {1, 12, 20, 25} <= set(marcados)
@@ -223,14 +229,20 @@ class TestLinhasDoMesAberto:
         ligar(settings)
         with hoje(*HOJE):
             resposta = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
-        assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) in grade.itens(resposta)
+        itens = grade.itens(resposta)
+        assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) in itens
+        assert ("bloqueio", grade.bloqueio_longo.pk) in itens
+        assert ("deslocamento", grade.desloc_longo.pk) in itens
         assert {2, 3, 4, 5} <= set(grade.dias_marcados(resposta))
 
     def test_desligado_o_controle_ve_o_evento_de_historico_em_janeiro(self, grade, settings):
         desligar(settings)
         with hoje(*HOJE):
             resposta = grade.pedir("controle", 2027, 1)
-        assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) in grade.itens(resposta)
+        itens = grade.itens(resposta)
+        assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) in itens
+        assert ("bloqueio", grade.bloqueio_longo.pk) in itens
+        assert ("deslocamento", grade.desloc_longo.pk) in itens
 
     def test_a_ch_do_ano_corrente_e_a_mesma_para_quem_ve_e_para_quem_nao_ve_o_historico(self, grade, settings):
         """O evento de histórico começa em 2026 e a CH de 2027 conta pelo dia do início: ela não muda (e `para` não a muda).

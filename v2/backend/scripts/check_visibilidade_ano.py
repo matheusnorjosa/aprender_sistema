@@ -85,8 +85,6 @@ MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
 # (o Controle) com a data e os dados do ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem
 # estender o escopo a um modelo tira o nome daqui (o teste reprova a lista e o escopo discordando).
 TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {
-    "AvailabilityBlock": "PR 3",
-    "Deslocamento": "PR 3",
     "DATCompra": "PR 5",
     "DATAcao": "PR 5",
     "DATRegistro": "PR 5",
@@ -169,10 +167,6 @@ _SEMENTE_DA_DIRETORIA = (
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
 # leituras da árvore de hoje como `pendente`: classificar cada uma (maquina, regra ou filtrar) é decisão dos PRs 2 a 5.
 ALLOWLIST: dict[str, tuple[str, str]] = {
-    "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Deslocamento": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao#2": ("pendente", _SEMENTE),
     "services/solicitacao_approval.py::_autoridades_do_lote::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::_bloquear_decisao_impedida::Solicitacao": ("regra", _RELEITURA_DO_ATOR),
     "services/solicitacao_approval.py::approve_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
@@ -195,13 +189,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/relacionamento_historico.py::historico_do_municipio::DATCompra": ("pendente", _SEMENTE_DA_DIRETORIA),
     "services/relacionamento_historico.py::historico_do_municipio::Demanda": ("pendente", _SEMENTE_DA_DIRETORIA),
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog": ("pendente", _TRILHA_DE_PAINEL),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#2": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#3": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#4": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#5": ("pendente", _SEMENTE),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
-    "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento": ("pendente", _SEMENTE),
     "views_options.py::_projetos_options_data::PlanoFormacoes": ("pendente", _SEMENTE),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),

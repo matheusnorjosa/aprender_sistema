@@ -39,7 +39,9 @@ from django.db import models
 import pytest
 
 from apps.core.models import Solicitacao
+from apps.core.services import trilha_agenda
 from apps.core.services.solicitacao_scope import scope_auditoria
+from apps.core.services.trilha_agenda import filtrar_linhas_da_agenda
 from apps.core.tests.factories import SolicitacaoFactory
 from apps.core.tests.virada_apoio import em, gravar_config
 
@@ -174,17 +176,14 @@ def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
     assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
 
 
-def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_e_5():
+def test_a_lista_tem_as_leituras_que_ficam_para_o_pr_5():
     """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar."""
     assert guarda.ALLOWLIST  # encolhe a cada PR de leitura (2 a 5); o PR 7 fecha o que sobrar
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    # os leitores que o desenho §4.2 manda filtrar nos PRs 3 e 5, um por família, estão na lista; a da trilha do painel
-    # de qualidade espera a decisão de Matheus (pergunta no PR 4)
+    # os leitores que o desenho §4.2 manda filtrar no PR 5, um por família, estão na lista; a da trilha do painel de
+    # qualidade espera a decisão de Matheus (pergunta no PR 4)
     for chave in (
         "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
-        "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock",
-        "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
-        "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento",
         "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
         "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao",
         "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
@@ -194,6 +193,36 @@ def test_a_lista_tem_as_leituras_que_ficam_para_os_prs_3_e_5():
         "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
     ):
         assert chave in guarda.ALLOWLIST, chave
+
+
+# As 10 leituras da Grade, de bloqueio e de deslocamento que o PR 3 COBRIU com o filtro: saíram da lista, e a guarda
+# reprova se alguma voltar a ficar sem ele.
+COBERTAS_PELO_PR_3: tuple[str, ...] = (
+    "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock",
+    "services/monthly_grid_service.py::build_monthly_grid::Deslocamento",
+    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao",
+    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao#2",
+    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
+    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#2",
+    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#3",
+    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#4",
+    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#5",
+    "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento",
+)
+
+
+def test_o_pr_3_cobriu_a_grade_os_bloqueios_e_os_deslocamentos_e_tirou_as_entradas():
+    assert len(set(COBERTAS_PELO_PR_3)) == 10
+    for chave in COBERTAS_PELO_PR_3:
+        assert chave not in guarda.ALLOWLIST, chave
+    assert guarda.verificar(APPS_CORE).vazio()
+    # o que sobra de `pendente` é do PR 5, mais a trilha do painel de qualidade, que espera a decisão de Matheus
+    pendentes = {c for c, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"}
+    assert pendentes
+    for chave in pendentes:
+        assert not chave.startswith(
+            ("services/monthly_grid_service.py", "views_availability.py", "views_deslocamento.py")
+        )
 
 
 # As 19 leituras dos painéis, relatórios, mapa e telas do Google para pessoas que o PR 4 COBRIU com o filtro: saíram da
@@ -393,20 +422,34 @@ def test_a_trilha_do_admin_passa_pelo_escopo_vivo():
     assert not [chave for chave in leituras if chave.startswith("views/admin.py::AuditLogViewSet")]
 
 
-def test_a_trilha_so_filtra_o_evento_e_os_outros_modelos_estao_listados_como_pendentes():
-    """Cobertura da leitura não é cobertura de cada modelo: `scope_auditoria` tira só as linhas de `Solicitacao`. As dos
-    demais modelos com ano seguem visíveis ao Controle e estão na lista de pendentes, com o PR que as fecha."""
+# Os modelos cujas linhas `scope_auditoria` filtra: o evento (PR 2, por id) e o bloqueio e o deslocamento (PR 3, pela janela
+# do retrato, em `services/trilha_agenda.py`).
+FILTRADOS_NA_TRILHA = {"Solicitacao", "AvailabilityBlock", "Deslocamento"}
+
+
+def test_a_trilha_filtra_o_evento_o_bloqueio_e_o_deslocamento_e_os_outros_modelos_estao_listados_como_pendentes():
+    """Cobertura da leitura não é cobertura de cada modelo: `scope_auditoria` tira as linhas de `Solicitacao`, de
+    `AvailabilityBlock` e de `Deslocamento`. As dos demais modelos com ano seguem visíveis ao Controle e estão na lista de
+    pendentes, com o PR que as fecha."""
     pendentes = guarda.TRILHA_DOS_OUTROS_MODELOS_PENDENTE
-    assert set(pendentes) == set(guarda.MODELOS_COM_ANO) - {
-        "Solicitacao"
-    }, "todo modelo com ano ou é filtrado ou é pendente"
+    assert (
+        set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA
+    ), "todo modelo com ano ou é filtrado ou é pendente"
     assert all(pr.startswith("PR ") for pr in pendentes.values())
     funcao = ast.parse(textwrap.dedent(inspect.getsource(scope_auditoria))).body[0]
     assert isinstance(funcao, ast.FunctionDef)
     fonte = "\n".join(ast.unparse(no) for no in funcao.body[1:])  # sem o docstring, que cita os modelos pendentes
     assert "model_name='Solicitacao'" in fonte
+    assert "filtrar_linhas_da_agenda" in fonte, "o escopo chama o filtro de bloqueio e de deslocamento"
     filtrados = sorted(modelo for modelo in pendentes if modelo in fonte)
     assert not filtrados, f"o escopo da trilha já filtra {filtrados}: tire o nome de TRILHA_DOS_OUTROS_MODELOS_PENDENTE"
+    agenda = ast.parse(textwrap.dedent(inspect.getsource(filtrar_linhas_da_agenda))).body[0]
+    texto_agenda = ast.unparse(agenda)
+    assert "MODELO_DO_BLOQUEIO" in texto_agenda and "MODELO_DO_DESLOCAMENTO" in texto_agenda
+    assert (trilha_agenda.MODELO_DO_BLOQUEIO, trilha_agenda.MODELO_DO_DESLOCAMENTO) == (
+        "AvailabilityBlock",
+        "Deslocamento",
+    )
 
 
 def test_os_servicos_de_evento_que_chegam_a_diretoria_estao_na_guarda():
@@ -817,6 +860,59 @@ def test_leitura_dos_paineis_sem_o_filtro_na_propria_cadeia_reprova(copia_da_arv
     assert filtro in fonte
     alvo.write_text(fonte.replace(filtro, sem, 1), encoding="utf-8")
     assert leitura in guarda.verificar(copia_da_arvore).fora_da_lista
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "filtro", "sem", "leituras"),
+    [
+        (
+            "views_availability.py",
+            '        qs = qs.filter(q_visivel_datado(user, "inicio", "fim"))\n',
+            "",
+            {
+                "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
+                "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#2",
+                "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#3",
+                "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#4",
+                "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#5",
+            },
+        ),
+        (
+            "views_deslocamento.py",
+            '        queryset = queryset.filter(q_visivel_data(user, "start_date", "end_date"))\n',
+            "",
+            {"views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento"},
+        ),
+        (
+            "services/monthly_grid_service.py",
+            '        blocks_q = blocks_q.filter(q_visivel_datado(para, "inicio", "fim"))\n',
+            "        pass\n",
+            {"services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock"},
+        ),
+        (
+            "services/monthly_grid_service.py",
+            '        deslocamentos_q = deslocamentos_q.filter(q_visivel_data(para, "start_date", "end_date"))\n',
+            "        pass\n",
+            {"services/monthly_grid_service.py::build_monthly_grid::Deslocamento"},
+        ),
+        (
+            "services/monthly_grid_service.py",
+            "        events_q = events_q.filter(q_visivel_solicitacao(para))\n",
+            "        pass\n",
+            {
+                "services/monthly_grid_service.py::build_monthly_grid::Solicitacao",
+                "services/monthly_grid_service.py::build_monthly_grid::Solicitacao#2",
+            },
+        ),
+    ],
+)
+def test_leitura_da_agenda_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro, sem, leituras):
+    """Mutante do PR 3: tirar o filtro de bloqueio, de deslocamento ou de evento (na Grade) reprova as leituras dele."""
+    alvo = copia_da_arvore / arquivo
+    fonte = alvo.read_text(encoding="utf-8")
+    assert filtro in fonte, filtro
+    alvo.write_text(fonte.replace(filtro, sem, 1), encoding="utf-8")
+    assert set(guarda.verificar(copia_da_arvore).fora_da_lista) == leituras
 
 
 def test_leitura_nova_num_servico_de_leitura_reprova(copia_da_arvore):

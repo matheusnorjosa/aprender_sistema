@@ -396,7 +396,16 @@ def test_f8_sector_asterisco_nao_envenena_a_grade_sem_filtro(api_client, user_au
 def test_f8_chave_nao_colide_por_dois_pontos_nem_por_setor_ausente():
     from apps.core.views_availability_monthly import chave_cache_grade
 
-    base = {"monthly_ver": 0, "year": 2026, "month": 11, "role": "FORMADOR", "escopo": "gerencia:1", "teto": 8}
+    base = {
+        "monthly_ver": 0,
+        "year": 2026,
+        "month": 11,
+        "role": "FORMADOR",
+        "escopo": "gerencia:1",
+        "teto": 8,
+        "visibilidade": "historico:2026:fechado",
+        "mes_visivel": True,
+    }
     assert chave_cache_grade(**base, sector=None, q=None) != chave_cache_grade(**base, sector="*", q=None)
     assert chave_cache_grade(**base, sector="a:b", q="c") != chave_cache_grade(**base, sector="a", q="b:c")
     # Normalização que a própria grade faz (setor com espaço sobrando; busca sem caixa) não muda a chave.

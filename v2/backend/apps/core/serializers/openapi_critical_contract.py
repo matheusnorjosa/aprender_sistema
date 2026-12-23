@@ -36,6 +36,8 @@ class MonthlyAvailabilityResponseSerializer(serializers.Serializer):
     details_index = serializers.DictField(child=serializers.ListField(child=serializers.JSONField()))
     # Células "linha:coluna" com evento pendente de aprovação (só na visão da Superintendência; vazia nas outras).
     pendentes = serializers.ListField(child=serializers.CharField())
+    # Só no mês de histórico (virada de ano): a grade vem vazia e o aviso diz por quê. Ausente nos demais meses.
+    aviso = serializers.CharField(required=False)
 
 
 class MonthlyAvailabilityErrorResponseSerializer(serializers.Serializer):

@@ -41,12 +41,13 @@ Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 
 from __future__ import annotations
 
+import calendar
 import logging
 import re
 from collections.abc import Callable
 from datetime import date, datetime
 from functools import lru_cache
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -274,6 +275,38 @@ def q_visivel_solicitacao(user: UsuarioOuNulo) -> Q:
     return q_visivel_datado(user, "inicio", "fim")
 
 
+class Janela(NamedTuple):
+    """As duas datas do `Q` de data de quem não vê tudo: `primeiro` (01/01 do primeiro ano visível) e `clausula` (31/12
+    do ano anterior a ele, de onde começa a cláusula da virada)."""
+
+    primeiro: date
+    clausula: date
+
+
+def janela_visivel(user: UsuarioOuNulo) -> Janela | None:
+    """A janela do `q_visivel_datado` e do `q_visivel_data` de `user`, ou `None` para quem vê tudo (histórico ou desligado).
+
+    Existe para o escopo que compara a data como TEXTO dentro do retrato JSON da trilha (`scope_auditoria`): as duas datas
+    vêm da mesma conta do `Q` (`_primeiro_ano_visivel`), nunca de uma segunda cópia da regra.
+    """
+    if _ve_tudo(user):
+        return None
+    primeiro = _primeiro_ano_visivel(ano_vigente())
+    return Janela(primeiro=date(primeiro, 1, 1), clausula=date(primeiro - 1, 12, 31))
+
+
+def mes_visivel(user: UsuarioOuNulo, ano: int, mes: int) -> bool:
+    """O mês (`ano`, `mes`) é de quem vê? Para a Grade: o mês que acaba antes do primeiro dia visível é histórico.
+
+    Só olha o mês consultado, não as linhas dele: cada linha ainda passa pelo `Q` dela. Quem vê tudo e o mecanismo
+    desligado abrem qualquer mês.
+    """
+    janela = janela_visivel(user)
+    if janela is None:
+        return True
+    return date(ano, mes, calendar.monthrange(ano, mes)[1]) >= janela.primeiro
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Escrita: o predicado único
 # ---------------------------------------------------------------------------------------------------------------
@@ -316,10 +349,15 @@ def _antes_do_corrente(primeiro: int, referencia: date | datetime | int, fim: da
     """A parte pura de `historico_so_leitura`: o dado é anterior ao `primeiro` ano visível e não cruza a virada para ele."""
     if isinstance(referencia, int):
         return referencia < primeiro
-    inicio = _dia(referencia)
-    if inicio >= date(primeiro, 1, 1):
-        return False
-    cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
+    try:
+        inicio = _dia(referencia)
+        if inicio >= date(primeiro, 1, 1):
+            return False
+        cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
+    except (ValueError, OverflowError):
+        # Data aware nos extremos (ano 0001, ou 9999 com fuso de -12h) estoura em `astimezone`: não dá para provar que o dado
+        # é do corrente, e a falta de dado nega. É histórico para quem não é do histórico (a recusa), nunca um 500.
+        return True
     return not cruza_a_virada
 
 

@@ -18,7 +18,10 @@ Permissões (Bug 1 fix pós RBAC Access Policy Realignment, 2026-04-27):
     - Sem capability + sem gerencia_id: comportamento SUPER (permitido)
     - Sem capability + com gerencia_id: verifica EquipeGerencia
 
-Cache Redis 5 minutos por (year, month, role, escopo, sector, q, teto de horas).
+Cache Redis 5 minutos por (year, month, role, escopo, sector, q, teto de horas, visibilidade por ano).
+
+Virada de ano (PR 3): o mês de histórico dá a grade vazia com `aviso` (só o DAT e o superusuário o abrem), e cada linha
+(evento, bloqueio, deslocamento) passa pelo filtro de ano de quem pede.
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportMissingParameterType=false, reportAttributeAccessIssue=false, reportReturnType=false, reportArgumentType=false, reportUntypedBaseClass=false, reportMissingTypeArgument=false, reportOptionalMemberAccess=false, reportCallIssue=false, reportUntypedFunctionDecorator=false, reportMissingTypeStubs=false
@@ -47,8 +50,9 @@ from apps.core.serializers.openapi_critical_contract import (
     MonthlyAvailabilityErrorResponseSerializer,
     MonthlyAvailabilityResponseSerializer,
 )
+from apps.core.services import visibilidade_ano
 from apps.core.services.config_service import parametros_disponibilidade
-from apps.core.services.monthly_grid_service import build_monthly_grid
+from apps.core.services.monthly_grid_service import build_monthly_grid, grade_do_mes_de_historico
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +67,15 @@ def chave_cache_grade(
     sector: str | None,
     q: str | None,
     teto: Any,
+    visibilidade: str,
+    mes_visivel: bool,
 ) -> str:
     """Chave de cache da Grade: hash do JSON dos parâmetros (F8, scan 16/10/2026).
+
+    Virada de ano (PR 3): `visibilidade` (`impressao_visibilidade(user)`: a classe de quem lê, o ano vigente e a carência) e
+    `mes_visivel` entram na chave de TODOS os escopos. Os baldes `wide` (superusuário, DAT e Controle) e `gerencia:{id}` (o DAT
+    que filtra a gerência e quem tem papel nela) juntam quem vê o histórico e quem não vê: sem isto a grade que o DAT guardou
+    seria servida ao Controle ou à gerente. A impressão muda sozinha na meia-noite de 01/01 e do corte.
 
     Antes a chave juntava a entrada crua com ':' e trocava o setor ausente por '*': `sector=*`
     caía na chave da grade sem filtro (e a envenenava com uma grade vazia) e um ':' no setor ou na
@@ -73,8 +84,10 @@ def chave_cache_grade(
     """
     setor = (sector or "").strip() or None
     busca = (q or "").strip().lower()
-    parametros = json.dumps([year, month, role, escopo, setor, busca, str(teto)], ensure_ascii=False)
-    return f"monthly:v13:{monthly_ver}:{hashlib.sha256(parametros.encode('utf-8')).hexdigest()}"
+    parametros = json.dumps(
+        [year, month, role, escopo, setor, busca, str(teto), visibilidade, mes_visivel], ensure_ascii=False
+    )
+    return f"monthly:v14:{monthly_ver}:{hashlib.sha256(parametros.encode('utf-8')).hexdigest()}"
 
 
 class MonthlyAvailabilityView(APIView):
@@ -184,6 +197,12 @@ class MonthlyAvailabilityView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Virada de ano (PR 3): o mês que acaba antes do primeiro dia visível é histórico. Quem não é do histórico recebe a
+        # grade vazia com o aviso, antes de qualquer consulta e sem tocar o cache. Desligado, `mes_visivel` é sempre verdadeiro.
+        visivel = visibilidade_ano.mes_visivel(request.user, year, month)
+        if not visivel:
+            return Response(grade_do_mes_de_historico(year, month))
+
         sector = request.GET.get("sector", None)
         q = request.GET.get("q", None)
 
@@ -252,7 +271,8 @@ class MonthlyAvailabilityView(APIView):
         # v8: chave por hash dos parâmetros (F8). v9: aba Coordenadores pela regra de ocupação
         # (`ocupa_agenda_q`; item 38, 20/10/2026): a grade em cache marcava quem não acompanha. v10:
         # detalhe em toda célula. v11: Gerente/Apoio formador nos Coordenadores da Superintendência. v12: `pendentes` e
-        # o `pendente` do detalhe na Superintendência (17/12/2026): a grade guardada antes não leva a marca.
+        # o `pendente` do detalhe na Superintendência (17/12/2026): a grade guardada antes não leva a marca. v14: a visibilidade
+        # por ano (impressão e mês visível) entra na chave (virada de ano, PR 3): a grade do DAT não serve ao Controle.
         teto = parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"]
         cache_key = chave_cache_grade(
             monthly_ver=monthly_ver,
@@ -263,6 +283,8 @@ class MonthlyAvailabilityView(APIView):
             sector=sector,
             q=q,
             teto=teto,
+            visibilidade=visibilidade_ano.impressao_visibilidade(request.user),
+            mes_visivel=visivel,
         )
 
         # Tentar buscar do cache
@@ -280,6 +302,7 @@ class MonthlyAvailabilityView(APIView):
                 sector=sector,
                 q=q,
                 allowed_user_ids=allowed_user_ids,
+                para=request.user,
             )
         except Exception as e:
             logger.exception("Erro ao compor grade mensal: %s", e)

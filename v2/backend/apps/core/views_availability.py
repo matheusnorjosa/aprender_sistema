@@ -31,9 +31,11 @@ from .rbac.policies import (
 )
 from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
+from .services.agenda_historico import exigir_registro_gravavel
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
-from .services.solicitacao_historico import ocultar_historico, sem_evento_de_historico
+from .services.solicitacao_historico import exigir_data_gravavel, ocultar_historico, sem_evento_de_historico
 from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
+from .services.visibilidade_ano import q_visivel_datado
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
 # participantes de UM evento. Acima disso é abuso (a lista crua prendia o worker por minutos).
@@ -277,6 +279,10 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
                     usuario_id__in=usuarios_na_gerencia
                 )
 
+        # Virada de ano (PR 3): quem não é do histórico vê só o bloqueio corrente, em todos os ramos acima e nas ações de
+        # escrita (o id de histórico dá o 404 de um id que não existe). É um AND: o ano só tira, nunca dá alcance.
+        qs = qs.filter(q_visivel_datado(user, "inicio", "fim"))
+
         # ?owner=me (MyBlocks): restringe aos do próprio requester, mesmo para quem vê todos.
         if self.request.query_params.get("owner") == "me":
             qs = qs.filter(usuario=user)
@@ -350,6 +356,8 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         from apps.core.models import AuditLog, Usuario
 
         request_user = self.request.user
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        exigir_data_gravavel(request_user, serializer.validated_data["inicio"], serializer.validated_data["fim"])
         target_id = serializer.validated_data.pop("usuario_id", None)
 
         # Caso 1: sem usuario_id ou self-target → fluxo original.
@@ -438,7 +446,15 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         from rest_framework.exceptions import PermissionDenied
 
         instance = serializer.instance
+        # Virada de ano: a data lida (o corte pode ter passado desde o `get_object`: 404, antes do 403, porque o registro de
+        # histórico não existe para esta pessoa) e a de depois da edição (levar a data para dentro do histórico: 400).
+        exigir_registro_gravavel(self.request.user, instance.inicio, instance.fim)
         is_delegated = self._assert_can_mutate(instance)
+        exigir_data_gravavel(
+            self.request.user,
+            serializer.validated_data.get("inicio", instance.inicio),
+            serializer.validated_data.get("fim", instance.fim),
+        )
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:
             raise PermissionDenied("Não é possível transferir a titularidade de um bloqueio pela edição.")
@@ -454,6 +470,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         Apagar bloqueio alheio "libera" o formador → fura RD-02/RD-03, por isso
         o gate é o mesmo do create/edit delegado.
         """
+        exigir_registro_gravavel(self.request.user, instance.inicio, instance.fim)  # virada de ano: 404 da corrida
         is_delegated = self._assert_can_mutate(instance)
         if is_delegated:
             self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_DELETE)

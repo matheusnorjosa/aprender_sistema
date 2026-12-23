@@ -78,6 +78,7 @@ from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_P
 from apps.core.services.evento_sem_projeto import gerencia_do_evento_id, q_gerencia_do_evento_in, sem_projeto
 from apps.core.services.rbac_permissions import gerencias_com_capacidade, get_user_functional_permissions
 from apps.core.services.solicitacao_exclusao import esta_no_google
+from apps.core.services.trilha_agenda import filtrar_linhas_da_agenda
 from apps.core.services.visibilidade_ano import (
     historico_so_leitura_em_lote,
     q_visivel_solicitacao,
@@ -184,7 +185,9 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     )
     visiveis = Solicitacao.objects.filter(q_visivel_solicitacao(user)).annotate(chave=Cast("pk", TextField()))
     do_corrente = Q(evento_alvo__in=visiveis.values("chave")) | Q(evento_alvo__in=_ids_dos_apagados_do_corrente(user))
-    return qs.annotate(evento_alvo=id_do_evento).filter(~Q(model_name="Solicitacao") | do_corrente)
+    do_evento = qs.annotate(evento_alvo=id_do_evento).filter(~Q(model_name="Solicitacao") | do_corrente)
+    # PR 3: bloqueio e deslocamento pela janela do retrato, comparada no banco (nenhuma linha vai para o Python).
+    return filtrar_linhas_da_agenda(do_evento, user)
 
 
 def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:

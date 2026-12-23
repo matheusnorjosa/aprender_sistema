@@ -268,6 +268,7 @@ class TestCriar:
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
         assert resposta.data["detail"] == "Dado do histórico: só o DAT grava."
+        assert resposta.data["errors"] == {"field": tipo.campo}, "o erro aponta para o campo da data"
         assert not tipo.modelo.objects.exists(), "nada foi gravado"
 
     @porTipo
@@ -338,6 +339,7 @@ class TestEditar:
             resposta = api.patch(_detalhe(tipo, alvo), tipo.corpo("historico"), format="json")
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
+        assert resposta.data["errors"] == {"field": tipo.campo}
         antes.pop("updated_at", None)
         depois = tipo.modelo.objects.filter(pk=alvo).values().get()
         depois.pop("updated_at", None)

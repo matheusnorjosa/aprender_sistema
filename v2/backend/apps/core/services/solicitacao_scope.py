@@ -172,10 +172,11 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     evento. O evento dela é o `details.solicitacao_id` (ou o `id` do retrato da exclusão). Fica a linha cujo evento: existe e
     `user` o vê (o mesmo `q_visivel_solicitacao`), ou já foi apagado e era do ano corrente (o retrato da exclusão). Linha de
     evento que não se liga a um desses (de histórico, sem id, ou de evento que não se acha) some: a falta de dado nega. As
-    linhas de outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: bloqueio, deslocamento, compra, registro,
-    cadastro, ação, plano, ciclo e demanda ainda aparecem ao Controle com a data do ano que some (PRs 3 e 5 estendem este
-    escopo; a lista está em `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico
-    (o superusuário e o DAT) e o interruptor desligado recebem a trilha inteira.
+    linhas de bloqueio e de deslocamento (PR 3) saem pela janela do retrato, comparada no banco (`trilha_agenda`). As linhas dos
+    outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: compra, registro, cadastro, ação, plano, ciclo e demanda
+    ainda aparecem ao Controle com a data do ano que some (o PR 5 estende este escopo; a lista está em
+    `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT) e
+    o interruptor desligado recebem a trilha inteira.
     """
     if ve_historico(user):
         return qs

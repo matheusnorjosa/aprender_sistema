@@ -416,9 +416,8 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         - action: DELETE_DESLOCAMENTO
         - details: `_detalhes_do_deslocamento` (as mesmas chaves de criar e editar)
         """
-        exigir_registro_gravavel(
-            self.request.user, instance.start_date, instance.end_date
-        )  # virada de ano: 404 da corrida
+        # Virada de ano: a data lida (o corte pode ter passado desde o `get_object`): 404.
+        exigir_registro_gravavel(self.request.user, instance.start_date, instance.end_date)
         # #1454 (audit 2026-07-10): só o dono (ou delegado) remove a viagem.
         self._ensure_owner_or_delegate(instance)
 

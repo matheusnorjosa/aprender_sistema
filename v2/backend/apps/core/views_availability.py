@@ -470,7 +470,8 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         Apagar bloqueio alheio "libera" o formador → fura RD-02/RD-03, por isso
         o gate é o mesmo do create/edit delegado.
         """
-        exigir_registro_gravavel(self.request.user, instance.inicio, instance.fim)  # virada de ano: 404 da corrida
+        # Virada de ano: a data lida (o corte pode ter passado desde o `get_object`): 404.
+        exigir_registro_gravavel(self.request.user, instance.inicio, instance.fim)
         is_delegated = self._assert_can_mutate(instance)
         if is_delegated:
             self._audit_block_mutation(instance, AuditLog.Action.DELEGATE_BLOCK_DELETE)

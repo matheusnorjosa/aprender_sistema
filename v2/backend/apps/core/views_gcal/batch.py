@@ -37,6 +37,7 @@ from apps.core.services.solicitacao_publish import (
     motivo_nao_publicavel,
     pedir_operacao_gcal,
 )
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 logger = logging.getLogger(__name__)
 
@@ -169,9 +170,10 @@ class GCalPublishBatchView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações
-        solicitacoes = Solicitacao.objects.filter(id__in=solicitacao_ids).select_related(
-            "projeto", "projeto_2", "projeto_3", "municipio", "tipo_evento"
-        )
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        solicitacoes = Solicitacao.objects.filter(
+            q_visivel_solicitacao(request.user), id__in=solicitacao_ids
+        ).select_related("projeto", "projeto_2", "projeto_3", "municipio", "tipo_evento")
 
         # Verificar GCAL_CLIENT
         gcal_client = getattr(settings, "GCAL_CLIENT", "fake")
@@ -313,7 +315,10 @@ class GCalBatchReapplyView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações (com o tipo: o `motivo_nao_publicavel` lê, CON-09)
-        solicitacoes = Solicitacao.objects.filter(id__in=ids).select_related("tipo_evento")
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        solicitacoes = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), id__in=ids).select_related(
+            "tipo_evento"
+        )
 
         # MP4: Otimização O(N) - dict lookup em vez de linear search O(N²)
         solicitacoes_dict = {s.id: s for s in solicitacoes}
@@ -449,7 +454,10 @@ class GCalBatchResyncView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações (com o tipo: o `motivo_nao_publicavel` lê, CON-09)
-        solicitacoes = Solicitacao.objects.filter(id__in=ids).select_related("tipo_evento")
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        solicitacoes = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), id__in=ids).select_related(
+            "tipo_evento"
+        )
 
         # MP4: Otimização O(N) - dict lookup em vez de linear search O(N²)
         solicitacoes_dict = {s.id: s for s in solicitacoes}

@@ -32,6 +32,7 @@ from .rbac.policies import (
 from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
+from .services.solicitacao_historico import ocultar_historico, sem_evento_de_historico
 from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
@@ -609,11 +610,12 @@ class AvailabilityCheckView(APIView):
         # Executar checagem
         result = check_conflicts(usuario=usuario, inicio=inicio, fim=fim, municipio=municipio)
 
+        # Virada de ano: o evento de histórico continua barrando, mas sem nome, projeto, cidade e `ref_id`.
         return Response(
             {
                 "ok": result.ok,
-                "conflicts": [c.__dict__ for c in result.conflicts],
-                "warnings": [w.__dict__ for w in result.warnings],
+                "conflicts": [c.__dict__ for c in ocultar_historico(request.user, result.conflicts)],
+                "warnings": [w.__dict__ for w in ocultar_historico(request.user, result.warnings)],
             },
             status=status.HTTP_200_OK,
         )
@@ -765,6 +767,8 @@ class AvailabilityCheckManyView(APIView):
         # O evento em edição sempre está no escopo de quem edita; um id fora dele não tira nada do pendente, para
         # o #id de um evento escondido não se achar por tentativa (ele sumiria da lista).
         excluir_pendente = excluir_id if excluir_id is not None and visiveis.filter(pk=excluir_id).exists() else None
+        # Virada de ano: o id de um evento de histórico também não tira o evento do choque (o `ok` viraria um oráculo).
+        excluir_do_choque = sem_evento_de_historico(request.user, excluir_id)
 
         for usuario_id in usuarios_ids:
             usuario = usuarios_por_id.get(usuario_id)
@@ -801,7 +805,7 @@ class AvailabilityCheckManyView(APIView):
                 inicio=inicio,
                 fim=fim,
                 municipio=municipio,
-                exclude_solicitacao_id=excluir_id,
+                exclude_solicitacao_id=excluir_do_choque,
                 avaliado=avaliado,
             )
 
@@ -809,8 +813,11 @@ class AvailabilityCheckManyView(APIView):
                 {
                     "usuario_id": usuario_id,
                     "ok": result.ok,
-                    "conflicts": [c.__dict__ for c in result.conflicts],
-                    "warnings": [w.publico() for w in result.warnings if isinstance(w, Aviso)],
+                    "conflicts": [c.__dict__ for c in ocultar_historico(request.user, result.conflicts)],
+                    "warnings": [
+                        w.publico()
+                        for w in ocultar_historico(request.user, [w for w in result.warnings if isinstance(w, Aviso)])
+                    ],
                     # Só informação, em leitura à parte: não muda `ok` (ver `pendentes_sobrepostos`).
                     "pendentes": pendentes_sobrepostos(
                         usuario, inicio, fim, visiveis=visiveis, exclude_solicitacao_id=excluir_pendente

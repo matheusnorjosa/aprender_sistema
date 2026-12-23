@@ -20,6 +20,7 @@ from django.utils import timezone
 from apps.core.models import DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_solicitacao
 
 SEM_CATEGORIA = "Sem categoria"
 
@@ -92,7 +93,9 @@ def _linha_do_tempo(
     return [{"data": d, "tipo": t, "titulo": titulo} for d, t, _, titulo in sorted(itens, reverse=True)]
 
 
-def historico_do_municipio(municipio: Municipio) -> dict[str, Any]:
+def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[str, Any]:
+    """O que o município viveu, para `user`: com a virada de ano ligada, o evento de histórico fica fora (só o DAT e o
+    superusuário o veem). As demandas e as compras seguem os PRs 4 e 5."""
     demandas = list(
         Demanda.objects.filter(municipio=municipio).select_related(
             "municipio", "categoria", "colecao", "registrada_por"
@@ -110,7 +113,7 @@ def historico_do_municipio(municipio: Municipio) -> dict[str, Any]:
     )
     # Aprovado e não cancelado na agenda (o Cancelar ainda por terminar segue valendo, como nas outras telas).
     eventos = list(
-        Solicitacao.objects.filter(municipio=municipio, status=Solicitacao.Status.APROVADO)
+        Solicitacao.objects.filter(q_visivel_solicitacao(user), municipio=municipio, status=Solicitacao.Status.APROVADO)
         .exclude(cancelado_confirmado_q())
         .select_related("tipo_evento", "projeto", "projeto_2", "projeto_3", "coordenador", "usuario")
         .prefetch_related(

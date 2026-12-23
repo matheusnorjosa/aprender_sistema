@@ -37,6 +37,11 @@ próprio (`Solicitacao.gerencia`), e o alcance é o mesmo, lido por `q_gerencia_
 (`services/evento_sem_projeto`): quem criou, o global, a gestora e a Apoio do setor; a coordenadora de outro setor não vê. Cada superfície conta só o papel vigente certo em
 gerência ativa (`EquipeGerencia.gerencias_com_papel`); a falta de dado nega (fail-closed).
 
+Virada de ano (PR 2): `scope_solicitacoes` e `scope_meus_eventos` aplicam por dentro o `q_visivel_solicitacao`
+(`services/visibilidade_ano.py`): quem não é do histórico (só o superusuário e o DAT são; o Controle não) vê só o ano
+vigente e os seguintes (e o anterior até a data de corte). É um AND com o escopo do papel: o ano só tira, nunca dá
+alcance, e vale também para as próprias e para o ramo global. Desligada, nada muda.
+
 Consumido tanto pelo `get_queryset` do `SolicitacaoViewSet` quanto pelo
 `IsOwnerOrPrivileged.has_object_permission` (mesma semântica em list e em objeto;
 fora do escopo → 404, não distinguível de inexistente).
@@ -55,9 +60,12 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import Any
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet, TextField
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
+from django.db.models.functions import Cast, Coalesce
+from django.utils.dateparse import parse_datetime
 
-from apps.core.models import EquipeGerencia, Participation
+from apps.core.models import AuditLog, EquipeGerencia, Participation, Solicitacao
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
 from apps.core.rbac.policies import (
     ESCOPO_SUPERINTENDENCIA_PROJETO_Q,
@@ -70,6 +78,11 @@ from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_P
 from apps.core.services.evento_sem_projeto import gerencia_do_evento_id, q_gerencia_do_evento_in, sem_projeto
 from apps.core.services.rbac_permissions import gerencias_com_capacidade, get_user_functional_permissions
 from apps.core.services.solicitacao_exclusao import esta_no_google
+from apps.core.services.visibilidade_ano import (
+    historico_so_leitura_em_lote,
+    q_visivel_solicitacao,
+    ve_historico,
+)
 
 # `approve_solicitation` vem do pacote do DAT (PR 10) e do Controle (PR 11); nenhum grupo a tem —
 # visão global legítima de quem aprova qualquer evento. `operate_preagenda`=Controle,
@@ -126,8 +139,62 @@ def _e_gestora(user: Any) -> bool:
     return bool(_gerencias_da_gestora(user))
 
 
+def _ids_dos_apagados_do_corrente(user: Any) -> list[str]:
+    """Os ids (texto) dos eventos JÁ APAGADOS que eram do ano corrente para `user`, lidos do retrato da exclusão.
+
+    O evento apagado não existe mais para o filtro de ano: só o `solicitacao_data` da linha DELETE guarda a data dele.
+    Retrato sem data legível, ou com uma data que não existe (`2027-13-45`), não prova que o evento era corrente: fica de
+    fora (a falta de dado nega) e não derruba a trilha. O que depende de `user` (interruptor, ano, carência, capacidade) é
+    lido uma vez, antes do laço: o laço só compara datas, e o custo não cresce com as linhas de exclusão.
+    """
+    so_leitura = historico_so_leitura_em_lote(user)
+    ids: list[str] = []
+    for retrato in AuditLog.objects.filter(model_name="Solicitacao", action=AuditLog.Action.DELETE).values_list(
+        "details__solicitacao_data", flat=True
+    ):
+        if not isinstance(retrato, dict) or retrato.get("id") is None:
+            continue
+        try:
+            inicio = parse_datetime(str(retrato.get("inicio") or ""))
+            fim = parse_datetime(str(retrato.get("fim") or ""))
+        except ValueError:
+            continue
+        if inicio is not None and not so_leitura(inicio, fim):
+            ids.append(str(retrato["id"]))
+    return ids
+
+
+def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
+    """A trilha de auditoria sem as linhas dos eventos de HISTÓRICO, para quem não é do histórico (virada de ano).
+
+    A linha de evento (`model_name="Solicitacao"`) carrega a justificativa de quem decidiu e, na exclusão, o retrato do
+    evento. O evento dela é o `details.solicitacao_id` (ou o `id` do retrato da exclusão). Fica a linha cujo evento: existe e
+    `user` o vê (o mesmo `q_visivel_solicitacao`), ou já foi apagado e era do ano corrente (o retrato da exclusão). Linha de
+    evento que não se liga a um desses (de histórico, sem id, ou de evento que não se acha) some: a falta de dado nega. As
+    linhas de outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: bloqueio, deslocamento, compra, registro,
+    cadastro, ação, plano, ciclo e demanda ainda aparecem ao Controle com a data do ano que some (PRs 3 e 5 estendem este
+    escopo; a lista está em `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico
+    (o superusuário e o DAT) e o interruptor desligado recebem a trilha inteira.
+    """
+    if ve_historico(user):
+        return qs
+    id_do_evento = Coalesce(
+        KeyTextTransform("solicitacao_id", "details"),
+        KeyTextTransform("id", KeyTransform("solicitacao_data", "details")),
+    )
+    visiveis = Solicitacao.objects.filter(q_visivel_solicitacao(user)).annotate(chave=Cast("pk", TextField()))
+    do_corrente = Q(evento_alvo__in=visiveis.values("chave")) | Q(evento_alvo__in=_ids_dos_apagados_do_corrente(user))
+    return qs.annotate(evento_alvo=id_do_evento).filter(~Q(model_name="Solicitacao") | do_corrente)
+
+
 def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:
-    """Restringe `qs` ao escopo do `user` (ver regra no módulo)."""
+    """Restringe `qs` ao escopo do `user` (ver regra no módulo) e, com a virada de ano ligada, ao ano que ele vê.
+
+    O filtro de ano vem ANTES e vale também para o ramo global (que devolvia `qs` inteiro) e para as próprias: o autor
+    do evento de 2026 também deixa de vê-lo. É um AND: o ano só tira, nunca dá alcance. Desligada, o `Q` casa tudo e a
+    consulta não ganha `WHERE`.
+    """
+    qs = qs.filter(q_visivel_solicitacao(user))
     if user_is_solicitacao_global(user):
         return qs
     filtro = q_das_proprias(user)
@@ -173,12 +240,17 @@ def scope_meus_eventos(qs: QuerySet, user: Any) -> QuerySet:
     # Nomeado responsável sem poder (sem vínculo de COORDENADOR vigente na gerência do projeto, ou sem a capacidade
     # de editar) só vê o APROVADO: o pendente e o reprovado são de quem tem a gerência (exceto na Grade Mensal da
     # Superintendência, onde a equipe com acesso vê o pendente SUPER, por decisão do Projeto de 17/12/2026).
-    return qs.annotate(participa=Exists(participacao)).filter(
-        q_das_proprias(user)
-        | Q(coordenador=user, status="aprovado")
-        | Q(participa=True, status="aprovado")
-        | q_gerencia_do_evento_in(_gerencias_da_gestora(user))
-        | (q_gerencia_do_evento_in(_gerencias_de_apoio(user)) & Q(status="aprovado"))
+    # Virada de ano: o ano que a pessoa vê soma-se (AND) ao escopo, também nas próprias e no que ela só participa.
+    return (
+        qs.filter(q_visivel_solicitacao(user))
+        .annotate(participa=Exists(participacao))
+        .filter(
+            q_das_proprias(user)
+            | Q(coordenador=user, status="aprovado")
+            | Q(participa=True, status="aprovado")
+            | q_gerencia_do_evento_in(_gerencias_da_gestora(user))
+            | (q_gerencia_do_evento_in(_gerencias_de_apoio(user)) & Q(status="aprovado"))
+        )
     )
 
 

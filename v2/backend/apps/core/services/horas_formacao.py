@@ -34,6 +34,7 @@ from django.db.models import Q
 from apps.core.models import Participation, Solicitacao
 from apps.core.services.availability_service import ENFORCED_ROLES, cancelado_confirmado_q, to_local
 from apps.core.services.config_service import parametros_disponibilidade
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_datado, q_visivel_solicitacao
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class Ocupacao:
 
 
 def ocupacoes_aprovadas(
-    *, de: date, ate: date, usuario_ids: Iterable[int] | None = None
+    *, de: date, ate: date, usuario_ids: Iterable[int] | None = None, para: UsuarioOuNulo = None
 ) -> dict[tuple[int, int], Ocupacao]:
     """
     (pessoa, evento) → `Ocupacao`: os eventos aprovados com início nos dias locais `de`..`ate`
@@ -63,6 +64,9 @@ def ocupacoes_aprovadas(
     Conta `ENFORCED_ROLES` sempre e o coordenador responsável (`coordenador`; sem ele, quem criou)
     só com `coordenador_acompanha=True`. A chave (pessoa, evento) deduplica quem está em dois papéis.
     `usuario_ids=None` = todas as pessoas. Duas consultas (sem N+1).
+
+    Virada de ano: `para` é quem VÊ o resultado. Com ele (e o interruptor ligado), os eventos de histórico que ele não
+    vê saem da população. Sem `para` (a máquina e, até o PR 3, a Grade) nada é filtrado: é o de hoje.
     """
     tz = ZoneInfo(str(getattr(settings, "TZ_PROJECT", "America/Fortaleza")))
     janela_inicio = datetime.combine(de, time.min, tzinfo=tz)
@@ -90,6 +94,9 @@ def ocupacoes_aprovadas(
             return {}
         formadores = formadores.filter(usuario_id__in=ids)
         acompanhados = acompanhados.filter(Q(coordenador_id__in=ids) | Q(coordenador__isnull=True, usuario_id__in=ids))
+    if para is not None:
+        formadores = formadores.filter(q_visivel_datado(para, "solicitacao__inicio", "solicitacao__fim"))
+        acompanhados = acompanhados.filter(q_visivel_solicitacao(para))
 
     ocupacoes: dict[tuple[int, int], Ocupacao] = {}
     for uid, sol_id, inicio, fim, municipio_id in formadores.values_list(
@@ -104,16 +111,18 @@ def ocupacoes_aprovadas(
     return ocupacoes
 
 
-def horas_formacao(usuario_ids: Iterable[int], *, de: date, ate: date) -> dict[int, HorasFormacao]:
+def horas_formacao(
+    usuario_ids: Iterable[int], *, de: date, ate: date, para: UsuarioOuNulo = None
+) -> dict[int, HorasFormacao]:
     """
     CH por pessoa entre os dias locais `de` e `ate` (inclusive), pelo início do evento.
 
     Duas consultas para qualquer número de pessoas (sem N+1). Toda pessoa pedida volta no
-    resultado, com zero quando não tem evento.
+    resultado, com zero quando não tem evento. `para`: quem vê o resultado (ver `ocupacoes_aprovadas`).
     """
     ids = set(usuario_ids)
     teto_segundos = int(parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"]) * 3600
-    eventos = ocupacoes_aprovadas(de=de, ate=ate, usuario_ids=ids)
+    eventos = ocupacoes_aprovadas(de=de, ate=ate, usuario_ids=ids, para=para)
 
     segundos: dict[int, dict[date, int]] = defaultdict(lambda: defaultdict(int))
     for (uid, _sol_id), ocupacao in eventos.items():

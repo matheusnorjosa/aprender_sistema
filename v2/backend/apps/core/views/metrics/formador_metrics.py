@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, timedelta
+from typing import Any
 
 from django.utils import timezone
 from rest_framework import status as http_status
@@ -24,7 +25,7 @@ from apps.core.rbac.policies import CanViewTeamDashboard
 from apps.core.services.horas_formacao import horas_formacao, ocupacoes_aprovadas
 
 
-def eventos_e_municipios_por_pessoa(*, de: date, ate: date) -> dict[int, tuple[int, int]]:
+def eventos_e_municipios_por_pessoa(*, de: date, ate: date, para: Any = None) -> dict[int, tuple[int, int]]:
     """pessoa → (eventos, municípios distintos) aprovados no período, com a população da CH.
 
     Formador e COORD_ACOMPANHA sempre; o responsável (`coordenador`; sem ele, quem criou) só quando
@@ -32,7 +33,7 @@ def eventos_e_municipios_por_pessoa(*, de: date, ate: date) -> dict[int, tuple[i
     """
     eventos: dict[int, int] = defaultdict(int)
     municipios: dict[int, set[int]] = defaultdict(set)
-    for (uid, _sol_id), ocupacao in ocupacoes_aprovadas(de=de, ate=ate).items():
+    for (uid, _sol_id), ocupacao in ocupacoes_aprovadas(de=de, ate=ate, para=para).items():
         eventos[uid] += 1
         if ocupacao.municipio_id is not None:
             municipios[uid].add(ocupacao.municipio_id)
@@ -86,13 +87,14 @@ def formadores_metrics(request: Request) -> Response:
     ate = timezone.localdate()
     de = ate - timedelta(days=days - 1)
 
-    contagens = eventos_e_municipios_por_pessoa(de=de, ate=ate)
+    # Virada de ano: o ranking conta só os eventos que quem o lê vê (a Diretoria não vê o histórico).
+    contagens = eventos_e_municipios_por_pessoa(de=de, ate=ate, para=request.user)
     top = sorted(contagens, key=lambda uid: (-contagens[uid][0], uid))[:10]
 
     # Nome e horas dos 10 em consultas fixas, sem N+1 (#781). Horas = a contagem única de horas de
     # formação (teto por evento), a mesma da Grade Mensal.
     nomes = {u.pk: u for u in Usuario.objects.filter(pk__in=top).only("id", "first_name", "last_name")}
-    horas_por_pessoa = horas_formacao(top, de=de, ate=ate)
+    horas_por_pessoa = horas_formacao(top, de=de, ate=ate, para=request.user)
 
     formadores_list = []
     for uid in top:

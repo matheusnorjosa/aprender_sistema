@@ -427,5 +427,5 @@ class MunicipioHistoricoViewSet(mixins.RetrieveModelMixin, _RelacionamentoViewSe
 
     @extend_schema(responses=HistoricoMunicipioSerializer, summary="O histórico do município")
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        historico = historico_do_municipio(self.get_object())
+        historico = historico_do_municipio(self.get_object(), request.user)
         return Response(HistoricoMunicipioSerializer(historico, context=self.get_serializer_context()).data)

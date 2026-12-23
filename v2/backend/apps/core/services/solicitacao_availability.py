@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from django.db import connection
@@ -34,6 +34,8 @@ from apps.core.services.availability_service import (
     coordenador_ocupante,
 )
 from apps.core.services.choque_horario import impressao_do_par
+from apps.core.services.solicitacao_historico import ids_de_historico, sem_o_historico
+from apps.core.services.visibilidade_ano import UsuarioOuNulo
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +301,27 @@ def _mensagem_dos_avisos(alertas: list[dict[str, Any]], *, action: str) -> str:
     )
 
 
-def raise_if_blocked(guard: GuardResult, *, action: str = "create", confirmar_alertas: Collection[str] = ()) -> None:
+def _guarda_para(guard: GuardResult, usuario: UsuarioOuNulo) -> GuardResult:
+    """Uma CÓPIA de `guard` para a resposta, com o evento de histórico que `usuario` não vê sem texto, `ref_id` e `caso`.
+
+    Só a cópia é mascarada: o `guard` segue com o dado real, que `gravar_confirmacoes` (`outro_id`, `caso`) e a regra de
+    "virou online com choque" leem depois. Sem evento de histórico entre os citados (ou com `usuario` do histórico, ou o
+    interruptor desligado), devolve o próprio `guard`.
+    """
+    citados = [c for p in guard.blocked for c in p.conflicts] + [a for p in guard.avisos for a in p.avisos]
+    escondidos = ids_de_historico(usuario, citados)
+    if not escondidos:
+        return guard
+    return replace(
+        guard,
+        blocked=[replace(p, conflicts=[sem_o_historico(c, escondidos) for c in p.conflicts]) for p in guard.blocked],
+        avisos=[replace(p, avisos=[sem_o_historico(a, escondidos) for a in p.avisos]) for p in guard.avisos],
+    )
+
+
+def raise_if_blocked(
+    guard: GuardResult, *, usuario: UsuarioOuNulo, action: str = "create", confirmar_alertas: Collection[str] = ()
+) -> None:
     """
     Converte um GuardResult em erro da API.
 
@@ -311,14 +333,21 @@ def raise_if_blocked(guard: GuardResult, *, action: str = "create", confirmar_al
 
     O payload do 400 mantém `conflicts` achatado como antes do #1452 (clientes existentes leem
     essa chave) e acrescenta `blocked_participants` com a atribuição por pessoa.
+
+    `usuario` é quem recebe a resposta (virada de ano): o evento de histórico que ele não vê aparece sem `#id`, projeto,
+    cidade, `ref_id` e `caso` (`_guarda_para`). A recusa e a `chave` do aviso não mudam. Obrigatório de propósito: quem
+    esquecesse de passar entregaria o evento de histórico.
     """
     alertas = guard.alertas_pendentes
     if guard.ok:
         if any(a["chave"] not in confirmar_alertas for a in alertas):
-            raise AlertasAConfirmarError(_mensagem_dos_avisos(alertas, action=action), alertas)
+            raise AlertasAConfirmarError(
+                _mensagem_dos_avisos(alertas, action=action), _guarda_para(guard, usuario).alertas_pendentes
+            )
         return
 
-    todos: list[Conflict] = [c for p in guard.blocked for c in p.conflicts]
+    visto = _guarda_para(guard, usuario)
+    todos: list[Conflict] = [c for p in visto.blocked for c in p.conflicts]
     raise ValidationAPIError(
         message=_build_message(guard, action=action),
         code="availability_conflict",
@@ -330,11 +359,11 @@ def raise_if_blocked(guard: GuardResult, *, action: str = "create", confirmar_al
                     "usuario_nome": p.usuario_nome,
                     "conflicts": [c.__dict__ for c in p.conflicts],
                 }
-                for p in guard.blocked
+                for p in visto.blocked
             ],
             # S5: o log registra o e-mail (mascarado pelo filtro de PII); a resposta, só o seguro.
             "skipped_guests": [email_sem_cpf(e) or _CONVIDADO_SEM_EMAIL for e in guard.skipped_guests],
-            **({"alertas": alertas} if alertas else {}),
+            **({"alertas": visto.alertas_pendentes} if alertas else {}),
         },
     )
 
@@ -398,6 +427,7 @@ def enforce_solicitacao_availability(
     solicitacao: Solicitacao,
     *,
     action: str,
+    usuario: UsuarioOuNulo,
     confirmar_alertas: Collection[str] = (),
     por: int | None = None,
     antes_de_confirmar: Callable[[GuardResult], None] | None = None,
@@ -411,6 +441,7 @@ def enforce_solicitacao_availability(
         solicitacao: evento já gravado
         action: rótulo do call-site (create/update/approve/batch_approve): vai para o log e
             escolhe o verbo da mensagem de bloqueio. Não muda o que é checado nem a decisão.
+        usuario: quem recebe a resposta de recusa (`raise_if_blocked`): o evento de histórico que ele não vê sai mascarado
         confirmar_alertas: chaves dos avisos (C) que quem salva confirmou
         por: id de quem confirmou
         antes_de_confirmar: recusa de quem chama, avaliada sem conflito e antes de pedir a confirmação
@@ -450,6 +481,6 @@ def enforce_solicitacao_availability(
 
     if guard.ok and antes_de_confirmar is not None:
         antes_de_confirmar(guard)
-    raise_if_blocked(guard, action=action, confirmar_alertas=confirmar_alertas)
+    raise_if_blocked(guard, usuario=usuario, action=action, confirmar_alertas=confirmar_alertas)
     gravar_confirmacoes(solicitacao, guard, por=por)
     return guard

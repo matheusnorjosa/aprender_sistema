@@ -167,6 +167,88 @@ describe('MonthlyPage — grade mensal', () => {
     expect(within(gaveta).getByText('Sobral')).toBeInTheDocument();
   });
 
+  // Virada de ano (#2458): o mês de histórico, visto por quem não é do histórico, vem com a grade vazia e o `aviso`.
+  describe('mês de histórico (campo `aviso` do servidor)', () => {
+    const DIAS = Array.from({ length: 31 }, (_, i) => i + 1);
+    const COM_AVISO = {
+      days: DIAS,
+      legend: { E: '1 evento' },
+      people: [],
+      cells: [],
+      details_index: {},
+      pendentes: [],
+      aviso: 'Mês do histórico',
+    };
+    const COM_PESSOA = {
+      days: DIAS,
+      legend: { E: '1 evento' },
+      people: [{ id: 1, name: 'Ana Formadora' }],
+      cells: [['E']],
+      details_index: {},
+      pendentes: [],
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-15T12:00:00-03:00'));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test('com `aviso`: mostra o aviso (role=status) no lugar das grades, sem "Nenhum dado disponível."', async () => {
+      vi.mocked(getMonthlyAvailability).mockResolvedValue(COM_AVISO);
+      render(<MonthlyPage />);
+
+      const titulo = await screen.findByText('Mês do histórico', undefined, ESPERA);
+      expect(titulo.closest('[role="status"]')).not.toBeNull();
+      expect(screen.getByText(/não aparecem nesta grade\. Escolha um mês mais recente\./)).toBeInTheDocument();
+      // Um aviso só, e nada de tabela vazia nem de legenda sem grade.
+      expect(screen.getAllByText('Mês do histórico')).toHaveLength(1);
+      expect(screen.queryByText('Nenhum dado disponível.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Nome')).not.toBeInTheDocument();
+      expect(screen.queryByRole('article', { name: 'Formadores' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('complementary', { name: /Legenda de cores/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Semana mostrada' })).not.toBeInTheDocument();
+      // Os filtros seguem na tela: a pessoa pode trocar de mês.
+      expect(screen.getByRole('navigation', { name: /Filtros da grade/i })).toBeInTheDocument();
+    });
+
+    test('a navegação entre meses continua: o mês aberto traz a grade e voltar ao de histórico traz o aviso', async () => {
+      vi.mocked(getMonthlyAvailability).mockImplementation(async ({ year }) => (year === 2026 ? COM_AVISO : COM_PESSOA));
+      render(<MonthlyPage />);
+      await screen.findByText('Mês do histórico', undefined, ESPERA);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' })); // 01/2027
+      expect(await screen.findAllByText('Ana Formadora', undefined, ESPERA)).toHaveLength(2);
+      expect(screen.queryByText('Mês do histórico')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' })); // 12/2026
+      expect(await screen.findByText('Mês do histórico', undefined, ESPERA)).toBeInTheDocument();
+      expect(screen.queryByText('Ana Formadora')).not.toBeInTheDocument();
+    });
+
+    test('sem `aviso` e sem pessoas: continua a grade vazia de sempre, sem o aviso', async () => {
+      vi.mocked(getMonthlyAvailability).mockResolvedValue({ ...COM_AVISO, aviso: undefined });
+      await renderEDeixarResolver();
+
+      expect(screen.queryByText('Mês do histórico')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('article', { name: 'Formadores' })).toBeInTheDocument();
+      expect(screen.getByRole('complementary', { name: /Legenda de cores/i })).toBeInTheDocument();
+    });
+
+    test('sem `aviso` e com pessoas: a grade normal, sem o aviso', async () => {
+      vi.mocked(getMonthlyAvailability).mockResolvedValue(COM_PESSOA);
+      render(<MonthlyPage />);
+
+      expect(await screen.findAllByText('Ana Formadora', undefined, ESPERA)).toHaveLength(2);
+      expect(screen.queryByText('Mês do histórico')).not.toBeInTheDocument();
+      expect(screen.queryByText('Nenhum dado disponível.')).not.toBeInTheDocument();
+    });
+  });
+
   // Liberação 2026-10: a atualização automática não desmonta as grades nem pisca.
   test('atualização em segundo plano mantém as duas grades na tela, sem "Carregando..."', async () => {
     await renderEDeixarResolver();

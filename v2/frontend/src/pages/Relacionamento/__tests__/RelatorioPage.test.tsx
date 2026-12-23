@@ -69,6 +69,25 @@ describe('RelatorioPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Mês' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voltar às demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
+  });
+
+  test('em empate, a leitura cita todas as categorias que lideram', async () => {
+    const categoria = (id: number, nome: string, total: number) => ({ categoria_id: id, nome, total, total_mes_anterior: 0 });
+    subirServidor({
+      relatorios: {
+        '2026-12': relatorio({
+          por_categoria: [categoria(1, 'Formação e agenda', 3), categoria(2, 'Material e entrega', 3), categoria(3, 'Contrato', 1)],
+        }),
+      },
+    });
+    montar();
+
+    expect(
+      await screen.findByText(
+        /As categorias mais frequentes foram “Formação e agenda” e “Material e entrega” \(3 cada\)\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   test('os cinco cartões trazem número, porcentagem e variação sobre o mês anterior', async () => {
@@ -107,11 +126,13 @@ describe('RelatorioPage', () => {
     montar();
     await screen.findByRole('table', { name: 'Por coleção' });
 
-    expect(linhasDe('Por coleção')).toEqual([['Novo Lendo', '7 (70%)', '2']]);
+    // As insatisfações repetidas embaixo do total só aparecem no celular, onde a coluna delas some.
+    expect(screen.getAllByRole('columnheader', { name: 'Insatisfações' })[0]).toHaveClass('max-sm:hidden');
+    expect(linhasDe('Por coleção')).toEqual([['Novo Lendo', '7 (70%)2 insatisfações', '2']]);
     expect(screen.getByText('3 demandas não têm coleção informada.')).toBeInTheDocument(); // 7 + 3 = as 10 do mês
     expect(linhasDe('Municípios com mais demandas')).toEqual([
-      ['Sobral · CE', '5', '2'],
-      ['Itagi · BA', '2', '1'],
+      ['Sobral · CE', '52 insatisfações', '2'],
+      ['Itagi · BA', '21 insatisfação', '1'],
     ]);
     expect(linhasDe('Áreas envolvidas')).toEqual([
       ['Logística', '6 (60%)'],
@@ -139,7 +160,7 @@ describe('RelatorioPage', () => {
       '2026-10',
     ]);
     expect(screen.queryByText('Sobral · CE')).not.toBeInTheDocument();
-    expect(screen.queryByText('Dezembro de 2026 (em andamento)', { selector: 'h4' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Dezembro de 2026 (em andamento)', { selector: 'h2' })).not.toBeInTheDocument();
   });
 
   test('trocar o mês: enquanto a resposta não chega, os números do anterior não ficam na tela', async () => {

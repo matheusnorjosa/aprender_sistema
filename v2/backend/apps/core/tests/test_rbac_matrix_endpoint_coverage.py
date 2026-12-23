@@ -82,10 +82,16 @@ MATRIX_ENDPOINT_COVERAGE: dict[str, list[str]] = {
         "/api/relacionamento/municipios/",
         "/api/relacionamento/municipios/<id>/",
         "/api/relacionamento/categorias/",
+        "/api/relacionamento/expedicoes/",
+        "/api/relacionamento/expedicoes/<id>/",
+        "/api/relacionamento/expedicoes/boletim/",
+        "/api/relacionamento/expedicoes/parceiros/",
     ],
     "relacionamento_escrita": [
         "/api/relacionamento/demandas/<id>/encaminhamentos/",
         "/api/relacionamento/categorias/<id>/",
+        "/api/relacionamento/expedicoes/<id>/etapa/",
+        "/api/relacionamento/expedicoes/<id>/resultado/",
     ],
 }
 

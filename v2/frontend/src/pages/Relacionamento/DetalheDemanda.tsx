@@ -29,7 +29,7 @@ import { formatFortaleza } from '../../utils/datetime';
 import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { dataBr, estaVencida, useCarga } from './comum';
 import FormularioDemanda from './FormularioDemanda';
-import { Confirmacao, TagDaSituacao, TagDoTipo } from './pecas';
+import { Confirmacao, TagDaSituacao, TagDoTipo, type Volta } from './pecas';
 
 const { Text } = Typography;
 
@@ -199,9 +199,9 @@ function Conteudo({
   if (corrigindo) {
     return (
       <>
-        <h3 ref={tituloDaCorrecao} tabIndex={-1} className="mb-4 text-base font-semibold">
+        <h2 ref={tituloDaCorrecao} tabIndex={-1} className="mb-4 text-base font-semibold">
           Corrigir demanda nº {id}
-        </h3>
+        </h2>
         <FormularioDemanda
           inicial={demanda}
           textoSalvar="Salvar correção"
@@ -231,7 +231,7 @@ function Conteudo({
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="m-0 text-base font-semibold">Dados da demanda</h3>
+          <h2 className="m-0 text-base font-semibold">Dados da demanda</h2>
           {podeEscrever && (
             <Button
               ref={botaoCorrigir}
@@ -259,7 +259,12 @@ function Conteudo({
                   {mostrarMunicipio && (
                     <>
                       {' · '}
-                      <Link to={`/relacionamento/municipios/${demanda.municipio}`}>Ver histórico do município</Link>
+                      <Link
+                        to={`/relacionamento/municipios/${demanda.municipio}`}
+                        state={{ voltar: { para: '/relacionamento/demandas', texto: 'Voltar às demandas' } satisfies Volta }}
+                      >
+                        Ver histórico do município
+                      </Link>
                     </>
                   )}
                 </>
@@ -304,7 +309,7 @@ function Conteudo({
       </section>
 
       <section>
-        <h3 className="mb-3 text-base font-semibold">Encaminhamentos</h3>
+        <h2 className="mb-3 text-base font-semibold">Encaminhamentos</h2>
         <ol className="m-0 list-none border-0 border-l-2 border-solid border-gray-200 pl-4">
           {demanda.encaminhamentos.map((e) => (
             <li key={e.id} className="mb-3">

@@ -193,9 +193,11 @@ export interface EventoDoMunicipio {
   historico_marcado: boolean;
 }
 
-export type TipoDoItemDoTempo = 'demanda' | 'compra' | 'formacao' | 'evento';
+export type TipoDoItemDoTempo = 'demanda' | 'compra' | 'formacao' | 'evento' | 'visita';
 
 export interface ItemDaLinhaDoTempo {
+  /** O id da demanda, da visita...: único só dentro do tipo. */
+  id: ID;
   data: ISODate;
   tipo: TipoDoItemDoTempo;
   titulo: string;
@@ -229,6 +231,8 @@ export interface DemandaFiltros {
   colecao?: ID | undefined;
   /** AAAA-MM. */
   mes?: string | undefined;
+  /** Em aberto e com o prazo passado, como o indicador "Prazo vencido". */
+  vencida?: true | undefined;
   page?: number;
   page_size?: number;
 }
@@ -291,4 +295,156 @@ export async function atualizarCategoria(
   dados: { nome: string } | { ativa: boolean },
 ): Promise<CategoriaDemanda> {
   return fetchAPI(`${CATEGORIAS}${id}/`, { method: 'PATCH', body: JSON.stringify(dados) });
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Expedição Aprender (21/12/2026): as visitas de municípios à Aprender. Mesmas policies das demandas.
+// ---------------------------------------------------------------------------------------------------
+
+/** Sai das etapas e da suspensão, no servidor. */
+export type SituacaoDaVisita = 'EM_PREPARACAO' | 'ADIADA' | 'CANCELADA' | 'REALIZADA' | 'CONCLUIDA';
+export type Suspensao = '' | 'ADIADA' | 'CANCELADA';
+export type ResultadoDaVisita = 'FECHADO' | 'EM_NEGOCIACAO' | 'NAO_FECHOU';
+export type Transporte = 'RODOVIARIO' | 'AEREO';
+
+export const SITUACOES_DA_VISITA: Opcoes<SituacaoDaVisita> = [
+  { value: 'EM_PREPARACAO', label: 'Em preparação' },
+  { value: 'REALIZADA', label: 'Realizada, falta o relatório' },
+  { value: 'CONCLUIDA', label: 'Concluída' },
+  { value: 'ADIADA', label: 'Adiada' },
+  { value: 'CANCELADA', label: 'Cancelada' },
+];
+
+export const RESULTADOS: Opcoes<ResultadoDaVisita> = [
+  { value: 'FECHADO', label: 'Fechado' },
+  { value: 'EM_NEGOCIACAO', label: 'Em negociação' },
+  { value: 'NAO_FECHOU', label: 'Não fechou' },
+];
+
+export const TRANSPORTES: Opcoes<Transporte> = [
+  { value: 'RODOVIARIO', label: 'Rodoviário' },
+  { value: 'AEREO', label: 'Aéreo' },
+];
+
+export const TOTAL_DE_ETAPAS = 10;
+/** A visita em si: concluída, abre o resultado dos municípios. */
+export const ETAPA_VISITA = 9;
+export const ETAPA_RELATORIO = 10;
+export const RELATORIO_MAX = 5000;
+
+export interface MunicipioDaVisita {
+  municipio: ID;
+  /** "Município · UF". */
+  rotulo: string;
+  resultado: ResultadoDaVisita | '';
+  /** O dia do contrato, só no "Fechado". */
+  resultado_em: ISODate | null;
+}
+
+export interface VisitantePayload {
+  nome: string;
+  cargo: string;
+  funcao: string;
+  municipio: ID;
+  transporte: Transporte | '';
+}
+
+/** O nome só chega para quem escreve; um ano depois da visita ele é apagado (vem vazio). */
+export type Visitante = Omit<VisitantePayload, 'nome'> & { nome?: string };
+
+export interface EtapaDaVisita {
+  numero: number;
+  titulo: string;
+  responsavel: string;
+  concluida_em: ISODate | null;
+}
+
+export interface Visita {
+  id: ID;
+  parceiro: string;
+  /** `null` = "a combinar". */
+  data: ISODate | null;
+  situacao: SituacaoDaVisita;
+  /** A primeira pendente; `null` com todas concluídas. */
+  etapa_atual: number | null;
+  municipios: MunicipioDaVisita[];
+  total_visitantes: number;
+}
+
+export interface VisitaDetalhe extends Visita {
+  colecoes: Array<{ id: ID; nome: string }>;
+  visitantes: Visitante[];
+  etapas: EtapaDaVisita[];
+  relatorio: string;
+  registrada_por: string;
+  created_at: ISODateTime;
+}
+
+export interface VisitaPayload {
+  parceiro: string;
+  data: ISODate | null;
+  colecoes: ID[];
+  municipios: ID[];
+}
+
+/** `visitantes` vai sempre inteira. */
+export type CorrecaoDaVisita = Partial<
+  VisitaPayload & { visitantes: VisitantePayload[]; suspensao: Suspensao; relatorio: string }
+>;
+
+export interface ContagemDoBoletim {
+  municipios: number;
+  /** Em até um ano da visita. */
+  fechados: number;
+  fechados_depois: number;
+  em_negociacao: number;
+  nao_fecharam: number;
+  sem_resultado: number;
+  /** % de fechados em até um ano; `null` sem município. */
+  conversao: number | null;
+}
+
+export interface BoletimDasVisitas {
+  ano: number;
+  total: ContagemDoBoletim & { visitas: number };
+  visitas: Array<ContagemDoBoletim & { id: ID; parceiro: string; data: ISODate; apuracao_ate: ISODate }>;
+}
+
+const EXPEDICOES = '/relacionamento/expedicoes/';
+
+export async function listVisitas(): Promise<Visita[]> {
+  return fetchAPI(EXPEDICOES);
+}
+
+export async function getVisita(id: ID): Promise<VisitaDetalhe> {
+  return fetchAPI(`${EXPEDICOES}${id}/`);
+}
+
+/** Os nomes de parceiro já usados, para sugerir. */
+export async function getParceirosDasVisitas(): Promise<string[]> {
+  return fetchAPI(`${EXPEDICOES}parceiros/`);
+}
+
+export async function getBoletimDasVisitas(ano: number): Promise<BoletimDasVisitas> {
+  return fetchAPI(buildUrl(`${EXPEDICOES}boletim/`, { ano }));
+}
+
+export async function criarVisita(payload: VisitaPayload): Promise<VisitaDetalhe> {
+  return fetchAPI(EXPEDICOES, { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export async function atualizarVisita(id: ID, dados: CorrecaoDaVisita): Promise<VisitaDetalhe> {
+  return fetchAPI(`${EXPEDICOES}${id}/`, { method: 'PATCH', body: JSON.stringify(dados) });
+}
+
+/** Conclui a etapa no dia informado, ou a reabre (`null`). */
+export async function marcarEtapa(id: ID, numero: number, concluida_em: ISODate | null): Promise<VisitaDetalhe> {
+  return fetchAPI(`${EXPEDICOES}${id}/etapa/`, { method: 'POST', body: JSON.stringify({ numero, concluida_em }) });
+}
+
+export async function marcarResultado(
+  id: ID,
+  dados: { municipio: ID; resultado: ResultadoDaVisita | ''; resultado_em: ISODate | null },
+): Promise<VisitaDetalhe> {
+  return fetchAPI(`${EXPEDICOES}${id}/resultado/`, { method: 'POST', body: JSON.stringify(dados) });
 }

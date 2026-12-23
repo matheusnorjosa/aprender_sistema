@@ -253,6 +253,13 @@ async function resolverUrl(page: Page, rota: RotaMedida): Promise<string> {
     expect(id, '[rolagem] o seed não deixou município').toBeDefined();
     return rota.path.replace(':id', String(id));
   }
+  if (rota.parametro === 'visitaDoSeed') {
+    const resposta = await page.request.get('/api/relacionamento/expedicoes/');
+    expect(resposta.ok(), '[rolagem] não listou as visitas para abrir uma').toBeTruthy();
+    const id = ((await resposta.json()) as { id: number }[])[0]?.id;
+    expect(id, '[rolagem] o seed não deixou visita da Expedição').toBeDefined();
+    return rota.path.replace(':id', String(id));
+  }
   if (rota.parametro !== 'solicitacaoEditavel') return rota.path;
   const resposta = await page.request.get('/api/solicitacoes/?mine=true&status=pendente&page_size=1');
   expect(resposta.ok(), '[rolagem] não listou solicitações para abrir a edição').toBeTruthy();

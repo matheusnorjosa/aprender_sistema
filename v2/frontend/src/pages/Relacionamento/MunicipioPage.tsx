@@ -5,7 +5,7 @@
 import { useCallback, useRef, useState, type JSX } from 'react';
 import dayjs from 'dayjs';
 import { Card, Skeleton, Tag, Typography } from 'antd';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
 import { getHistoricoMunicipio, type Demanda, type HistoricoMunicipio } from '../../api/relacionamento';
 import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
@@ -14,7 +14,7 @@ import { formatFortaleza } from '../../utils/datetime';
 import { AbasDoMunicipio } from './abasDoMunicipio';
 import { hojeFortaleza, notaDasRealizadas, useCarga } from './comum';
 import DetalheDemanda from './DetalheDemanda';
-import { BotaoLink, Cabecalho } from './pecas';
+import { BotaoLink, Cabecalho, type Volta } from './pecas';
 
 const { Text } = Typography;
 
@@ -64,6 +64,8 @@ function Indicadores({ historico }: { historico: HistoricoMunicipio }): JSX.Elem
 export default function MunicipioPage(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   const { caps } = useAcesso();
+  // Quem chegou pela visita ou pela demanda volta para lá; sem origem, para a busca.
+  const { state: estado } = useLocation() as { state: { voltar?: Volta } | null };
   const [selecionada, setSelecionada] = useState<Demanda | null>(null);
   const [detalheAberto, setDetalheAberto] = useState(false);
   const titulo = useRef({ focus: () => document.getElementById('municipio-titulo')?.focus() });
@@ -90,6 +92,7 @@ export default function MunicipioPage(): JSX.Element {
           id="municipio-titulo"
           titulo={municipio ? `${municipio.nome} · ${municipio.uf}` : 'Município'}
           subtitulo="Demandas, compras, formações e eventos deste município, num lugar só."
+          voltar={estado?.voltar ?? { para: '/relacionamento/municipios', texto: 'Voltar aos municípios' }}
         >
           {municipio && !municipio.ativo && <Tag className="m-0 self-center">Município inativo</Tag>}
           <BotaoLink para="/relacionamento/municipios" size="large">

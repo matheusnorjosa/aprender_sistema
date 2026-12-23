@@ -1,6 +1,6 @@
 """
 Histórico de um município no Relacionamento (18/12/2026): demandas, compras, formações e eventos, e a linha do
-tempo que mistura os quatro. Só leitura. Spec: `docs/specs/backend/relacionamento.spec.md`.
+tempo que mistura os quatro com as visitas da Expedição Aprender. Só leitura. Spec: `docs/specs/backend/relacionamento.spec.md`.
 
 Devolve instâncias, não texto: o serializer escolhe o que sai. Cada seção é uma consulta; o que a linha precisa de
 outras tabelas vem junto (`select_related` e um `Prefetch` dos formadores), então o número de consultas não cresce
@@ -17,7 +17,8 @@ from typing import Any
 from django.db.models import F, Prefetch
 from django.utils import timezone
 
-from apps.core.models import DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao
+from apps.core.models import DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao, VisitaExpedicao
+from apps.core.models.relacionamento import ETAPA_VISITA
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_solicitacao
@@ -71,9 +72,13 @@ def _titulo_da_formacao(formacao: Formacao) -> str:
 
 
 def _linha_do_tempo(
-    demandas: list[Demanda], compras: list[DATCompra], formacoes: list[Formacao], eventos: list[Solicitacao]
+    demandas: list[Demanda],
+    compras: list[DATCompra],
+    formacoes: list[Formacao],
+    eventos: list[Solicitacao],
+    visitas: list[VisitaExpedicao],
 ) -> list[dict[str, Any]]:
-    """Do mais novo ao mais antigo. Fica de fora a formação sem data e a compra sem data e sem ano de uso."""
+    """Do mais novo ao mais antigo. Fica de fora a formação ou a visita sem data e a compra sem data e sem ano de uso."""
     itens: list[tuple[date, str, int, str]] = []
     for d in demandas:
         categoria = d.categoria.nome if d.categoria else SEM_CATEGORIA
@@ -90,7 +95,11 @@ def _linha_do_tempo(
     for e in eventos:
         # O dia de Fortaleza (RD-06): 01:30 UTC ainda é o dia anterior.
         itens.append((timezone.localtime(e.inicio).date(), "evento", e.pk, titulo_do_evento(e)))
-    return [{"data": d, "tipo": t, "titulo": titulo} for d, t, _, titulo in sorted(itens, reverse=True)]
+    for v in visitas:
+        if v.data is not None:
+            marcada = "" if ETAPA_VISITA in v.concluidas else " (marcada)"
+            itens.append((v.data, "visita", v.pk, f"Visita à Aprender com {v.parceiro}{marcada}"))
+    return [{"id": pk, "data": d, "tipo": t, "titulo": titulo} for d, t, pk, titulo in sorted(itens, reverse=True)]
 
 
 def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[str, Any]:
@@ -126,6 +135,10 @@ def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[st
         )
         .order_by("-inicio", "-id")
     )
+    # A adiada e a cancelada não aconteceram nem têm data que valha.
+    visitas = list(
+        VisitaExpedicao.objects.filter(municipios__municipio=municipio, suspensao="").prefetch_related("etapas")
+    )
     return {
         "municipio": municipio,
         "demandas": demandas,
@@ -134,5 +147,5 @@ def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[st
         "formacoes": formacoes,
         "formacoes_por_ano": _formacoes_por_ano(formacoes),
         "eventos": eventos,
-        "linha_do_tempo": _linha_do_tempo(demandas, compras, formacoes, eventos),
+        "linha_do_tempo": _linha_do_tempo(demandas, compras, formacoes, eventos, visitas),
     }

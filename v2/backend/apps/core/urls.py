@@ -43,7 +43,7 @@ from .views import (  # Issue #829; LIB-64 PR 2; ASQ-005: async imports; DAT Mod
 # Imports de módulos isolados (GAP-001 fix)
 from .views.feedback import FeedbackViewSet
 from .views.me import ChangePasswordView, MeEventsListView, MeExportView, MePoliciesView
-from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet, MunicipioHistoricoViewSet
+from .views.relacionamento import CategoriaDemandaViewSet, DemandaViewSet, ExpedicaoViewSet, MunicipioHistoricoViewSet
 from .views.stats import HomeStatsView
 from .views_auth import csrf_token, login, logout, ping
 from .views_availability import AvailabilityBlockViewSet, AvailabilityCheckManyView, AvailabilityCheckView
@@ -159,6 +159,7 @@ router.register(r"feedback", FeedbackViewSet, basename="feedback")  # botão "Da
 router.register(r"relacionamento/demandas", DemandaViewSet, basename="relacionamento-demanda")
 router.register(r"relacionamento/categorias", CategoriaDemandaViewSet, basename="relacionamento-categoria")
 router.register(r"relacionamento/municipios", MunicipioHistoricoViewSet, basename="relacionamento-municipio")
+router.register(r"relacionamento/expedicoes", ExpedicaoViewSet, basename="relacionamento-expedicao")
 
 urlpatterns = [
     path("", api_root, name="api-root"),

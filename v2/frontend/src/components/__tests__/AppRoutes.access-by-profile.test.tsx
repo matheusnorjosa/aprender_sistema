@@ -85,6 +85,18 @@ vi.mock('../../api/deslocamentos', () => ({
   deleteDeslocamento: vi.fn(),
 }));
 // Relacionamento: o teste cobre o gate, não as páginas.
+vi.mock('../../pages/Relacionamento/ExpedicoesPage', () => ({
+  default: () => 'EXPEDICOES_PAGE',
+}));
+vi.mock('../../pages/Relacionamento/NovaVisitaPage', () => ({
+  default: () => 'NOVA_VISITA_PAGE',
+}));
+vi.mock('../../pages/Relacionamento/BoletimPage', () => ({
+  default: () => 'BOLETIM_PAGE',
+}));
+vi.mock('../../pages/Relacionamento/VisitaPage', () => ({
+  default: () => 'VISITA_PAGE',
+}));
 vi.mock('../../pages/Relacionamento/DemandasPage', () => ({
   default: () => 'DEMANDAS_PAGE',
 }));
@@ -200,6 +212,10 @@ const CRITICAL_ROUTES = [
   '/relacionamento/relatorio',
   '/relacionamento/municipios',
   '/relacionamento/municipios/10',
+  '/relacionamento/expedicoes',
+  '/relacionamento/expedicoes/nova',
+  '/relacionamento/expedicoes/boletim',
+  '/relacionamento/expedicoes/5',
 ] as const;
 
 type CriticalRoute = (typeof CRITICAL_ROUTES)[number];
@@ -292,6 +308,9 @@ const ACTORS: ActorSnapshot[] = [
       '/relacionamento/relatorio': true,
       '/relacionamento/municipios': true,
       '/relacionamento/municipios/10': true,
+      '/relacionamento/expedicoes': true,
+      '/relacionamento/expedicoes/boletim': true,
+      '/relacionamento/expedicoes/5': true,
     },
   },
   {
@@ -405,6 +424,10 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     '/relacionamento/relatorio': 'RELATORIO_PAGE',
     '/relacionamento/municipios': 'MUNICIPIOS_PAGE',
     '/relacionamento/municipios/10': 'MUNICIPIO_PAGE',
+    '/relacionamento/expedicoes': 'EXPEDICOES_PAGE',
+    '/relacionamento/expedicoes/nova': 'NOVA_VISITA_PAGE',
+    '/relacionamento/expedicoes/boletim': 'BOLETIM_PAGE',
+    '/relacionamento/expedicoes/5': 'VISITA_PAGE',
   } as const;
 
   test.each(Object.entries(ROTAS))('com as duas policies, %s abre', async (rota, pagina) => {
@@ -417,12 +440,22 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     ['/relacionamento/relatorio', 'RELATORIO_PAGE'],
     ['/relacionamento/municipios', 'MUNICIPIOS_PAGE'],
     ['/relacionamento/municipios/10', 'MUNICIPIO_PAGE'],
+    ['/relacionamento/expedicoes', 'EXPEDICOES_PAGE'],
+    ['/relacionamento/expedicoes/boletim', 'BOLETIM_PAGE'],
+    ['/relacionamento/expedicoes/5', 'VISITA_PAGE'],
   ])('só leitura: %s abre (Nova demanda e Categorias não)', async (rota, pagina) => {
     renderRoute(rota, BASE_USER, ['access_demandas_municipio']);
     expect(await screen.findByText(pagina)).toBeInTheDocument();
   });
 
-  test.each(['/relacionamento/relatorio', '/relacionamento/municipios', '/relacionamento/municipios/10'])(
+  test.each([
+    '/relacionamento/relatorio',
+    '/relacionamento/municipios',
+    '/relacionamento/municipios/10',
+    '/relacionamento/expedicoes',
+    '/relacionamento/expedicoes/boletim',
+    '/relacionamento/expedicoes/5',
+  ])(
     'sem policy nenhuma, %s → Recurso indisponível',
     async (rota) => {
       renderRoute(rota, BASE_USER, []);
@@ -430,7 +463,7 @@ describe('AppRoutes — Relacionamento: quem escreve e quem só lê', () => {
     },
   );
 
-  test.each(['/relacionamento/demandas/nova', '/relacionamento/categorias'])(
+  test.each(['/relacionamento/demandas/nova', '/relacionamento/categorias', '/relacionamento/expedicoes/nova'])(
     'só leitura em %s → Recurso indisponível',
     async (rota) => {
       renderRoute(rota, BASE_USER, ['access_demandas_municipio']);

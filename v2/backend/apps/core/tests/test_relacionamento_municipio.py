@@ -33,6 +33,7 @@ from apps.core.models import (
     ProjetoGeral,
     Solicitacao,
     Usuario,
+    VisitaExpedicao,
 )
 from apps.core.tests.factories import (
     GerenciaFactory,
@@ -574,3 +575,28 @@ def test_lista_em_uma_consulta(leitor, autor):
         assert len(leitor.get(LISTA).json()) == 5
 
     assert len([q for q in consultas.captured_queries if 'FROM "core_municipio"' in q["sql"]]) == 1
+
+
+def test_linha_do_tempo_traz_as_visitas_da_expedicao(api, municipio, autor):
+    """A que aconteceu e a marcada entram; a adiada, a cancelada, a sem data e a de outro município, não."""
+    hoje = timezone.localdate()
+
+    def visita(parceiro, data, *, de=municipio, suspensao="", aconteceu=False):
+        v = VisitaExpedicao.objects.create(parceiro=parceiro, data=data, suspensao=suspensao, registrada_por=autor)
+        v.municipios.create(municipio=de)
+        if aconteceu:
+            v.etapas.create(numero=9, concluida_em=data)
+
+    visita("Parceiro A", hoje - timedelta(days=5), aconteceu=True)
+    visita("Parceiro B", hoje + timedelta(days=5))
+    visita("Adiada", hoje, suspensao="ADIADA")
+    visita("Cancelada", hoje, suspensao="CANCELADA")
+    visita("Sem data", None)
+    visita("Outro município", hoje, de=MunicipioFactory())
+
+    linha = api.get(_url(municipio)).json()["linha_do_tempo"]
+    assert [(i["tipo"], i["titulo"]) for i in linha] == [
+        ("visita", "Visita à Aprender com Parceiro B (marcada)"),
+        ("visita", "Visita à Aprender com Parceiro A"),
+    ]
+    assert linha[1]["id"] == VisitaExpedicao.objects.get(parceiro="Parceiro A").pk

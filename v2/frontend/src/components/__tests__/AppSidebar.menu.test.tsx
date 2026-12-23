@@ -566,13 +566,14 @@ describe('AppSidebar — Integra (24/11/2026)', () => {
 });
 
 describe('AppSidebar — Relacionamento (16/12/2026)', () => {
-  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Municípios', 'Relatório mensal', 'Categorias'] as const;
+  const RELACIONAMENTO_CHILDREN = ['Demandas', 'Municípios', 'Expedição Aprender', 'Relatório mensal', 'Categorias'] as const;
 
-  test('quem escreve vê Demandas, Municípios, Relatório mensal e Categorias', () => {
+  test('quem escreve vê Demandas, Municípios, Expedição Aprender, Relatório mensal e Categorias', () => {
     renderSidebar(['access_demandas_municipio', 'manage_demandas_municipio']);
     expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
       'Demandas',
       'Municípios',
+      'Expedição Aprender',
       'Relatório mensal',
       'Categorias',
     ]);
@@ -580,13 +581,15 @@ describe('AppSidebar — Relacionamento (16/12/2026)', () => {
     expect(screen.getByRole('link', { name: 'Demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
     expect(screen.getByRole('link', { name: 'Relatório mensal' })).toHaveAttribute('href', '/relacionamento/relatorio');
     expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
+    expect(screen.getByRole('link', { name: 'Expedição Aprender' })).toHaveAttribute('href', '/relacionamento/expedicoes');
   });
 
-  test('quem só lê vê Demandas, Municípios e Relatório mensal, sem Categorias', () => {
+  test('quem só lê vê Demandas, Municípios, Expedição Aprender e Relatório mensal, sem Categorias', () => {
     renderSidebar(['access_demandas_municipio']);
     expect(filhosDoSubmenu('Relacionamento', RELACIONAMENTO_CHILDREN)).toEqual([
       'Demandas',
       'Municípios',
+      'Expedição Aprender',
       'Relatório mensal',
     ]);
   });

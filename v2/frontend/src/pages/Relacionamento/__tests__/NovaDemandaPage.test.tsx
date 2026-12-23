@@ -4,8 +4,8 @@
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
 import type { JSX } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter, useLocation } from 'react-router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
 import { http, HttpResponse } from 'msw';
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import NovaDemandaPage from '../NovaDemandaPage';
 import { server } from '../../../test/mocks/server';
-import { URL_DEMANDAS, subirServidor } from './cenario';
+import { URL_CATEGORIAS, URL_DEMANDAS, subirServidor } from './cenario';
 
 beforeEach(() => {
   // 16/12 às 02:00 UTC é 15/12 às 23:00 em Fortaleza: "hoje" é o dia 15.
@@ -32,15 +32,15 @@ function ListaDeDemandas(): JSX.Element {
 }
 
 function montar(): void {
-  render(
-    <MemoryRouter initialEntries={['/relacionamento/demandas/nova']}>
-      <Routes>
-        <Route path="/relacionamento/demandas/nova" element={<NovaDemandaPage />} />
-        <Route path="/relacionamento/demandas" element={<ListaDeDemandas />} />
-        <Route path="*" element={<p>Outra página</p>} />
-      </Routes>
-    </MemoryRouter>,
+  // Data router, como o App monta: o aviso de saída (`useBlocker`) só funciona nele.
+  const router = createMemoryRouter(
+    [
+      { path: '/relacionamento/demandas/nova', element: <NovaDemandaPage /> },
+      { path: '/relacionamento/demandas', element: <ListaDeDemandas /> },
+    ],
+    { initialEntries: ['/relacionamento/demandas/nova'] },
   );
+  render(<RouterProvider router={router} />);
 }
 
 type Usuario = ReturnType<typeof userEvent.setup>;
@@ -148,7 +148,7 @@ describe('NovaDemandaPage', () => {
     await user.click(salvar());
 
     // O aviso vai junto na navegação: a lista o mostra e leva o foco até ele.
-    expect(await screen.findByText('Lista de demandas: {"aviso":"Demanda nº 99 registrada."}')).toBeInTheDocument();
+    expect(await screen.findByText('Lista de demandas: {"gravou":true,"aviso":"Demanda nº 99 registrada."}')).toBeInTheDocument();
     expect(servidor.feitos('POST', /\/demandas\/$/).map((p) => p.corpo)).toEqual([
       {
         municipio: 10,
@@ -330,7 +330,79 @@ describe('NovaDemandaPage', () => {
     montar();
 
     expect(await screen.findByText(/Ainda não há categoria ativa/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Gerenciar categorias' })).toHaveAttribute('href', '/relacionamento/categorias');
+    expect(screen.getByRole('link', { name: /^Gerenciar categorias/ })).toHaveAttribute('href', '/relacionamento/categorias');
+  });
+
+  test('"Gerenciar categorias" abre em outra aba, e na volta a categoria criada lá já está na lista', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await pronta();
+    const link = screen.getByRole('link', { name: 'Gerenciar categorias (abre em outra aba)' });
+    expect(link).toHaveAttribute('target', '_blank');
+    fireEvent.click(link);
+    server.use(http.get(URL_CATEGORIAS, () => HttpResponse.json([{ id: 20, nome: 'Criada na outra aba', ativa: true }])));
+
+    fireEvent.focus(window);
+    await pronta();
+    await user.click(screen.getByRole('combobox', { name: 'Categoria' }));
+    expect(await screen.findByTitle('Criada na outra aba')).toBeInTheDocument();
+
+    // Cada volta relê, não só a primeira.
+    server.use(http.get(URL_CATEGORIAS, () => HttpResponse.json([{ id: 21, nome: 'Criada depois', ativa: true }])));
+    fireEvent.focus(window);
+    expect(await screen.findByTitle('Criada depois')).toBeInTheDocument();
+  });
+
+  test('sair com algo preenchido pergunta antes', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await pronta();
+    await user.type(campo('O que o município pediu ou relatou'), 'Reposição');
+
+    await user.click(screen.getByRole('link', { name: 'Voltar às demandas' }));
+    const aviso = await screen.findByRole('dialog', { name: 'Sair sem salvar?' });
+    await user.click(within(aviso).getByRole('button', { name: 'Continuar preenchendo' }));
+    expect(screen.getByDisplayValue('Reposição')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar', hidden: true }));
+    await user.click(await screen.findByRole('button', { name: 'Sair e descartar' }));
+    expect(await screen.findByText(/^Lista de demandas/)).toBeInTheDocument();
+  });
+
+  test('sair enquanto grava também pergunta; se gravou, a pergunta some', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    let responder: () => void = () => undefined;
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    server.use(
+      http.post(URL_DEMANDAS, async () => {
+        await espera;
+        return HttpResponse.json({ id: 99 }, { status: 201 });
+      }),
+    );
+    montar();
+    await pronta();
+    await preencherOEssencial(user);
+    await user.click(salvar());
+    await user.click(screen.getByRole('link', { name: 'Voltar às demandas' }));
+    expect(await screen.findByRole('dialog', { name: 'Sair sem salvar?' })).toBeInTheDocument();
+
+    responder();
+    expect(await screen.findByText(/"aviso":"Demanda nº 99 registrada\."/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('sem mexer em nada, o Voltar sai sem perguntar', async () => {
+    const user = userEvent.setup();
+    subirServidor();
+    montar();
+    await pronta();
+    await user.click(screen.getByRole('link', { name: 'Voltar às demandas' }));
+    expect(await screen.findByText(/^Lista de demandas/)).toBeInTheDocument();
   });
 
   test('município que não carrega avisa e deixa tentar de novo', async () => {

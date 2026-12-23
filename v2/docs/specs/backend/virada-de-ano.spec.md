@@ -4,11 +4,8 @@ status: draft
 last_verified: 2026-12-22
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
-  - v2/backend/apps/core/models/liberacao_historico.py
-  - v2/backend/apps/core/migrations/0152_liberacao_historico.py
   - v2/backend/config/settings.py
   - v2/backend/apps/core/tests/test_visibilidade_ano.py
-  - v2/backend/apps/core/tests/test_liberacao_historico_modelo.py
   - v2/backend/apps/core/tests/test_visibilidade_ano_guarda.py
   - v2/backend/scripts/check_visibilidade_ano.py
 owner: backend
@@ -22,9 +19,13 @@ related:
 # Virada de ano: visibilidade por ano
 
 > **Estado: só o núcleo (PR 1 de 7), DESLIGADO e sem nenhuma view ligada.** Nada do que está aqui muda o que alguém
-> vê hoje. Os PRs 2 a 7 ligam as telas, a tela de liberação e o interruptor, e nenhum deles entra na `main` antes da
+> vê hoje. Os PRs 2 a 7 ligam as telas e o interruptor, e nenhum deles entra na `main` antes da
 > carga da virada (02 ou 04/01/2027). Enquanto isso o status desta spec é `draft`. A data em que o ano anterior some é
 > **configurável** (decisão de Matheus de 21/12/2026, #2458); sem configuração vale 01/02 do ano vigente.
+>
+> **Regra de quem vê o histórico (decisão de Matheus de 22/12/2026, depois das 17h, #2458): só o superusuário e o DAT.**
+> O Controle nunca vê o histórico (2026 e anos anteriores), nem por liberação. Não há liberação mês a mês: sem tabela,
+> sem migração, sem tela de liberar. Se um dia ela voltar, volta como PR novo, com decisão nova.
 
 ## Propósito
 
@@ -78,45 +79,41 @@ usuário, até o anônimo e o nulo) e o sistema se comporta como hoje.
 
 ## Quem lê o quê
 
-As classes são exclusivas e a primeira que valer ganha (`_classe` em `visibilidade_ano.py`).
+| Quem | Como se reconhece | Vê |
+|---|---|---|
+| superusuário e o DAT | `ve_historico(user)`: mecanismo desligado, superusuário ou capacidade `manage_admin_registries` | tudo; lê e escreve |
+| todos os demais, **o Controle inclusive** | | só o corrente (o ano vigente, os seguintes e, até a data de corte, o anterior) |
 
-| Classe | Quem | Como se reconhece | Vê |
-|---|---|---|---|
-| histórico | superusuário e o DAT | `ve_historico(user)`: mecanismo desligado, superusuário ou capacidade `manage_admin_registries` | tudo; lê e escreve |
-| liberação | o Controle | `ve_liberacao(user)`: **qualquer** vínculo **vigente**, de qualquer papel, na gerência **ativa** `CONTROLE`, por lotação | o corrente mais o que o DAT liberou; **só leitura** |
-| nenhuma | os demais | | só o corrente |
-
-- **Capacidade e lotação, nunca grupo, com `RBAC_FONTE=lotacao` (o padrão).** Dar o grupo `DAT` ou `Controle` sem o
-  vínculo não muda nada. Com `RBAC_FONTE=uniao` (a volta de emergência) os grupos também dão capacidade, então o grupo do DAT
-  sozinho passa a abrir o histórico (lê e escreve): o critério segue sendo a capacidade `manage_admin_registries`, e é ela
-  que o grupo traz nesse modo. A classe da liberação é sempre por lotação, nos dois modos. Um teste trava cada caso.
-- **Precedência:** a classe do histórico vem antes da da liberação. Quem é do Controle e também tem
-  `manage_admin_registries`, ou o superusuário lotado no Controle, é do histórico: lê tudo e continua escrevendo.
+- **Capacidade, nunca grupo ou lotação, com `RBAC_FONTE=lotacao` (o padrão).** Dar o grupo `DAT` sem o vínculo não muda
+  nada. Com `RBAC_FONTE=uniao` (a volta de emergência) os grupos também dão capacidade, então o grupo do DAT sozinho passa a
+  abrir o histórico (lê e escreve): o critério segue sendo a capacidade `manage_admin_registries`, e é ela que o grupo traz
+  nesse modo. Um teste trava cada caso.
+- **O Controle não vê o histórico (decisão de Matheus, 22/12/2026, depois das 17h).** Nenhum vínculo no Controle, de nenhum
+  papel, abre o histórico, e não existe liberação por mês ou por ano. O Controle aprova, mas não tem
+  `manage_admin_registries`. Quem é do Controle **e também** tem a capacidade do DAT (ou o superusuário lotado no Controle)
+  continua vendo e escrevendo: o que abre o histórico é a capacidade ou o superusuário, não a lotação.
 - **Acoplamento registrado:** quem receber `manage_admin_registries` pela tela Funções, em qualquer gerência, passa a ver
   o histórico (e a escrever nele). Travar a capacidade na gerência DAT é um PR próprio depois de 04/01 (fora do
   congelamento da tela Funções, 21/12 a 04/01).
-- **Quem é do Controle (decisão de Matheus, 22/12/2026):** qualquer vínculo vigente na gerência ativa `CONTROLE`, de qualquer
-  papel (EQUIPE, GERENTE, COORDENADOR, APOIO ou FORMADOR). O poder vem só do vínculo vigente (a lotação), nunca de grupo ou
-  etiqueta; vínculo vencido, desligado, ainda por começar ou de outra gerência não vale, e quem só vê por liberação continua
-  sem escrever no histórico. Um teste trava cada papel e cada exclusão.
-- O gerente da Superintendência aprova, mas **não** é do Controle (outra gerência): não recebe liberação.
+- **Id de histórico = id que não existe.** Para quem não é superusuário nem DAT, a view devolve para o id de um dado de
+  histórico o mesmo 404 de um id inexistente (o `get_queryset` já esconde o dado). Não há o 403 "somente leitura" da primeira
+  versão: ele só existia para o dado que a liberação deixava ver.
+- O gerente da Superintendência aprova, mas também não vê o histórico.
 - Mecanismo desligado: nenhum `Q` filtra, para ninguém, o anônimo e o nulo incluídos (quem barra quem não entrou é a view),
-  e `historico_so_leitura` é falso para todos. Já `ve_historico` e `ve_liberacao` respondem só por usuário autenticado:
-  `ve_historico` vale para todo autenticado (ninguém é escondido), `ve_liberacao` é sempre falso, e para o anônimo e o
-  `None` as duas são sempre falsas. Com o mecanismo ligado, anônimo e `None` não são de classe nenhuma e só veem o corrente.
+  e `historico_so_leitura` é falso para todos. Já `ve_historico` responde só por usuário autenticado: vale para todo
+  autenticado (ninguém é escondido), e para o anônimo e o `None` é sempre falsa. Com o mecanismo ligado, anônimo e `None` só
+  veem o corrente.
 
 ## Ano de referência e `Q` por natureza do dado
 
 Cada função recebe o usuário e devolve um `Q`. Quem é do histórico (ou o mecanismo desligado) recebe `casa_tudo()`, que
-não filtra. A liberação só é lida do banco para a classe liberação.
+não filtra.
 
 - **Por que `casa_tudo()` e não `Q()`:** um `Q()` vazio é descartado pelo `|` (`Q(usuario=u) | Q()` vira `Q(usuario=u)`), e o
   DAT passaria a ver só os próprios dados quando uma view somasse "o que é meu" ao filtro. `casa_tudo()` é `~Q(pk__in=[])`: o
   Django compila `pk IN ()` como "nada", a negação como "tudo", e um OR com "tudo" tira o `WHERE`. Sobrevive ao OR e à
   negação (`exclude(casa_tudo())` não devolve nada), e um teste prova nos cinco `Q` que `filter(Q(x) | q)` devolve tudo para o
   DAT, o superusuário e o mecanismo desligado.
-- **Versão sem liberação:** todo `Q` aceita `com_liberacao=False`, que devolve só as condições 1, 2 e 3 do desenho (o
-  que é corrente, sem o que o DAT liberou). É com ela que se diz se um dado é histórico na hora de recusar uma escrita.
 
 | Função | Dado | Ano de referência | Observação |
 |---|---|---|---|
@@ -132,56 +129,26 @@ não filtra. A liberação só é lida do banco para a classe liberação.
   o ano anterior é tratado como vigente (e o primeiro ano visível é ele), então em janeiro de 2027 também aparece o que
   passou de 2025 para 2026; a partir da data de corte a cláusula passa a ser a de 2026 para 2027. O evento de 31/12 que acaba no mesmo dia
   é histórico; o de 01/01 é do ano novo. Leitura adotada, sem decisão expressa sobre o ano em que a cláusula conta durante a carência.
-- **Liberação por mês ou ano inteiro (só para a classe liberação):** `LiberacaoHistorico` ativa com `mes` libera os
-  eventos, bloqueios e deslocamentos **daquele mês** (limite do mês em Fortaleza, não em UTC); com `mes` nulo
-  libera o **ano inteiro**, e só ele alcança os dados que só têm "ano". Liberar dezembro não mostra nenhuma compra, plano
-  ou ação. A condição de ano soma-se (AND) ao escopo do papel: a liberação só tira a trava de ano, e não dá alcance de
-  outra gerência. O `Q` da demanda (`data_contato`) também tem a janela do mês, mas o papel do Controle não alcança a
-  demanda do Relacionamento (nem os registros e cadastros, só do DAT), então a liberação não entrega demanda a ninguém além
-  de quem já vê tudo (decisão D5, desenho §2.3 e §13.3).
 - **Compra:** conta pelo `ano_uso` (ano em que a coleção será usada), não pela data da compra. A **regra da compra**
   (`compra_elegibilidade.py`) continua aceitando compra de qualquer ano e não usa estes `Q`. A pendência de compra segue
   casando evento de qualquer ano, até haver decisão.
 
-## Escrita, impressão e liberações: `historico_so_leitura`, `impressao_visibilidade`, `liberacoes`
+## Escrita e impressão: `historico_so_leitura`, `impressao_visibilidade`
 
 - **`historico_so_leitura(user, referencia, fim=None, *, aberta=False)`** é o predicado único da recusa de escrita
-  (desenho §4.3): verdadeiro quando o dado é histórico e o usuário **não** é da classe do histórico. É Python puro sobre o
-  valor de referência (o ano `int`, o início `date` ou `datetime` e, quando a cláusula da virada vale, o `fim`), para valer
-  também para o que ainda não foi salvo: o chamador testa o valor de antes e o de depois da edição. Ano nulo (`None`) e demanda
-  aberta (`aberta=True`) nunca são histórico. É a versão em Python do `Q` com `com_liberacao=False`, e um teste de paridade
-  compara as duas sobre eventos, bloqueios, deslocamentos e compras de borda.
-  - Só diz se **não pode escrever**. Quem responde 404 ou 403 é a view: o `get_queryset` já esconde o dado de quem não o vê
-    (**404**), e quem o vê só por liberação (a classe da liberação) leva **403** "Dado do histórico, liberado só para
-    leitura". Na criação, sem objeto a achar, o chamador devolve erro de validação.
-  - Superusuário e DAT nunca são recusados, e o mecanismo desligado não recusa ninguém. A precedência do histórico sobre
-    a liberação vale aqui: o Controle que também tem `manage_admin_registries`, e o superusuário lotado no Controle, escrevem.
-- **`impressao_visibilidade(user)`** devolve uma string estável com a classe, o ano vigente, a carência e, para a classe da
-  liberação, um resumo (SHA-256) das liberações ativas. Serve de peça da chave de cache da Grade (PR 3): dois usuários com a
+  (desenho §4.3): verdadeiro quando o dado é histórico e o usuário **não** é do histórico. É Python puro sobre o valor de
+  referência (o ano `int`, o início `date` ou `datetime` e, quando a cláusula da virada vale, o `fim`), para valer também
+  para o que ainda não foi salvo: o chamador testa o valor de antes e o de depois da edição. Ano nulo (`None`) e demanda
+  aberta (`aberta=True`) nunca são histórico. É a versão em Python do `Q` de visibilidade, e um teste de paridade compara as
+  duas sobre eventos, bloqueios, deslocamentos e compras de borda.
+  - Só diz se **não pode escrever**. Quem responde é a view: o `get_queryset` já esconde o dado de quem não o vê (**404**,
+    o mesmo de um id inexistente). Na criação, sem objeto a achar, o chamador devolve erro de validação; na escrita sob
+    trava, sobre a linha relida, a view devolve o mesmo 404.
+  - Superusuário e DAT nunca são recusados, e o mecanismo desligado não recusa ninguém. O Controle que também tem
+    `manage_admin_registries`, e o superusuário lotado no Controle, escrevem.
+- **`impressao_visibilidade(user)`** devolve uma string estável com a classe (`historico`, de quem vê tudo, ou `corrente`),
+  o ano vigente e a carência (`carencia` ou `fechado`). Serve de peça da chave de cache da Grade (PR 3): dois usuários com a
   mesma impressão veem o mesmo recorte do tempo. É determinística entre processos (sem `hash()` do Python).
-- **`liberacoes()`** devolve as liberações ativas (`anos` e `meses`) em uma consulta, sem cache. É a leitura pública para a
-  tela de liberação (PR 6); só a classe da liberação a consulta para montar um `Q`.
-
-## `LiberacaoHistorico`
-
-| Campo | Tipo | Regra |
-|---|---|---|
-| `ano` | smallint | ano liberado, de **1900 a 2200** (`CheckConstraint`; a API do PR 6 recusa o vigente e os futuros) |
-| `mes` | smallint, nulo | 1 a 12; **nulo = ano inteiro** |
-| `motivo` | texto | obrigatório, mínimo de 10 caracteres **fora os espaços das pontas** (`CheckConstraint` sobre `length(trim(motivo))`) |
-| `liberado_por`, `liberado_em` | FK `PROTECT`, datetime | quem e quando liberou |
-| `revogado_por`, `revogado_em`, `motivo_revogacao` | FK `PROTECT` nula, datetime nulo, texto | a retirada vem **completa ou nenhuma** (`CheckConstraint`) |
-
-- **Uma liberação ativa por janela:** `UniqueConstraint(ano, mes)` parcial em `revogado_em IS NULL`, com
-  `nulls_distinct=False` (o ano inteiro também é uma só). Retirar não apaga: a linha vira registro, e a mesma janela pode
-  ser liberada de novo.
-- **A janela (ano e mês) não muda depois de criada:** o `save()` recusa (`ValidationError`) mudar `ano` ou `mes` de uma
-  linha já gravada, retirada ou não; para liberar outra janela, retira-se esta e cria-se outra. É validação no `save`, sem
-  trigger: um `QuerySet.update()` passa por fora (a API do PR 6 não o usa). O `trim` do banco tira só espaços: um motivo de
-  tabulações ou quebras de linha passa pelo banco, e a API do PR 6 normaliza o texto antes de gravar.
-- A liberação **não tem destinatário na tabela**: vale sempre para o Controle, só leitura.
-- Migração `0152`, reversível (apaga a tabela; zero linhas antes da primeira liberação). Desligar o mecanismo não exige migração.
-  O número é **provisório**: outro PR da fila pode disputar a 0152 até a carga, e quem entrar depois renumera.
 
 ## Regra de ouro e guarda estrutural
 
@@ -191,7 +158,7 @@ relatórios, exportações, lotes por lista de ids) aplica o `Q` explicitamente.
 
 A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 
-- `tests/test_visibilidade_ano_guarda.py`: o `Manager` dos 11 modelos com ano (e o de `LiberacaoHistorico`) é o
+- `tests/test_visibilidade_ano_guarda.py`: o `Manager` dos 11 modelos com ano é o
   `models.Manager` padrão, sem `WHERE`, e nenhum arquivo de `models/` importa `visibilidade_ano`; e a prova do scanner.
 - `scripts/check_visibilidade_ano.py` (a partir de `v2/backend`: `python scripts/check_visibilidade_ano.py`; só biblioteca
   padrão, sem Django): um scanner por AST acha toda leitura `Modelo.objects` de view ou de serviço de leitura que não está
@@ -229,32 +196,25 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 
 - D1: o evento pendente do ano anterior vira histórico a partir da data de corte, sem exceção (também nos lotes).
 - D2: a regra da compra continua aceitando compra de qualquer ano.
-- D4: a liberação é **só leitura** e **só para o Controle** (o DAT já vê tudo); escrita em histórico é só do superusuário e do DAT.
-- D5: dados só com ano liberam pelo ano inteiro; o mês libera eventos, bloqueios e deslocamentos (a demanda, os registros e
-  os cadastros ficam fora do alcance do Controle).
+- D4 (substituída em 22/12/2026): **não há liberação**. Só o superusuário e o DAT veem e escrevem o histórico.
 - D6: a demanda aberta do Relacionamento continua visível até ser concluída.
 - Propostas fechadas: o evento, bloqueio ou deslocamento que cruza 31/12 para 01/01 aparece também no ano novo; registro,
-  cadastro, ação e compra sem ano ficam sempre visíveis; fixar o ano é só do superusuário; "o Controle" da liberação é quem
-  tem vínculo vigente (qualquer papel) na gerência Controle, por lotação.
+  cadastro, ação e compra sem ano ficam sempre visíveis; fixar o ano é só do superusuário.
 
 ## O que ainda NÃO existe (PRs 2 a 7)
 
 - A aplicação do filtro em qualquer view, serviço de leitura, relatório, lote ou exportação (PRs 2 a 5).
-- A **aplicação** da recusa de escrita nas views (403 "somente leitura" e 404 para quem não vê): o predicado
+- A **aplicação** da recusa de escrita nas views (404 para quem não vê): o predicado
   `historico_so_leitura` existe, e cada PR de leitura o chama nas telas dele. Também falta o uso da `impressao_visibilidade`
   na chave do cache da Grade e o `mes_visivel` da Grade (PRs 2 e 3).
-- A API `/api/historico/...`, a tela de liberação, a rota do superusuário que grava `ativo`, `ano_fixado` e `corte`, as entradas
-  `LIBERAR_HISTORICO` e `REVOGAR_HISTORICO` do `AuditLog` (PR 6).
+- A rota do superusuário que grava `ativo`, `ano_fixado` e `corte`, e a entrada de auditoria dela (PR 6).
 - Ligar: varredura do URLconf, medições em produção (só contagens), ensaio no clone com a data de corte simulada (PR 7).
 
 ## Decisões de Matheus de 22/12/2026 (#2458)
 
-Os dois pontos que a primeira versão deixou em aberto estão decididos.
-
-- **Quem do Controle pode receber a liberação: qualquer vínculo vigente na gerência Controle, de qualquer papel.** A
-  divergência anotada antes (a frase "toda pessoa com vínculo vigente" contra a lista EQUIPE ou GERENTE) acabou: o
-  `papel__in` de `ve_liberacao` caiu. Continua valendo: só a lotação vigente dá a liberação (nunca grupo), e a liberação é só
-  leitura.
+- **O Controle nunca vê o histórico, nem por liberação** (depois das 17h; substitui a decisão da manhã, que dava ao Controle a
+  leitura do que o DAT liberasse). Só o superusuário e o DAT veem e escrevem o histórico; os demais veem o ano corrente em
+  diante. Saíram a tabela de liberação, a migração `0152`, a tela de liberar meses e o código `historico_somente_leitura`.
 - **Bloqueio ou deslocamento que começa antes de 31/12 e segue em 2027: o caso não existe.** Não há tratamento especial. A
   regra segue a data de início, como nas demais leituras (a única cláusula é a de quem começa em 31/12 e termina em 01/01 ou
   depois, que já existia). Se aparecer um caso desses, a decisão é reaberta.
@@ -270,7 +230,7 @@ Os dois pontos que a primeira versão deixou em aberto estão decididos.
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_liberacao_historico_modelo.py apps/core/tests/test_visibilidade_ano_guarda.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```

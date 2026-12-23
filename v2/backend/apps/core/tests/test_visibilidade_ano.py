@@ -10,23 +10,23 @@ Desenho: `docs/specs/backend/virada-de-ano.spec.md`. O que estes testes travam, 
   cai), pela meia-noite de Fortaleza;
 - o interruptor tem dois níveis (variável de ambiente e campo `ativo` do Config): desligado em qualquer um, nada
   é filtrado e ninguém é "do histórico";
-- quem lê o histórico é capacidade (`manage_admin_registries`) e quem lê só o liberado é lotação (vínculo vigente na
-  gerência Controle): nunca grupo;
+- quem lê o histórico é só o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT): nunca grupo, e
+  nem o Controle, por liberação ou por papel (decisão de 22/12/2026, depois das 17h; não há "liberar mês");
 - os `Q` valem pelo ORM, com linhas reais: a regra `>=` (o ano seguinte nunca some), a carência, o ano nulo sempre
-  visível, a liberação por mês (limite de mês em Fortaleza, não em UTC) e por ano inteiro, a demanda aberta e a
-  cláusula estreita de quem cruza a virada.
+  visível, a demanda aberta e a cláusula estreita de quem cruza a virada.
 """
 
 # pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportPrivateUsage=false
 
 from __future__ import annotations
 
-import hashlib
+import inspect
 import logging
 from datetime import date, datetime, timedelta
 from typing import Any
 from unittest import mock
 
+from django.apps import apps as django_apps
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
@@ -57,7 +57,7 @@ from apps.core.tests.factories import (
     com_pacote_do_dat,
     com_papel,
 )
-from apps.core.tests.virada_apoio import UTC, agora_utc, em, gravar_config, hoje, liberar, retirar
+from apps.core.tests.virada_apoio import UTC, agora_utc, em, gravar_config, hoje
 from config.settings import ler_virada_de_ano_ativa
 
 pytestmark = pytest.mark.django_db
@@ -104,7 +104,7 @@ def coordenadora() -> Usuario:
 
 
 def _no_controle(usuario: Usuario, papel: str, **extra: Any) -> None:
-    """Vínculo de `papel` na gerência `CONTROLE`, sem o pacote do perfil: só a lotação, que é o que a liberação lê."""
+    """Vínculo de `papel` na gerência `CONTROLE`, sem o pacote do perfil: só a lotação."""
     gerencia, _ = Gerencia.objects.get_or_create(nome="CONTROLE", defaults={"nome_setor": "Controle"})
     com_papel(usuario, papel, gerencia, **extra)
 
@@ -426,18 +426,9 @@ class TestCorteConfiguravel:
             assert visiveis(eventos, dat) == set(eventos)
             assert visiveis(eventos, UsuarioFactory(superuser=True)) == set(eventos)
 
-    def test_o_controle_so_ve_o_que_o_dat_liberou_depois_do_corte(
-        self, corte_6_de_janeiro, eventos, controle, coordenadora, dat
-    ):
-        liberar(dat, 2026, 12)
+    def test_o_controle_nao_ve_o_historico_depois_do_corte(self, corte_6_de_janeiro, eventos, controle, coordenadora):
         with hoje(2027, 1, 6, 12):
-            assert visiveis(eventos, controle) == CORRENTES | {
-                "cruza_a_virada",
-                "dezembro_2026",
-                "pendente_dezembro_2026",
-                "so_31_de_dezembro",
-                "madrugada_de_1_de_dezembro",
-            }
+            assert visiveis(eventos, controle) == CORRENTES | {"cruza_a_virada"}
             assert visiveis(eventos, coordenadora) == CORRENTES | {"cruza_a_virada"}
 
     def test_a_escrita_no_historico_segue_o_corte(self, corte_6_de_janeiro, coordenadora, controle, dat):
@@ -478,7 +469,7 @@ class TestVeHistorico:
         tem_capacidade.assert_called_once_with(usuario, "manage_admin_registries")
 
     def test_controle_nao_ve_por_capacidade(self, ligada, controle):
-        """O Controle aprova, mas não tem `manage_admin_registries`: só lê o que o DAT liberar."""
+        """O Controle aprova, mas não tem `manage_admin_registries`: não vê o histórico."""
         assert va.ve_historico(controle) is False
 
     def test_gerente_da_superintendencia_nao_ve(self, ligada, gerente_da_superintendencia):
@@ -507,88 +498,6 @@ class TestVeHistorico:
     def test_anonimo_nao_ve_nem_desligado(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = False
         assert va.ve_historico(AnonymousUser()) is False
-
-
-class TestVeLiberacao:
-    def test_equipe_do_controle(self, ligada, controle):
-        assert va.ve_liberacao(controle) is True
-
-    def test_gerente_do_controle(self, ligada):
-        usuario = UsuarioFactory()
-        com_pacote_do_controle(usuario, papel="GERENTE")
-        assert va.ve_liberacao(usuario) is True
-
-    def test_dat_nao_e_do_controle(self, ligada, dat):
-        assert va.ve_liberacao(dat) is False
-
-    def test_gerente_da_superintendencia_fica_de_fora(self, ligada, gerente_da_superintendencia):
-        """Aprova, mas é de outra gerência: não é do Controle."""
-        assert va.ve_liberacao(gerente_da_superintendencia) is False
-
-    def test_coordenadora_fica_de_fora(self, ligada, coordenadora):
-        assert va.ve_liberacao(coordenadora) is False
-
-    def test_superusuario_sem_vinculo_nao_e_do_controle(self, ligada):
-        assert va.ve_liberacao(UsuarioFactory(superuser=True)) is False
-
-    def test_grupo_sozinho_nao_vale(self, ligada):
-        so_o_grupo = UsuarioFactory(groups=["Controle"], groups__vinculo=False)
-        assert so_o_grupo.groups.filter(name="Controle").exists()
-        assert va.ve_liberacao(so_o_grupo) is False
-
-    @pytest.mark.parametrize("papel", ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"])
-    def test_qualquer_papel_vigente_no_controle_vale(self, ligada, papel):
-        """Decisão de Matheus (22/12/2026): qualquer vínculo vigente na gerência Controle, de qualquer papel."""
-        usuario = UsuarioFactory()
-        _no_controle(usuario, papel)
-        assert va.ve_liberacao(usuario) is True
-
-    @pytest.mark.parametrize("papel", ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"])
-    def test_vinculo_vigente_em_outra_gerencia_nao_vale(self, ligada, papel):
-        usuario = UsuarioFactory()
-        com_papel(usuario, papel, GerenciaFactory(nome="OUTRA_GERENCIA", nome_setor="Outra"))
-        assert va.ve_liberacao(usuario) is False
-
-    @pytest.mark.parametrize("papel", ["EQUIPE", "COORDENADOR"])
-    def test_vinculo_ainda_por_comecar_nao_vale(self, ligada, papel):
-        usuario = UsuarioFactory()
-        _no_controle(usuario, papel, valid_from=date(2999, 1, 1))
-        assert va.ve_liberacao(usuario) is False
-
-    def test_a_etiqueta_do_grupo_de_funcao_sem_o_vinculo_no_controle_nao_vale(self, ligada):
-        """Poder vem só do vínculo vigente: o grupo (etiqueta) de Coordenador, Formador ou Controle não basta."""
-        for grupo in ("Coordenador", "Formador", "Controle"):
-            assert va.ve_liberacao(UsuarioFactory(groups=[grupo], groups__vinculo=False)) is False
-
-    def test_vinculo_encerrado_nao_vale(self, ligada):
-        usuario = UsuarioFactory()
-        vinculo = com_pacote_do_controle(usuario)
-        vinculo.valid_to = date(2026, 1, 1)
-        vinculo.save()
-        assert va.ve_liberacao(usuario) is False
-
-    def test_vinculo_desligado_nao_vale(self, ligada):
-        usuario = UsuarioFactory()
-        vinculo = com_pacote_do_controle(usuario)
-        vinculo.ativo = False
-        vinculo.save()
-        assert va.ve_liberacao(usuario) is False
-
-    def test_gerencia_inativa_nao_vale(self, ligada, controle):
-        vinculo = controle.equipes.get()
-        vinculo.gerencia.ativo = False
-        vinculo.gerencia.save()
-        assert va.ve_liberacao(controle) is False
-
-    def test_anonimo_e_nulo(self, ligada):
-        assert va.ve_liberacao(AnonymousUser()) is False
-        assert va.ve_liberacao(None) is False
-
-    @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
-    def test_desligado_ninguem_e_so_da_liberacao(self, settings, controle, mestre, ativo):
-        settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo)
-        assert va.ve_liberacao(controle) is False
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -740,165 +649,52 @@ class TestQSolicitacao:
 
     def test_mestre_desligado_nao_consulta_nada(self, settings, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = False
-        with mock.patch.object(va, "get_cfg") as get_cfg, mock.patch.object(va, "liberacoes") as liberacoes:
+        with mock.patch.object(va, "get_cfg") as get_cfg:
             va.q_visivel_solicitacao(coordenadora)
         get_cfg.assert_not_called()
-        liberacoes.assert_not_called()
 
 
-class TestLiberacaoDeEventos:
-    def test_mes_liberado_o_controle_ve_so_aquele_mes(self, ligada, eventos, controle, dat):
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            achados = visiveis(eventos, controle)
-        assert achados == CORRENTES | {
-            "dezembro_2026",
-            "pendente_dezembro_2026",
-            "cruza_a_virada",
-            "so_31_de_dezembro",
-            "madrugada_de_1_de_dezembro",
-        }
-
-    def test_o_limite_do_mes_e_o_de_fortaleza_nao_o_de_utc(self, ligada, eventos, controle, dat):
-        """30/11 22h em Fortaleza é 01/12 01h UTC: é de novembro. 01/12 00h30 em Fortaleza é de dezembro."""
-        liberar(dat, 2026, 11)
-        with hoje(2027, 2, 15):
-            achados = visiveis(eventos, controle)
-        assert "noite_de_30_de_novembro" in achados
-        assert "novembro_2026" in achados
-        assert "madrugada_de_1_de_dezembro" not in achados
-        assert "dezembro_2026" not in achados
-        assert achados == CORRENTES | {"cruza_a_virada", "novembro_2026", "noite_de_30_de_novembro"}
-
-    def test_o_31_de_dezembro_a_noite_e_de_dezembro(self, ligada, controle, dat):
-        """31/12 22h em Fortaleza é 01/01 01h UTC: a liberação de dezembro alcança, a de janeiro não."""
-        noite = _evento(em(2026, 12, 31, 22), em(2026, 12, 31, 23))
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert noite.pk in set(
-                Solicitacao.objects.filter(va.q_visivel_solicitacao(controle)).values_list("pk", flat=True)
-            )
-
-    def test_ano_inteiro_libera_todo_o_ano_e_so_ele(self, ligada, eventos, controle, dat):
-        liberar(dat, 2026)
-        with hoje(2027, 2, 15):
-            achados = visiveis(eventos, controle)
-        assert achados == CORRENTES | TODOS_DE_2026
-        assert "de_2025" not in achados
-
-    def test_outro_mes_nao_libera(self, ligada, eventos, controle, dat):
-        liberar(dat, 2026, 10)
-        with hoje(2027, 2, 15):
-            achados = visiveis(eventos, controle)
-        assert "dezembro_2026" not in achados
-        assert achados == CORRENTES | {"cruza_a_virada"}
-
-    def test_liberacao_retirada_nao_conta(self, ligada, eventos, controle, dat):
-        liberacao = liberar(dat, 2026, 12)
-        retirar(liberacao, dat)
-        with hoje(2027, 2, 15):
-            achados = visiveis(eventos, controle)
-        assert "dezembro_2026" not in achados
-        assert achados == CORRENTES | {"cruza_a_virada"}
-
-    def test_so_o_controle_ganha_com_a_liberacao(self, ligada, eventos, dat, coordenadora, gerente_da_superintendencia):
-        liberar(dat, 2026, 12)
-        for usuario in (coordenadora, gerente_da_superintendencia):
-            with hoje(2027, 2, 15):
-                achados = visiveis(eventos, usuario)
-            assert "dezembro_2026" not in achados
-            assert achados == CORRENTES | {"cruza_a_virada"}
-
-    def test_na_carencia_a_liberacao_nao_muda_nada(self, ligada, eventos, controle, dat, coordenadora):
-        liberar(dat, 2025)
-        with hoje(2027, 1, 15):
-            assert visiveis(eventos, controle) == CORRENTES | TODOS_DE_2026 | {"de_2025", "cruza_a_virada_de_2025"}
-            assert visiveis(eventos, coordenadora) == CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
-
-    def test_liberacoes_so_sao_lidas_para_o_controle(self, ligada, dat, coordenadora, controle):
-        with hoje(2027, 2, 15), mock.patch.object(va, "liberacoes", wraps=va.liberacoes) as lidas:
-            va.q_visivel_solicitacao(dat)
-            va.q_visivel_solicitacao(coordenadora)
-            lidas.assert_not_called()
-            va.q_visivel_solicitacao(controle)
-            lidas.assert_called_once()
-
-
-class TestControleDeQualquerPapel:
-    """Quem é do Controle para a liberação: qualquer vínculo vigente na gerência, de qualquer papel (22/12/2026)."""
+class TestControleNaoVeOHistorico:
+    """Decisão de 22/12/2026, depois das 17h: o Controle NUNCA vê o histórico, nem por liberação. Só o superusuário e o
+    DAT veem (e escrevem). Qualquer vínculo vigente no Controle, de qualquer papel, vê só o corrente."""
 
     PAPEIS = ["EQUIPE", "GERENTE", "COORDENADOR", "APOIO", "FORMADOR"]
-    DEZEMBRO = CORRENTES | {
-        "dezembro_2026",
-        "pendente_dezembro_2026",
-        "cruza_a_virada",
-        "so_31_de_dezembro",
-        "madrugada_de_1_de_dezembro",
-    }
+
+    def test_nao_ha_liberacao_de_historico(self):
+        """A liberação mês a mês saiu: sem modelo, sem função e sem o parâmetro dos `Q`."""
+        with pytest.raises(LookupError):
+            django_apps.get_model("core", "LiberacaoHistorico")
+        for nome in ("ve_liberacao", "liberacoes", "Liberacoes", "GERENCIA_DO_CONTROLE"):
+            assert not hasattr(va, nome)
+        for funcao in (va.q_visivel_solicitacao, va.q_visivel_datado, va.q_visivel_data, va.q_visivel_ano):
+            assert "com_liberacao" not in inspect.signature(funcao).parameters
 
     @pytest.mark.parametrize("papel", PAPEIS)
-    def test_qualquer_papel_vigente_ve_so_o_mes_liberado(self, ligada, eventos, dat, papel):
-        pessoa = UsuarioFactory()
-        _no_controle(pessoa, papel)
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert visiveis(eventos, pessoa) == self.DEZEMBRO
-            assert "novembro_2026" not in visiveis(eventos, pessoa)
-
-    @pytest.mark.parametrize("papel", PAPEIS)
-    def test_sem_liberacao_ve_so_o_corrente(self, ligada, eventos, papel):
+    def test_qualquer_papel_vigente_no_controle_ve_so_o_corrente(self, ligada, eventos, papel):
         pessoa = UsuarioFactory()
         _no_controle(pessoa, papel)
         with hoje(2027, 2, 15):
             assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
 
     @pytest.mark.parametrize("papel", PAPEIS)
-    def test_vinculo_vencido_nao_ve_o_liberado(self, ligada, eventos, dat, papel):
-        pessoa = UsuarioFactory()
-        _no_controle(pessoa, papel, valid_to=date(2026, 1, 1))
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
-
-    @pytest.mark.parametrize("papel", PAPEIS)
-    def test_vinculo_de_outra_gerencia_nao_ve_o_liberado(self, ligada, eventos, dat, papel):
-        pessoa = UsuarioFactory()
-        com_papel(pessoa, papel, GerenciaFactory(nome="OUTRA_GERENCIA", nome_setor="Outra"))
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
-
-    def test_vinculo_desligado_nao_ve_o_liberado(self, ligada, eventos, dat):
-        pessoa = UsuarioFactory()
-        _no_controle(pessoa, "COORDENADOR", ativo=False)
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
-
-    def test_o_grupo_sem_o_vinculo_nao_ve_o_liberado(self, ligada, eventos, dat):
-        pessoa = UsuarioFactory(groups=["Controle"], groups__vinculo=False)
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert visiveis(eventos, pessoa) == CORRENTES | {"cruza_a_virada"}
-
-    @pytest.mark.parametrize("papel", PAPEIS)
-    def test_quem_so_ve_por_liberacao_nao_escreve_no_historico(self, ligada, dat, papel):
+    def test_quem_e_do_controle_nao_escreve_no_historico(self, ligada, dat, papel):
         pessoa = UsuarioFactory()
         _no_controle(pessoa, papel)
-        liberar(dat, 2026, 12)
         with hoje(2027, 2, 15):
             assert va.historico_so_leitura(pessoa, em(2026, 12, 10)) is True
             assert va.historico_so_leitura(pessoa, 2026) is True
             assert va.historico_so_leitura(pessoa, em(2027, 3, 10)) is False
             assert va.historico_so_leitura(dat, em(2026, 12, 10)) is False
 
-    def test_quem_e_do_controle_e_tambem_do_dat_continua_escrevendo(self, ligada, dat):
-        """A precedência do histórico sobre a liberação não muda com o papel."""
+    def test_quem_e_do_controle_e_tambem_do_dat_continua_vendo_e_escrevendo(self, ligada):
+        """A capacidade do DAT vale em qualquer lotação: o histórico é de quem a tem."""
         pessoa = UsuarioFactory()
         com_pacote_do_dat(pessoa)
         _no_controle(pessoa, "COORDENADOR")
+        _evento(em(2020, 1, 1, 9))
         with hoje(2027, 2, 15):
-            assert va.ve_liberacao(pessoa) is True
+            assert va.ve_historico(pessoa) is True
+            assert Solicitacao.objects.filter(va.q_visivel_solicitacao(pessoa)).count() == 1
             assert va.historico_so_leitura(pessoa, em(2026, 12, 10)) is False
 
 
@@ -949,19 +745,6 @@ class TestQDeslocamento:
         assert achados == {passa_a_virada.pk, primeiro_dia.pk}
         assert so_31.pk not in achados and antes.pk not in achados
 
-    def test_mes_liberado_para_o_controle(self, ligada, controle, dat):
-        dezembro = _deslocamento(date(2026, 12, 5), date(2026, 12, 6))
-        novembro = _deslocamento(date(2026, 11, 30), date(2026, 12, 1))
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            achados = set(
-                Deslocamento.objects.filter(va.q_visivel_data(controle, "start_date", "end_date")).values_list(
-                    "pk", flat=True
-                )
-            )
-        assert dezembro.pk in achados
-        assert novembro.pk not in achados
-
 
 def _compra(ano_uso: int | None) -> DATCompra:
     from apps.core.tests.factories import liberar_par
@@ -997,19 +780,7 @@ class TestQAno:
         with hoje(2026, 6, 1):
             assert self.achados(compras, coordenadora) == {"2026", "2027", "2028", "sem_ano"}
 
-    def test_o_mes_liberado_nao_libera_dado_so_com_ano(self, ligada, compras, controle, dat):
-        """D5: "liberar dezembro de 2026" não mostra nenhuma compra de 2026."""
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            assert self.achados(compras, controle) == {"2027", "2028", "sem_ano"}
-
-    def test_o_ano_inteiro_libera_dado_so_com_ano(self, ligada, compras, controle, dat):
-        liberar(dat, 2026)
-        with hoje(2027, 2, 15):
-            assert self.achados(compras, controle) == {"2026", "2027", "2028", "sem_ano"}
-
-    def test_ano_inteiro_retirado_nao_conta(self, ligada, compras, controle, dat):
-        retirar(liberar(dat, 2026), dat)
+    def test_o_controle_ve_so_o_corrente_tambem_nos_dados_so_com_ano(self, ligada, compras, controle):
         with hoje(2027, 2, 15):
             assert self.achados(compras, controle) == {"2027", "2028", "sem_ano"}
 
@@ -1079,10 +850,9 @@ class TestQDemanda:
         with hoje(2027, 2, 15):
             assert self.achados(demandas, dat) == set(demandas)
 
-    def test_mes_liberado_mostra_a_concluida(self, ligada, demandas, controle, dat):
-        liberar(dat, 2026, 12)
+    def test_o_controle_nao_ve_a_concluida_do_historico(self, ligada, demandas, controle):
         with hoje(2027, 2, 15):
-            assert "concluida_2026" in self.achados(demandas, controle)
+            assert "concluida_2026" not in self.achados(demandas, controle)
 
 
 @pytest.mark.parametrize("pessoa", [AnonymousUser(), None], ids=["anonimo", "nulo"])
@@ -1138,13 +908,13 @@ def uma_linha_antiga_de_cada() -> list[tuple[Any, Any]]:
     ]
 
 
-def _q_de(modelo: Any, pessoa: Any, **kw: Any) -> Q:
+def _q_de(modelo: Any, pessoa: Any) -> Q:
     return {
-        Solicitacao: lambda: va.q_visivel_solicitacao(pessoa, **kw),
-        AvailabilityBlock: lambda: va.q_visivel_datado(pessoa, "inicio", "fim", **kw),
-        Deslocamento: lambda: va.q_visivel_data(pessoa, "start_date", "end_date", **kw),
-        DATCompra: lambda: va.q_visivel_ano(pessoa, "ano_uso", **kw),
-        Demanda: lambda: va.q_visivel_demanda(pessoa, **kw),
+        Solicitacao: lambda: va.q_visivel_solicitacao(pessoa),
+        AvailabilityBlock: lambda: va.q_visivel_datado(pessoa, "inicio", "fim"),
+        Deslocamento: lambda: va.q_visivel_data(pessoa, "start_date", "end_date"),
+        DATCompra: lambda: va.q_visivel_ano(pessoa, "ano_uso"),
+        Demanda: lambda: va.q_visivel_demanda(pessoa),
     }[modelo]()
 
 
@@ -1209,55 +979,6 @@ class TestCasaTudo:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Versão sem liberação: as condições 1, 2 e 3 do desenho
-# ---------------------------------------------------------------------------------------------------------------
-
-
-class TestSemLiberacao:
-    def test_o_controle_sem_o_que_o_dat_liberou(self, ligada, eventos, controle, dat):
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            com = visiveis(eventos, controle)
-            sem = set(
-                nome
-                for nome, ev in eventos.items()
-                if ev.pk
-                in set(
-                    Solicitacao.objects.filter(va.q_visivel_solicitacao(controle, com_liberacao=False)).values_list(
-                        "pk", flat=True
-                    )
-                )
-            )
-        assert sem == CORRENTES | {"cruza_a_virada"}
-        assert com > sem
-
-    def test_para_quem_nao_e_do_controle_as_duas_versoes_sao_iguais(self, ligada, eventos, coordenadora, dat):
-        liberar(dat, 2026, 12)
-        with hoje(2027, 2, 15):
-            a = str(va.q_visivel_solicitacao(coordenadora))
-            b = str(va.q_visivel_solicitacao(coordenadora, com_liberacao=False))
-        assert a == b
-
-    def test_o_dat_nao_perde_nada_sem_a_liberacao(self, ligada, eventos, dat):
-        with hoje(2027, 2, 15):
-            achados = Solicitacao.objects.filter(va.q_visivel_solicitacao(dat, com_liberacao=False)).count()
-        assert achados == len(eventos)
-
-    def test_vale_para_cada_natureza_de_dado(self, ligada, controle, dat):
-        """Ano inteiro liberado: aparece com a liberação e some sem ela, em cada `Q`."""
-        compra, bloqueio, deslocamento = (
-            _compra(2026),
-            _bloqueio(em(2026, 5, 1, 8), em(2026, 5, 1, 9)),
-            _deslocamento(date(2026, 5, 1), date(2026, 5, 2)),
-        )
-        liberar(dat, 2026)
-        with hoje(2027, 2, 15):
-            for modelo, linha in ((DATCompra, compra), (AvailabilityBlock, bloqueio), (Deslocamento, deslocamento)):
-                assert list(modelo.objects.filter(_q_de(modelo, controle))) == [linha]
-                assert list(modelo.objects.filter(_q_de(modelo, controle, com_liberacao=False))) == []
-
-
-# ---------------------------------------------------------------------------------------------------------------
 # A escrita: `historico_so_leitura`
 # ---------------------------------------------------------------------------------------------------------------
 
@@ -1289,39 +1010,32 @@ class TestHistoricoSoLeitura:
             for quem in (controle, coordenadora, gerente_da_superintendencia):
                 assert va.historico_so_leitura(quem, dezembro) is True
 
-    def test_o_historico_tem_precedencia_sobre_a_liberacao(self, ligada, controle_e_dat, superusuario_do_controle, dat):
+    def test_o_superusuario_lotado_no_controle_e_quem_tem_a_capacidade_continuam_escrevendo(
+        self, ligada, controle_e_dat, superusuario_do_controle
+    ):
         """T6: quem é do Controle e também tem `manage_admin_registries`, ou o superusuário lotado no Controle,
-        continua escrevendo (e vendo tudo), com ou sem liberação."""
-        liberar(dat, 2026, 12)
-        assert va.ve_liberacao(controle_e_dat) is True and va.ve_historico(controle_e_dat) is True
-        assert va.ve_liberacao(superusuario_do_controle) is True and va.ve_historico(superusuario_do_controle) is True
+        continua escrevendo (e vendo tudo): o histórico é de quem tem a capacidade ou é superusuário."""
         _evento(em(2020, 1, 1, 9))
         with hoje(2027, 2, 15):
             for quem in (controle_e_dat, superusuario_do_controle):
+                assert va.ve_historico(quem) is True
                 assert va.historico_so_leitura(quem, em(2026, 12, 10, 9)) is False
                 assert va.historico_so_leitura(quem, em(2026, 5, 10, 9)) is False
                 assert va.historico_so_leitura(quem, 2026) is False
-                for com_liberacao in (True, False):
-                    q = va.q_visivel_solicitacao(quem, com_liberacao=com_liberacao)
-                    assert Solicitacao.objects.filter(q).count() == 1  # vê o de 2020: a classe é a do histórico
+                assert Solicitacao.objects.filter(va.q_visivel_solicitacao(quem)).count() == 1  # vê o de 2020
 
-    def test_so_ve_por_liberacao_nao_escreve_e_quem_nao_ve_nada_tambem_nao(
-        self, ligada, eventos, controle, coordenadora, dat
-    ):
-        """O predicado só diz "não pode escrever". Quem responde 403 ou 404 é a view, pelo `get_queryset`: o que a
-        pessoa VÊ pelo `Q` e não pode escrever é 403; o que não vê é 404."""
-        liberar(dat, 2026, 12)
+    def test_quem_nao_ve_o_historico_tambem_nao_o_escreve(self, ligada, eventos, controle, coordenadora, dat):
+        """O predicado só diz "não pode escrever". Quem responde é a view, pelo `get_queryset`: o histórico não aparece
+        para quem não é do histórico (404, igual a um id que não existe), e o DAT vê e escreve."""
         dezembro = eventos["dezembro_2026"]
-        novembro = eventos["novembro_2026"]
         with hoje(2027, 2, 15):
 
             def situacao(quem, evento):
                 vê = Solicitacao.objects.filter(va.q_visivel_solicitacao(quem), pk=evento.pk).exists()
                 return vê, va.historico_so_leitura(quem, evento.inicio, evento.fim)
 
-            assert situacao(dat, dezembro) == (True, False)  # escreve
-            assert situacao(controle, dezembro) == (True, True)  # 403: lê, não escreve
-            assert situacao(controle, novembro) == (False, True)  # 404: nem vê
+            assert situacao(dat, dezembro) == (True, False)  # vê e escreve
+            assert situacao(controle, dezembro) == (False, True)  # 404: nem vê
             assert situacao(coordenadora, dezembro) == (False, True)  # 404
 
     def test_o_corrente_qualquer_um_escreve(self, ligada, coordenadora, controle):
@@ -1386,7 +1100,7 @@ class TestHistoricoSoLeitura:
 
 
 class TestParidadeDaEscritaComOQ:
-    """`historico_so_leitura` é a versão em Python do `Q` sem liberação: as duas não podem discordar."""
+    """`historico_so_leitura` é a versão em Python do `Q` de visibilidade: as duas não podem discordar."""
 
     @pytest.fixture
     def tudo(self, eventos):
@@ -1421,33 +1135,21 @@ class TestParidadeDaEscritaComOQ:
                 return modelo.objects.filter(q, pk=linha.pk).exists()
 
             for ev in eventos.values():
-                q = va.q_visivel_solicitacao(usuario, com_liberacao=False)
+                q = va.q_visivel_solicitacao(usuario)
                 assert va.historico_so_leitura(usuario, ev.inicio, ev.fim) is (not visivel(Solicitacao, ev, q))
             for b in bloqueios.values():
-                q = va.q_visivel_datado(usuario, "inicio", "fim", com_liberacao=False)
+                q = va.q_visivel_datado(usuario, "inicio", "fim")
                 assert va.historico_so_leitura(usuario, b.inicio, b.fim) is (not visivel(AvailabilityBlock, b, q))
             for d in deslocamentos.values():
-                q = va.q_visivel_data(usuario, "start_date", "end_date", com_liberacao=False)
+                q = va.q_visivel_data(usuario, "start_date", "end_date")
                 assert va.historico_so_leitura(usuario, d.start_date, d.end_date) is (not visivel(Deslocamento, d, q))
             for ano, c in compras.items():
-                q = va.q_visivel_ano(usuario, "ano_uso", com_liberacao=False)
+                q = va.q_visivel_ano(usuario, "ano_uso")
                 assert va.historico_so_leitura(usuario, ano) is (not visivel(DATCompra, c, q))
-
-    def test_a_liberacao_deixa_ver_mas_nao_escrever(self, ligada, tudo, controle, dat):
-        """Com dezembro liberado o Controle PASSA a ver (Q com liberação), e continua sem poder escrever."""
-        eventos, *_ = tudo
-        liberar(dat, 2026, 12)
-        dezembro = eventos["dezembro_2026"]
-        with hoje(2027, 2, 15):
-            assert Solicitacao.objects.filter(va.q_visivel_solicitacao(controle), pk=dezembro.pk).exists()
-            assert not Solicitacao.objects.filter(
-                va.q_visivel_solicitacao(controle, com_liberacao=False), pk=dezembro.pk
-            ).exists()
-            assert va.historico_so_leitura(controle, dezembro.inicio, dezembro.fim) is True
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Impressão de visibilidade (chave do cache da Grade) e a função pública das liberações
+# Impressão de visibilidade (chave do cache da Grade)
 # ---------------------------------------------------------------------------------------------------------------
 
 
@@ -1456,13 +1158,12 @@ class TestImpressaoDeVisibilidade:
         with hoje(2027, 2, 15):
             impressoes = {
                 "historico": va.impressao_visibilidade(dat),
-                "liberacao": va.impressao_visibilidade(controle),
-                "nenhuma": va.impressao_visibilidade(coordenadora),
+                "corrente": va.impressao_visibilidade(coordenadora),
             }
-        assert len(set(impressoes.values())) == 3
+            assert va.impressao_visibilidade(controle) == impressoes["corrente"]  # o Controle não é do histórico
+        assert len(set(impressoes.values())) == 2
         assert impressoes["historico"].startswith("historico:2027:")
-        assert impressoes["liberacao"].startswith("liberacao:2027:")
-        assert impressoes["nenhuma"].startswith("nenhuma:2027:")
+        assert impressoes["corrente"].startswith("corrente:2027:")
 
     def test_quem_e_da_mesma_classe_tem_a_mesma_impressao(self, ligada, coordenadora, gerente_da_superintendencia, dat):
         with hoje(2027, 2, 15):
@@ -1479,23 +1180,6 @@ class TestImpressaoDeVisibilidade:
             outro_ano = va.impressao_visibilidade(coordenadora)
         assert len({carencia, fechado, outro_ano}) == 3
 
-    def test_o_controle_muda_com_as_liberacoes_ativas(self, ligada, controle, dat):
-        with hoje(2027, 2, 15):
-            sem = va.impressao_visibilidade(controle)
-            dezembro = liberar(dat, 2026, 12)
-            com_dezembro = va.impressao_visibilidade(controle)
-            liberar(dat, 2026, 11)
-            com_duas = va.impressao_visibilidade(controle)
-            retirar(dezembro, dat)
-            so_novembro = va.impressao_visibilidade(controle)
-        assert len({sem, com_dezembro, com_duas, so_novembro}) == 4
-
-    def test_liberacao_nao_muda_a_impressao_de_quem_nao_e_do_controle(self, ligada, coordenadora, dat):
-        with hoje(2027, 2, 15):
-            antes = va.impressao_visibilidade(coordenadora)
-            liberar(dat, 2026, 12)
-            assert va.impressao_visibilidade(coordenadora) == antes
-
     def test_desligado_e_ligado_nao_se_confundem(self, settings, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = False
         with hoje(2027, 2, 15):
@@ -1506,28 +1190,12 @@ class TestImpressaoDeVisibilidade:
             ligado = va.impressao_visibilidade(coordenadora)
         assert desligado != ligado
 
-    def test_e_deterministica_entre_processos(self, ligada, controle, dat):
+    def test_e_deterministica_entre_processos(self, ligada, coordenadora):
         """Sem `hash()` do Python (aleatório por processo): o mesmo estado dá a mesma string, e ela é conhecida."""
-        liberar(dat, 2026, 12)
-        liberar(dat, 2026)
         with hoje(2027, 2, 15):
-            impressao = va.impressao_visibilidade(controle)
-        assert impressao == "liberacao:2027:fechado:" + hashlib.sha256(b"2026,2026-12").hexdigest()[:12]
-
-
-class TestLiberacoesPublica:
-    def test_devolve_so_as_ativas(self, dat):
-        liberar(dat, 2026, 12)
-        liberar(dat, 2026, 11)
-        liberar(dat, 2026)
-        retirar(liberar(dat, 2025, 3), dat)
-        retirar(liberar(dat, 2025), dat)
-        lib = va.liberacoes()
-        assert lib.anos == frozenset({2026})
-        assert lib.meses == frozenset({(2026, 12), (2026, 11)})
-
-    def test_vazio_sem_liberacao(self, db):
-        assert va.liberacoes() == va.Liberacoes(frozenset(), frozenset())
+            assert va.impressao_visibilidade(coordenadora) == "corrente:2027:fechado"
+        with hoje(2027, 1, 15):
+            assert va.impressao_visibilidade(coordenadora) == "corrente:2027:carencia"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1629,7 +1297,7 @@ class TestGrupoEFonteDoPoder:
             assert va.ve_historico(so_o_grupo) is True
             assert va.historico_so_leitura(so_o_grupo, em(2026, 12, 10, 9)) is False
 
-    def test_com_uniao_o_grupo_do_controle_sozinho_continua_sem_a_liberacao(self, ligada, modo_uniao):
-        """A classe da liberação é sempre por lotação, nos dois modos."""
+    def test_com_uniao_o_grupo_do_controle_sozinho_continua_sem_o_historico(self, ligada, modo_uniao):
+        """O Controle não tem `manage_admin_registries`: nem o grupo dele, nem o vínculo, abrem o histórico."""
         so_o_grupo = UsuarioFactory(groups=["Controle"], groups__vinculo=False)
-        assert va.ve_liberacao(so_o_grupo) is False
+        assert va.ve_historico(so_o_grupo) is False

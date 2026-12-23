@@ -48,9 +48,7 @@ if str(SCRIPT.parent) not in sys.path:
 
 import check_visibilidade_ano as guarda  # noqa: E402
 
-# Fora dos 11 modelos de propósito: a tabela de liberações não tem ano de referência, mas também não pode ter filtro
-# no gerenciador.
-MODELOS_SEM_FILTRO_NO_MANAGER: tuple[str, ...] = (*guarda.MODELOS_COM_ANO, "LiberacaoHistorico")
+MODELOS_SEM_FILTRO_NO_MANAGER: tuple[str, ...] = tuple(guarda.MODELOS_COM_ANO)
 
 
 # ---------------------------------------------------------------------------------------------------------------

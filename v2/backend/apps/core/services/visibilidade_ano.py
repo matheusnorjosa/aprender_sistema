@@ -6,21 +6,19 @@ para evento, bloqueio e deslocamento; `ano_uso` na compra; o campo `ano` nos reg
 ciclos). Quem não é do histórico vê o ano vigente e os seguintes e, até a data de corte, o ano anterior (carência). A data
 de corte é o primeiro dia em que o ano anterior some: padrão 01/02 do ano vigente, e o campo `corte` do `Config` a troca.
 
-Quem lê o quê (as classes são exclusivas, e a primeira que valer ganha: HISTÓRICO antes de LIBERAÇÃO):
-- HISTÓRICO: o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT). Lê e escreve em tudo. Quem é
-  do Controle e também tem a capacidade (ou o superusuário lotado no Controle) fica aqui, e continua escrevendo.
-- LIBERAÇÃO: o Controle, por lotação (qualquer vínculo vigente, de qualquer papel, na gerência ativa `CONTROLE`; nunca por
-  grupo nem por etiqueta).
-  Além do corrente, lê só o que o DAT liberou (`LiberacaoHistorico`), e só para leitura.
-- NENHUMA: todos os outros.
+Quem lê o quê (decisão de Matheus, 22/12/2026, depois das 17h: ninguém vê o histórico por liberação, nem o Controle):
+- HISTÓRICO: só o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT). Lê e escreve em tudo.
+- Todos os outros, o Controle inclusive: só o corrente (o ano vigente, os seguintes e, até a data de corte, o anterior).
+  Não há "liberar mês": quem não é do histórico não vê o histórico, e o id de um dado de histórico dá a eles o mesmo 404
+  de um id que não existe.
 
 "Capacidade, nunca grupo" vale com `RBAC_FONTE=lotacao` (o padrão): o grupo é etiqueta e só a lotação dá o poder.
 Com `RBAC_FONTE=uniao` (a volta de emergência) os grupos também dão capacidade, então quem tiver o grupo do DAT passa
-a ver (e a escrever em) o histórico. A classe LIBERAÇÃO é sempre por lotação, nos dois modos.
+a ver (e a escrever em) o histórico.
 
-Mecanismo desligado: `_classe` devolve HISTÓRICO para todos, o anônimo e o nulo incluídos, e nenhum `Q` filtra (quem
-barra quem não entrou é a view). Já `ve_historico` e `ve_liberacao` respondem só por usuário autenticado: para o
-anônimo e o nulo as duas são sempre falsas. `historico_so_leitura` é falso para todos.
+Mecanismo desligado: `_ve_tudo` é verdadeiro para todos, o anônimo e o nulo incluídos, e nenhum `Q` filtra (quem barra
+quem não entrou é a view). Já `ve_historico` responde só por usuário autenticado: para o anônimo e o nulo é sempre
+falsa. `historico_so_leitura` é falso para todos.
 
 Interruptor em dois níveis, os dois precisam estar ligados: a variável de ambiente `VIRADA_DE_ANO_ATIVA`
 (`settings.VIRADA_DE_ANO_ATIVA`, padrão desligada, lida na hora da chamada) e o campo `ativo` do `Config`
@@ -31,10 +29,8 @@ Sobre o `Config` (`get_cfg` ordena por `-effective_at`, e no Postgres o NULL vem
 SEMPRE UMA linha só para esta chave (`update_or_create`) e com `effective_at` preenchido; nunca agendar por ele nem
 duplicar a linha. Com uma linha só a ordem não importa; com duas, a de `effective_at` vazio passaria na frente.
 
-Todo `Q` de visibilidade tem a versão `com_liberacao=False` (as condições 1, 2 e 3 do desenho: sem o que o DAT liberou),
-que diz se um dado é histórico na hora de recusar uma escrita. `Q()` vazio NÃO serve como "não filtra": `Q() | Q(x)`
-descarta o vazio, e `Q(usuario=u) | q_visivel(...)` viraria só `Q(usuario=u)` para o DAT. `casa_tudo()` sobrevive ao OR
-e à negação.
+`Q()` vazio NÃO serve como "não filtra": `Q() | Q(x)` descarta o vazio, e `Q(usuario=u) | q_visivel(...)` viraria só
+`Q(usuario=u)` para o DAT. `casa_tudo()` sobrevive ao OR e à negação.
 
 Regra de ouro: o filtro NUNCA entra no `Manager`. Choque de horário, regra da compra, aprovação, importador, ponte,
 Google e Celery leem todos os anos. Quem lê para pessoas aplica o `Q` explicitamente. A guarda estrutural é o script
@@ -45,13 +41,11 @@ Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 from datetime import date, datetime
-from enum import Enum
 from functools import lru_cache
-from typing import Any, NamedTuple, cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -59,8 +53,7 @@ from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.core.models import Demanda, EquipeGerencia, LiberacaoHistorico
-from apps.core.models.liberacao_historico import ANO_MAXIMO, ANO_MINIMO
+from apps.core.models import Demanda
 from apps.core.rbac.helpers import user_has_any_perm
 from apps.core.services.config_service import get_cfg
 
@@ -70,24 +63,14 @@ FORTALEZA = ZoneInfo("America/Fortaleza")
 CHAVE_CONFIG = "virada_de_ano"
 # Data de corte quando o `Config` não traz uma válida para o ano: 01/02 (mês, dia). Até 31/01 o ano anterior ainda vale.
 CORTE_PADRAO = (2, 1)
+# Faixa do ano fixado no `Config`: fora dela `date(ano + 1, 1, 1)` estoura numa leitura qualquer.
+ANO_MINIMO = 1900
+ANO_MAXIMO = 2200
 _FORMATO_DO_CORTE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # Quem lê e escreve no histórico: a capacidade de administração do DAT, não o grupo.
 CAPACIDADE_DO_HISTORICO = "manage_admin_registries"
-# `Gerencia.nome` do Controle (a chave técnica, a mesma de `PERFIL_PERMITIDO` e `GERENCIAS_QUE_APROVAM`).
-GERENCIA_DO_CONTROLE = "CONTROLE"
 
 type UsuarioOuNulo = AbstractBaseUser | AnonymousUser | None
-
-
-class _Classe(Enum):
-    HISTORICO = "historico"
-    LIBERACAO = "liberacao"
-    NENHUMA = "nenhuma"
-
-
-class Liberacoes(NamedTuple):
-    anos: frozenset[int]  # ano inteiro liberado (inclui os dados que só têm "ano")
-    meses: frozenset[tuple[int, int]]  # (ano, mês) liberado
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -185,7 +168,7 @@ def carencia_ativa() -> bool:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Quem é de qual classe
+# Quem é do histórico
 # ---------------------------------------------------------------------------------------------------------------
 
 
@@ -203,66 +186,19 @@ def ve_historico(user: UsuarioOuNulo) -> bool:
     return not interruptor_ligado() or user_has_any_perm(user, CAPACIDADE_DO_HISTORICO)
 
 
-def ve_liberacao(user: UsuarioOuNulo) -> bool:
-    """O Controle: qualquer vínculo vigente, de qualquer papel, na gerência ativa `CONTROLE`, por lotação (nunca por
-    grupo nem por etiqueta; decisão de Matheus de 22/12/2026).
-
-    Só lê, e só o que o DAT liberou. O gerente da Superintendência, que aprova, fica de fora (outra gerência), e o
-    vínculo vencido, desligado ou ainda por começar também.
-    """
-    if not _autenticado(user) or not interruptor_ligado():
-        return False
-    return (
-        EquipeGerencia.vigentes_em()
-        .filter(
-            usuario=user,
-            gerencia__nome=GERENCIA_DO_CONTROLE,
-            gerencia__ativo=True,
-        )
-        .exists()
-    )
-
-
-def _classe(user: UsuarioOuNulo) -> _Classe:
-    """HISTÓRICO antes de LIBERAÇÃO: quem é do Controle e também do DAT (ou superusuário) continua escrevendo."""
-    if not interruptor_ligado():
-        return _Classe.HISTORICO  # desligado, ninguém é filtrado, nem o anônimo e o nulo: todo Q casa tudo
-    if ve_historico(user):
-        return _Classe.HISTORICO
-    if ve_liberacao(user):
-        return _Classe.LIBERACAO
-    return _Classe.NENHUMA
-
-
-def liberacoes() -> Liberacoes:
-    """As liberações ATIVAS (as retiradas ficam como registro e não contam). Poucas dezenas de linhas, no máximo.
-
-    Uma consulta por chamada, sem cache. Só a classe LIBERAÇÃO a usa para montar o `Q`; a tela de liberação (PR 6) a lê
-    para mostrar o estado.
-    """
-    anos: set[int] = set()
-    meses: set[tuple[int, int]] = set()
-    for ano, mes in LiberacaoHistorico.objects.filter(revogado_em__isnull=True).values_list("ano", "mes"):
-        if mes is None:
-            anos.add(ano)
-        else:
-            meses.add((ano, mes))
-    return Liberacoes(frozenset(anos), frozenset(meses))
+def _ve_tudo(user: UsuarioOuNulo) -> bool:
+    """Mecanismo desligado (ninguém é filtrado, nem o anônimo e o nulo: todo Q casa tudo) ou do histórico."""
+    return not interruptor_ligado() or ve_historico(user)
 
 
 def impressao_visibilidade(user: UsuarioOuNulo) -> str:
     """Identificador estável do que o usuário vê, para a chave de cache da Grade (PR 3).
 
-    Classe, ano vigente, carência e, para a classe LIBERAÇÃO, um resumo das liberações ativas. Dois usuários com a mesma
-    impressão veem o mesmo recorte do tempo. Determinística entre processos (nada de `hash()`, que muda por processo).
+    Classe (vê tudo ou só o corrente), ano vigente e carência. Dois usuários com a mesma impressão veem o mesmo recorte do
+    tempo. Determinística entre processos (nada de `hash()`, que muda por processo).
     """
-    classe = _classe(user)
-    partes = [classe.value, str(ano_vigente()), "carencia" if carencia_ativa() else "fechado"]
-    if classe is _Classe.LIBERACAO:
-        lib = liberacoes()
-        ativas = [f"{ano}" for ano in sorted(lib.anos)] + [f"{ano}-{mes:02d}" for ano, mes in sorted(lib.meses)]
-        partes.append(hashlib.sha256(",".join(ativas).encode()).hexdigest()[:12])
-    return ":".join(partes)
+    classe = "historico" if _ve_tudo(user) else "corrente"
+    return ":".join([classe, str(ano_vigente()), "carencia" if carencia_ativa() else "fechado"])
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -289,11 +225,8 @@ def _primeiro_ano_visivel(ano_vigente_: int) -> int:
     return ano_vigente_ - 1 if _carencia(ano_vigente_) else ano_vigente_
 
 
-def _q_por_data(
-    user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None, *, com_hora: bool, com_liberacao: bool
-) -> Q:
-    classe = _classe(user)
-    if classe is _Classe.HISTORICO:
+def _q_por_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None, *, com_hora: bool) -> Q:
+    if _ve_tudo(user):
         return casa_tudo()
     primeiro = _primeiro_ano_visivel(ano_vigente())
     q = Q(**{f"{campo_inicio}__gte": _ponto(date(primeiro, 1, 1), com_hora)})
@@ -307,57 +240,37 @@ def _q_por_data(
                 f"{campo_fim}__gte": _ponto(date(primeiro, 1, 1), com_hora),
             }
         )
-    if classe is _Classe.LIBERACAO and com_liberacao:
-        lib = liberacoes()
-        janelas = [(date(a, 1, 1), date(a + 1, 1, 1)) for a in lib.anos]
-        janelas += [(date(a, m, 1), date(a + (m == 12), m % 12 + 1, 1)) for a, m in lib.meses]
-        for de, ate in janelas:
-            q |= Q(**{f"{campo_inicio}__gte": _ponto(de, com_hora), f"{campo_inicio}__lt": _ponto(ate, com_hora)})
     return q
 
 
-def q_visivel_datado(
-    user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None, *, com_liberacao: bool = True
-) -> Q:
+def q_visivel_datado(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None) -> Q:
     """Para `DateTimeField` (evento, bloqueio): o ano é o do início, no calendário de Fortaleza.
 
-    Com `campo_fim`, soma a cláusula de quem cruza a virada. O mês liberado é o mês do início. `com_liberacao=False`
-    devolve só as condições 1, 2 e 3 (o que é corrente), sem o que o DAT liberou.
+    Com `campo_fim`, soma a cláusula de quem cruza a virada.
     """
-    return _q_por_data(user, campo_inicio, campo_fim, com_hora=True, com_liberacao=com_liberacao)
+    return _q_por_data(user, campo_inicio, campo_fim, com_hora=True)
 
 
-def q_visivel_data(
-    user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None, *, com_liberacao: bool = True
-) -> Q:
+def q_visivel_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None) -> Q:
     """Para `DateField` (deslocamento, demanda): comparação por data simples, sem fuso."""
-    return _q_por_data(user, campo_inicio, campo_fim, com_hora=False, com_liberacao=com_liberacao)
+    return _q_por_data(user, campo_inicio, campo_fim, com_hora=False)
 
 
-def q_visivel_ano(user: UsuarioOuNulo, campo: str, *, com_liberacao: bool = True) -> Q:
-    """Para os dados que só têm o ano (compra, registro, cadastro, ação, plano, ciclo). `ano` nulo é sempre visível.
-
-    Só o ano INTEIRO liberado alcança estes dados: liberar um mês não mostra nenhuma compra, plano ou ação.
-    """
-    classe = _classe(user)
-    if classe is _Classe.HISTORICO:
+def q_visivel_ano(user: UsuarioOuNulo, campo: str) -> Q:
+    """Para os dados que só têm o ano (compra, registro, cadastro, ação, plano, ciclo). `ano` nulo é sempre visível."""
+    if _ve_tudo(user):
         return casa_tudo()
-    q = Q(**{f"{campo}__isnull": True}) | Q(**{f"{campo}__gte": _primeiro_ano_visivel(ano_vigente())})
-    if classe is _Classe.LIBERACAO and com_liberacao:
-        anos = liberacoes().anos
-        if anos:
-            q |= Q(**{f"{campo}__in": anos})
-    return q
+    return Q(**{f"{campo}__isnull": True}) | Q(**{f"{campo}__gte": _primeiro_ano_visivel(ano_vigente())})
 
 
-def q_visivel_demanda(user: UsuarioOuNulo, *, com_liberacao: bool = True) -> Q:
+def q_visivel_demanda(user: UsuarioOuNulo) -> Q:
     """Demanda do Relacionamento: a data do contato, e a demanda aberta (não concluída) continua visível."""
-    return q_visivel_data(user, "data_contato", com_liberacao=com_liberacao) | ~Q(situacao=Demanda.Situacao.CONCLUIDA)
+    return q_visivel_data(user, "data_contato") | ~Q(situacao=Demanda.Situacao.CONCLUIDA)
 
 
-def q_visivel_solicitacao(user: UsuarioOuNulo, *, com_liberacao: bool = True) -> Q:
+def q_visivel_solicitacao(user: UsuarioOuNulo) -> Q:
     """Evento: o dia do início (Fortaleza) e a cláusula da virada. Sem exceção para o pendente de aprovação."""
-    return q_visivel_datado(user, "inicio", "fim", com_liberacao=com_liberacao)
+    return q_visivel_datado(user, "inicio", "fim")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -379,20 +292,21 @@ def historico_so_leitura(
     *,
     aberta: bool = False,
 ) -> bool:
-    """Verdadeiro quando o usuário NÃO pode escrever neste dado: ele é histórico e o usuário não é da classe HISTÓRICO.
+    """Verdadeiro quando o usuário NÃO pode escrever neste dado: ele é histórico e o usuário não é do histórico.
 
     `referencia` é o dado de referência do `Q` correspondente, avaliado em Python para valer também para o que ainda
     não foi salvo (criar para dentro do histórico, ou mexer a data de um evento atual para lá; o chamador testa o valor
     de antes e o de depois): o ano (`int`: compra, registro, ação, plano, ciclo), o início (`date` ou `datetime`:
     evento, bloqueio, deslocamento, demanda) e, quando a cláusula da virada vale, o `fim`. `None` (ano nulo) nunca é
-    histórico, e `aberta=True` é a demanda aberta (condição 3). É a versão em Python de `q_visivel_*(com_liberacao=False)`,
-    e o teste de paridade trava as duas juntas.
+    histórico, e `aberta=True` é a demanda aberta (condição 3). É a versão em Python de `q_visivel_*`, e o teste de
+    paridade trava as duas juntas.
 
-    Só diz se pode escrever. Quem responde 404 ou 403 é a view: o `get_queryset` já esconde o dado de quem não o vê
-    (404), e quem o vê só por liberação (classe LIBERAÇÃO) leva o 403 "somente leitura". Na criação, que não tem objeto
-    a achar, o chamador devolve erro de validação. Superusuário e DAT (e o mecanismo desligado) nunca são recusados.
+    Só diz se pode escrever. Quem responde é a view: o `get_queryset` já esconde o dado de quem não o vê (404, o mesmo
+    de um id que não existe). Na criação, que não tem objeto a achar, o chamador devolve erro de validação, e na escrita
+    sob trava, sobre a linha relida, a view devolve o mesmo 404. Superusuário e DAT (e o mecanismo desligado) nunca são
+    recusados.
     """
-    if _classe(user) is _Classe.HISTORICO or referencia is None or aberta:
+    if _ve_tudo(user) or referencia is None or aberta:
         return False
     primeiro = _primeiro_ano_visivel(ano_vigente())
     if isinstance(referencia, int):

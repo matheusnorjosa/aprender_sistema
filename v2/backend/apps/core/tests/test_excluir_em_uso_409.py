@@ -185,7 +185,6 @@ def test_sentinela_todo_model_com_fk_protect_sai_com_acento_no_409():
         "core.Deslocamento": "Deslocamentos",
         "core.EquipeGerencia": "Equipes de Gerências",
         "core.ImportJob": "Jobs de Importação",
-        "core.LiberacaoHistorico": "Liberações de histórico",
         "core.Participation": "Participações",
         "core.PlanoFormacoes": "Planos de Formações",
         "core.Produto": "Produtos",

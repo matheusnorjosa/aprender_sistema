@@ -1,5 +1,5 @@
 """
-Apoio dos testes da virada de ano: a data simulada, o `Config` do interruptor e a liberação, num lugar só.
+Apoio dos testes da virada de ano: a data simulada e o `Config` do interruptor, num lugar só.
 
 Não é arquivo de teste. O repositório não usa `freezegun`: a data é simulada em `django.utils.timezone.now`, e por isso o
 serviço chama `timezone.localdate(...)` pelo módulo (nunca `from django.utils.timezone import now`).
@@ -15,11 +15,10 @@ from typing import Any
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from apps.core.models import Config, LiberacaoHistorico, Usuario
+from apps.core.models import Config
 
 FORTALEZA = ZoneInfo("America/Fortaleza")
 UTC = dt_timezone.utc
-MOTIVO = "Conferir o pagamento do período"
 
 
 def em(ano: int, mes: int, dia: int, hora: int = 12, minuto: int = 0) -> datetime:
@@ -47,15 +46,3 @@ def gravar_config(*, ativo: bool = True, ano_fixado: Any = None, corte: Any = No
             "effective_at": datetime.now(UTC),
         },
     )
-
-
-def liberar(dat: Usuario, ano: int, mes: int | None = None, **extra: Any) -> LiberacaoHistorico:
-    """Libera o `mes` de `ano` (`mes=None`: o ano inteiro)."""
-    return LiberacaoHistorico.objects.create(ano=ano, mes=mes, **{"motivo": MOTIVO, "liberado_por": dat, **extra})
-
-
-def retirar(liberacao: LiberacaoHistorico, por: Usuario) -> None:
-    liberacao.revogado_por = por
-    liberacao.revogado_em = datetime.now(UTC)
-    liberacao.motivo_revogacao = "Conferência concluída"
-    liberacao.save()

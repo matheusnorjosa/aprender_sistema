@@ -28,7 +28,6 @@ Estrutura:
     ├── permissao_funcional.py # PermissaoFuncional
     ├── funcao_setor.py      # FuncaoSetor, FuncoesSetorVersao (LIB-64)
     ├── group_classificacao.py # GroupClassificacao
-    ├── liberacao_historico.py # LiberacaoHistorico (virada de ano)
     ├── formacao.py          # Formacao
     ├── acompanhamento.py    # Acompanhamento
     └── prova.py             # Prova
@@ -66,7 +65,6 @@ from apps.core.models.gcal_copia import GCalCopiaCursor
 from apps.core.models.group_classificacao import GroupClassificacao
 from apps.core.models.import_job import ImportJob
 from apps.core.models.integracao import GoogleOAuthCredential
-from apps.core.models.liberacao_historico import LiberacaoHistorico
 from apps.core.models.organizacao import (
     EquipeGerencia,
     Gerencia,
@@ -129,7 +127,6 @@ __all__ = [
     # Auditoria
     "AuditLog",
     # Virada de ano: o que o DAT liberou do histórico para o Controle ler
-    "LiberacaoHistorico",
     # Integracao
     "GoogleOAuthCredential",
     "GCalCopiaCursor",

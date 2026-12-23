@@ -17,8 +17,8 @@ contrato em produção tem (ou terá) uma spec versionada, datada e rastreável 
 e as fases estão no [plano SDD](../plans/PLAN_sdd_migration_2026-06-19.md), apoiado na
 [auditoria documental 2026-06-19](../reports/AUDITORIA_DOCUMENTAL_2026-06-19.md).
 
-> Estado: **25 specs, 24 `canonical` + 1 `draft`** (`at-rest-encryption`, pendente de verificação
-> de infra). As 21 que existiam na varredura documental pós-auditoria M00–M28 foram reverificadas
+> Estado: **26 specs, 24 `canonical` + 2 `draft`** (`at-rest-encryption`, pendente de verificação
+> de infra, e `virada-de-ano`, em construção: só o PR 1 de 7). As 21 que existiam na varredura documental pós-auditoria M00–M28 foram reverificadas
 > contra o código; cada spec traz o próprio `last_verified`. O modelo SDD está formalizado na
 > [ADR-017](../../../docs/architecture/project-decisions/ADR-017-spec-driven-documentation.md).
 >
@@ -86,6 +86,7 @@ related: []                   # links a specs/ADRs relacionados
 | [ponte-planilha.spec.md](./backend/ponte-planilha.spec.md) | rotas de leitura: agenda para o projeto.planilha (CON-11) e municípios com compra para o DFF e o FRV (FC-19) | canonical |
 | [relacionamento.spec.md](./backend/relacionamento.spec.md) | demandas dos municípios e categorias | canonical |
 | [evento-sem-projeto.spec.md](./backend/evento-sem-projeto.spec.md) | evento de tipo sem projeto (visita comercial): tipo, setor, capacidade, escopo, Google | canonical |
+| [virada-de-ano.spec.md](./backend/virada-de-ano.spec.md) | visibilidade por ano: núcleo desligado (virada de ano, PR 1 de 7) | draft |
 
 ### `frontend/` — pages, hooks, api clients
 

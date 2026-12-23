@@ -1,5 +1,7 @@
 """
-AS v2 — Virada de ano (PR 3 de 7): o escopo da trilha de auditoria para as linhas de BLOQUEIO e de DESLOCAMENTO.
+AS v2 — Virada de ano (PR 3 e PR 5a de 7): o escopo da trilha de auditoria para as linhas de BLOQUEIO e de DESLOCAMENTO
+(`filtrar_linhas_da_agenda`) e para as de COMPRA, REGISTRO, CADASTRO, AÇÃO e PLANO (`filtrar_linhas_do_dat`, depois da seção
+da agenda).
 
 A linha de bloqueio e a de deslocamento levam a janela do registro (início e fim, e na edição a de antes), o município de
 origem e destino, a observação, o IP e o navegador. Quem lê a trilha (o Controle e o DAT) não pode ler por ela o que não lê
@@ -30,15 +32,23 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
-from typing import Any
+from functools import reduce
+from operator import or_
+from typing import Any, NamedTuple
 
-from django.db.models import Expression, Q, QuerySet, Value
+from django.db.models import Expression, Model, Q, QuerySet, TextField, Value
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
-from django.db.models.functions import Coalesce, Collate, Substr
+from django.db.models.functions import Cast, Coalesce, Collate, Substr
 from django.db.models.lookups import GreaterThanOrEqual, Regex
 
-from apps.core.models import AuditLog
-from apps.core.services.visibilidade_ano import FORTALEZA, Janela, UsuarioOuNulo, janela_visivel
+from apps.core.models import AuditLog, DATAcao, DATCadastro, DATCompra, DATRegistro, PlanoFormacoes
+from apps.core.services.visibilidade_ano import (
+    FORTALEZA,
+    Janela,
+    UsuarioOuNulo,
+    janela_visivel,
+    q_visivel_ano,
+)
 
 MODELO_DO_BLOQUEIO = "AvailabilityBlock"
 MODELO_DO_DESLOCAMENTO = "Deslocamento"
@@ -118,3 +128,79 @@ def filtrar_linhas_da_agenda(qs: QuerySet[AuditLog], user: UsuarioOuNulo) -> Que
         janela, "start_date", "end_date", "prev_values", so_data=True
     )
     return qs.filter(outras | bloqueio | deslocamento)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# PR 5a: compra, registro, cadastro, ação e plano (o ano é só um número, e o retrato nem sempre o traz)
+# ---------------------------------------------------------------------------------------------------------------
+
+
+class _LinhaDoDat(NamedTuple):
+    modelo_da_trilha: str  # `AuditLog.model_name`
+    tabela: type[Model]  # onde mora a linha viva
+    chave_do_id: str  # a chave de `details` com o id da linha viva
+    chave_do_ano: str  # a chave de `details` com o ano, quando o retrato o traz
+    campo_do_ano: str  # o campo do ano na tabela (o que `q_visivel_ano` lê)
+
+
+LINHAS_DO_DAT: tuple[_LinhaDoDat, ...] = (
+    _LinhaDoDat("DATCompra", DATCompra, "dat_compra_id", "ano_uso", "ano_uso"),
+    _LinhaDoDat("DATRegistro", DATRegistro, "registro_id", "ano", "ano"),
+    _LinhaDoDat("DATCadastro", DATCadastro, "dat_cadastro_id", "ano", "ano"),
+    _LinhaDoDat("DATAcao", DATAcao, "dat_acao_id", "ano", "ano"),
+    _LinhaDoDat("PlanoFormacoes", PlanoFormacoes, "plano_id", "ano", "ano"),
+)
+MODELOS_DO_DAT_NA_TRILHA = tuple(linha.modelo_da_trilha for linha in LINHAS_DO_DAT)
+
+# O ano em texto: quatro algarismos ASCII. Fora disso (cinco algarismos, sinal, decimal, letra, lista, booleano) o retrato é
+# ilegível e a linha fica fechada. Com `primeiro` entre 1900 e 2200 a comparação de texto em ordem de bytes é a numérica.
+_ANO = r"^[0-9]{4}$"
+
+
+def _ano_do_retrato_nao_e_de_historico(linha: _LinhaDoDat, primeiro: int) -> Q:
+    """O retrato não diz o ano (a chave não existe, como na compra e no plano que a tela grava hoje), diz que não tem ano (JSON
+    nulo: o ano nulo é do corrente) ou diz um ano legível que não vem antes de `primeiro`."""
+    texto = _texto(linha.chave_do_ano)
+    legivel = Q(Regex(texto, _ANO), GreaterThanOrEqual(_c(texto), Value(str(primeiro))))
+    sem_a_chave = Q(**{f"details__{linha.chave_do_ano}__isnull": True})
+    ano_nulo = Q(**{f"details__{linha.chave_do_ano}": None})
+    return sem_a_chave | ano_nulo | legivel
+
+
+def _q_da_linha_do_dat(linha: _LinhaDoDat, user: UsuarioOuNulo, primeiro: int, alvo: str) -> Q:
+    """A linha de trilha deste modelo que `user` vê: o retrato não é de histórico E (a linha viva existe e é do corrente, ou ela
+    não existe mais e o retrato traz o ano). Sem as duas fontes, ou com a linha viva de histórico, a linha some."""
+    do_corrente = linha.tabela.objects.filter(q_visivel_ano(user, linha.campo_do_ano))
+    existentes = linha.tabela.objects.all()
+    viva_do_corrente = Q(**{f"{alvo}__in": do_corrente.annotate(chave=Cast("pk", TextField())).values("chave")})
+    fora_da_tabela = Q(**{f"{alvo}__isnull": True}) | ~Q(
+        **{f"{alvo}__in": existentes.annotate(chave=Cast("pk", TextField())).values("chave")}
+    )
+    o_retrato_traz_o_ano = Q(**{f"details__{linha.chave_do_ano}__isnull": False})
+    return (
+        Q(model_name=linha.modelo_da_trilha)
+        & _ano_do_retrato_nao_e_de_historico(linha, primeiro)
+        & (viva_do_corrente | (fora_da_tabela & o_retrato_traz_o_ano))
+    )
+
+
+def filtrar_linhas_do_dat(qs: QuerySet[AuditLog], user: UsuarioOuNulo) -> QuerySet[AuditLog]:
+    """`qs` sem as linhas de compra, registro, cadastro, ação e plano cujo ano é de histórico, para quem não é do histórico.
+
+    O ano de uma linha vem do retrato (`details`), quando o traz, e da linha viva da tabela (achada pelo id do retrato); a linha só
+    fica se NENHUMA das duas fontes é de histórico. Sem nenhuma (a compra ou o plano apagados, cujo retrato não leva o ano) a
+    linha fecha: a falta de dado nega. O retrato torto (texto, lista, número sem forma de ano) não derruba a trilha: nada é
+    convertido para número no banco, a forma que a conta não lê só não casa. Quem vê tudo (o superusuário, o DAT) e o
+    interruptor desligado recebem `qs` como veio, sem condição nova. SQL de tamanho fixo (subconsultas, nenhum `IN` por linha).
+    """
+    janela = janela_visivel(user)
+    if janela is None:
+        return qs
+    anotacoes: dict[str, Expression] = {}
+    condicoes: list[Q] = []
+    for linha in LINHAS_DO_DAT:
+        alvo = f"alvo_{linha.modelo_da_trilha.lower()}"
+        anotacoes[alvo] = _texto(linha.chave_do_id)
+        condicoes.append(_q_da_linha_do_dat(linha, user, janela.primeiro.year, alvo))
+    outras: Any = ~Q(model_name__in=MODELOS_DO_DAT_NA_TRILHA)
+    return qs.annotate(**anotacoes).filter(outras | reduce(or_, condicoes))

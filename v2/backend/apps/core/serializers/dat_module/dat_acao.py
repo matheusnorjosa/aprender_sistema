@@ -12,6 +12,7 @@ from __future__ import annotations
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATAcao
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 class DATAcaoSerializer(serializers.ModelSerializer["DATAcao"]):
@@ -72,6 +73,10 @@ class DATAcaoSerializer(serializers.ModelSerializer["DATAcao"]):
             "updated_at",
         ]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
+
+    def validate_ano(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava o ano de histórico (antes dos validadores de unicidade)."""
+        return ano_gravavel(self, value)
 
 
 class DATAcaoListSerializer(serializers.ModelSerializer["DATAcao"]):

@@ -11,12 +11,13 @@ Type-checked with Pyright (strict mode).
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from django.utils import timezone
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import Acompanhamento, Formacao, PlanoFormacoes, Prova
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 def _ano_vigente() -> int:
@@ -174,6 +175,10 @@ class PlanoFormacoesSerializer(serializers.ModelSerializer["PlanoFormacoes"]):
             "coordenadores",
             "coordenador_nome",
         ]
+
+    def validate_ano(self, value: int) -> int:
+        """Virada de ano: quem não é do histórico não grava o plano de ano de histórico (antes do validador de unicidade)."""
+        return cast("int", ano_gravavel(self, value))
 
     def create(self, validated_data: dict[str, Any]) -> PlanoFormacoes:
         """Create plano and initialize empty formacoes, acompanhamentos, provas."""

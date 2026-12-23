@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import AnonymousUser, Group
 from rest_framework.test import APIClient, APIRequestFactory
 
 import pytest
@@ -38,12 +38,14 @@ class TestLockOnWriteMixinBehavior:
     def test_locks_queryset_on_patch(self):
         view = DATCompraViewSet()
         view.request = APIRequestFactory().patch("/")
+        view.request.user = AnonymousUser()  # o `get_queryset` aplica o filtro de ano da virada, que lê o usuário
         qs = view.get_queryset()
         assert qs.query.select_for_update is True, "escrita deve travar a linha (select_for_update)"
 
     def test_no_lock_on_get(self):
         view = DATCompraViewSet()
         view.request = APIRequestFactory().get("/")
+        view.request.user = AnonymousUser()
         qs = view.get_queryset()
         assert qs.query.select_for_update is False, "leitura NÃO deve travar linha"
 

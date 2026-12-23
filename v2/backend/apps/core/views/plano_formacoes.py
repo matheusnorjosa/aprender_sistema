@@ -39,6 +39,8 @@ from apps.core.serializers import (
     ProvaSerializer,
 )
 from apps.core.services.audit import registrar_auditoria
+from apps.core.services.dat_historico import exigir_linha_gravavel
+from apps.core.services.visibilidade_ano import q_visivel_ano
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -109,6 +111,12 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
     ordering_fields = ["municipio__nome", "projeto__nome", "ch_anual", "created_at"]
     ordering = ["municipio__nome", "projeto__nome"]
 
+    def get_queryset(self):
+        """Virada de ano (PR 5a): quem não é do histórico vê só o plano do corrente, na lista, no detalhe, nas estatísticas
+        (as formações e as provas saem dos planos que a pessoa vê) e nas edições inline; o id de histórico dá o 404 de um id
+        que não existe."""
+        return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))
+
     def get_serializer_class(self):
         """Return appropriate serializer based on action."""
         if self.action == "list":
@@ -136,6 +144,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer: Any) -> None:
         """Set updated_by on update."""
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano)  # virada de ano: 404 da corrida
         serializer.save(updated_by=self.request.user)
 
     def perform_destroy(self, instance: PlanoFormacoes) -> None:
@@ -153,6 +162,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
           no MESMO `atomic()` (o `on_commit` só grava se o delete commitar, evitando
           trilha-fantasma).
         """
+        exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida, antes do 409
         realizadas = instance.formacoes.filter(realizada=True).count()
         if realizadas > 0:
             raise ConflictError(
@@ -348,6 +358,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
         Body: { data_formacao, carga_horaria, modalidade, realizada, ... }
         """
         plano = self.get_object()
+        exigir_linha_gravavel(request.user, plano.ano)  # virada de ano: 404 da corrida
 
         try:
             formacao = plano.formacoes.get(numero_formacao=int(numero))
@@ -382,6 +393,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
         Body: { data_acompanhamento, realizado, observacoes }
         """
         plano = self.get_object()
+        exigir_linha_gravavel(request.user, plano.ano)  # virada de ano: 404 da corrida
 
         try:
             acompanhamento = plano.acompanhamentos.get(tipo=tipo)
@@ -408,6 +420,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
         Body: { data_prova, realizada, observacoes }
         """
         plano = self.get_object()
+        exigir_linha_gravavel(request.user, plano.ano)  # virada de ano: 404 da corrida
 
         try:
             prova = plano.provas.get(numero_prova=int(numero))

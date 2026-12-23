@@ -5,21 +5,32 @@ Coordinator management serializers.
 Extracted from serializers/dat_module.py.
 """
 
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportAttributeAccessIssue=false, reportUntypedBaseClass=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportAttributeAccessIssue=false, reportUntypedBaseClass=false, reportUnknownParameterType=false, reportUnknownArgumentType=false
 
 from __future__ import annotations
 
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATCoordenador
+from apps.core.services.dat_historico import acoes_do_coordenador
+
+
+def _total_de_acoes(
+    serializer: serializers.BaseSerializer[DATCoordenador], coordenador: DATCoordenador, campo: str
+) -> int:
+    """Municípios ou projetos distintos das ações do coordenador que QUEM LÊ vê (virada de ano, PR 5a): o cartão não pode
+    contar a ação de histórico que a lista de alocações esconde. Sem `request` (a máquina) conta todas."""
+    request = serializer.context.get("request")
+    acoes = acoes_do_coordenador(coordenador, request.user if request else None, sem_usuario=request is None)
+    return acoes.values(campo).distinct().count()
 
 
 class DATCoordenadorSerializer(serializers.ModelSerializer["DATCoordenador"]):
     """Full serializer for DATCoordenador (CRUD)."""
 
     # Computed fields
-    total_municipios = serializers.IntegerField(read_only=True)
-    total_projetos = serializers.IntegerField(read_only=True)
+    total_municipios = serializers.SerializerMethodField()
+    total_projetos = serializers.SerializerMethodField()
 
     # Audit names
     created_by_nome = serializers.CharField(source="created_by.get_full_name", read_only=True)
@@ -50,6 +61,12 @@ class DATCoordenadorSerializer(serializers.ModelSerializer["DATCoordenador"]):
         ]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
 
+    def get_total_municipios(self, obj: DATCoordenador) -> int:
+        return _total_de_acoes(self, obj, "municipio")
+
+    def get_total_projetos(self, obj: DATCoordenador) -> int:
+        return _total_de_acoes(self, obj, "projeto")
+
 
 class DATCoordenadorOptionSerializer(serializers.ModelSerializer["DATCoordenador"]):
     """Minimal serializer for DATCoordenador (dropdowns)."""
@@ -62,8 +79,8 @@ class DATCoordenadorOptionSerializer(serializers.ModelSerializer["DATCoordenador
 class DATCoordenadorListSerializer(serializers.ModelSerializer["DATCoordenador"]):
     """List serializer for DATCoordenador (table view)."""
 
-    total_municipios = serializers.IntegerField(read_only=True)
-    total_projetos = serializers.IntegerField(read_only=True)
+    total_municipios = serializers.SerializerMethodField()
+    total_projetos = serializers.SerializerMethodField()
 
     class Meta:
         model = DATCoordenador
@@ -80,3 +97,9 @@ class DATCoordenadorListSerializer(serializers.ModelSerializer["DATCoordenador"]
             "total_municipios",
             "total_projetos",
         ]
+
+    def get_total_municipios(self, obj: DATCoordenador) -> int:
+        return _total_de_acoes(self, obj, "municipio")
+
+    def get_total_projetos(self, obj: DATCoordenador) -> int:
+        return _total_de_acoes(self, obj, "projeto")

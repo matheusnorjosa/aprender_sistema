@@ -14,6 +14,7 @@ from typing import Any
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATCompra
+from apps.core.serializers.ano_historico import ano_gravavel
 from apps.core.services.compra_elegibilidade import produto_cabe_na_compra
 
 
@@ -75,6 +76,10 @@ class DATCompraSerializer(serializers.ModelSerializer["DATCompra"]):
             "updated_at",
         ]
         read_only_fields = ["id", "created_by", "status_uso", "created_at", "updated_at"]
+
+    def validate_ano_uso(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava a compra de ano de histórico."""
+        return ano_gravavel(self, value, "ano_uso")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """M15-02 (#1632): invariantes de estoque/valor/coerência (SSOT de entrada).

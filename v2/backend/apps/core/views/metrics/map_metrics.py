@@ -31,7 +31,7 @@ from apps.core.services.solicitacao_projetos import (
     projetos_do_evento,
     q_tem_projeto,
 )
-from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_solicitacao
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_ano, q_visivel_solicitacao
 
 MAP_LIMIT_MAX = 1000
 VALID_STATUS_FILTERS = {"pendente", "aprovado", "reprovado"}
@@ -196,15 +196,20 @@ def _apply_filters_to_solicitacoes(
     return queryset
 
 
-def _pares_de_compra(filters: MapFilterValues) -> set[tuple[int, str, int]]:
+def _pares_de_compra(filters: MapFilterValues, user: UsuarioOuNulo) -> set[tuple[int, str, int]]:
     """(município, UF, projeto) com compra pela regra da criação (`services/compra_elegibilidade`).
 
     Decisão do dono (05/11/2026): conta a lista atual (`DATCompra` ativa com quantidade > 0), por par
     município × projeto. Com o filtro de projeto vale a família da coleção: o par é município × projeto
     filtrado, liberado por compra de qualquer projeto que o libere. O filtro de datas olha
     `data_compra`; a compra sem data fica de fora só quando há filtro de datas.
+
+    Virada de ano (PR 5a, decisão de Matheus de 23/12/2026): quem não é do histórico conta só as compras do corrente
+    (`q_visivel_ano` sobre o `ano_uso`, o mesmo recorte da lista de compras); o DAT e o superusuário contam todas. A REGRA da
+    compra (`_compras_validas` em `compra_elegibilidade`, que libera criar evento) segue lendo todos os anos: o filtro entra
+    aqui, na leitura para pessoas, e nunca lá.
     """
-    compras = _compras_validas()
+    compras = _compras_validas().filter(q_visivel_ano(user, "ano_uso"))
     if filters.projeto_id is not None:
         projeto = Projeto.objects.select_related("projeto_geral").filter(pk=filters.projeto_id).first()
         if projeto is None:
@@ -269,7 +274,7 @@ def metrics_map(request: Request) -> Response:
     limit = _parse_map_limit(request)
 
     queryset = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)
-    pares_de_compra = _pares_de_compra(filters)
+    pares_de_compra = _pares_de_compra(filters, request.user)
 
     # Agregações por município (com coordenadas)
     by_municipio_queryset = (

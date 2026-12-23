@@ -20,6 +20,7 @@ sources_of_truth:
   - v2/backend/apps/core/urls.py
   - v2/backend/apps/core/services/dat_cadastros_import.py
   - v2/backend/apps/core/services/dat_codigos.py
+  - v2/backend/apps/core/services/dat_historico.py
   - v2/backend/apps/core/services/dat_registro_split.py
   - v2/backend/apps/core/rbac/matrix.py
   - v2/backend/apps/core/rbac/policies.py
@@ -149,6 +150,16 @@ Notas: a composition OR do #1220 vale só para Coordenador/Ação. Em Compras, a
 - Issues #1222/#1233 (Epic 4.2.b1) — `pendencias` é operacional; `dashboard` agregado fica restrito (Diretoria); cada action mapeada para Policy nomeada de Compras.
 - PR #1361 — `stats_qs = qs.order_by()` antes de `values_list().annotate(Count())` para evitar fragmentação de GROUP BY (aplicado a todos os `stats` do módulo).
 - Pipeline export-contract — `dat_acao` + `plano_formacao` no importer com handler de apply dedicado (NK `(municipio, projeto, ano)`; ano DECLARADO no plano_formacao, derivado de data no dat_acao); ver [export-contract](../../../backend/apps/core/services/export_contract_importer.py).
+
+## Virada de ano (desligada; PR 5a de 7)
+
+Compra, registro, cadastro, ação e plano de formações leem e escrevem pelo filtro de ano (`q_visivel_ano`: a compra pelo `ano_uso`, os demais pelo `ano`;
+ano nulo sempre visível). Só o superusuário e o DAT veem e escrevem o ano de histórico; o Controle e os demais veem o corrente e levam, para o id de
+histórico, o mesmo 404 de um id que não existe; criar ou levar o ano para o histórico é recusado no validador do campo do ano
+(`historico_so_o_dat_grava`). Interruptor desligado, tudo como hoje. O contrato inteiro (tabela de superfícies, trilha de auditoria, mapa de compras,
+pendência de compra em aberto, limites) está em [`virada-de-ano.spec.md`](./virada-de-ano.spec.md), seção "DAT"; o código, em
+[`services/dat_historico.py`](../../../backend/apps/core/services/dat_historico.py) e
+[`serializers/ano_historico.py`](../../../backend/apps/core/serializers/ano_historico.py).
 
 ## Testes que cobrem
 

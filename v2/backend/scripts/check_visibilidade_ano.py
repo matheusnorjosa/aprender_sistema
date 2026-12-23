@@ -23,8 +23,9 @@ Rótulos:
   regra:    regra de domínio (choque, compra, aprovação). Fica.
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
-            telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10: restam os `pendente` do PR 5 e a trilha do painel de qualidade, que
-            espera a decisão de Matheus.)
+            telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10; o PR 5a, das compras,
+            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa: restam os `pendente` do
+            PR 5b (Relacionamento), a trilha do painel de qualidade e a pendência de compra, que esperam a decisão de Matheus.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -47,7 +48,9 @@ Só os `q_visivel_*` (e as funções de escopo vivas) cobrem: `ano_vigente()`, `
 nomes do módulo não filtram nada.
 
 Limites declarados: só enxerga `Modelo.objects` (também `_default_manager`, `_base_manager`, apelido de import e
-`modulo.Modelo.objects`), não o manager reverso (`municipio.solicitacoes`) nem o `apps.get_model`. A regra da variável
+`modulo.Modelo.objects`) e as funções de `LEITORES_INDIRETOS` (`_compras_validas()`, que devolve `DATCompra.objects.filter(...)`
+e que o mapa de compras lê), não o manager reverso (`municipio.solicitacoes`, `coordenador.dat_acoes`: o teste de comportamento
+protege essa leitura) nem o `apps.get_model`. A regra da variável
 não vê o uso ANTES do filtro: em `qs = X.objects.all(); n = qs.count(); qs = qs.filter(q_visivel_...(u))` o `count`
 vaza e a leitura passa como coberta. A chave "arquivo::função::Modelo" distingue a 2ª leitura da mesma função com o
 sufixo `#2`, `#3`, que é POSICIONAL (a ordem no arquivo): ao reclassificar as entradas de uma função, o rótulo
@@ -81,18 +84,14 @@ MODELOS_COM_ANO: tuple[str, ...] = (
 # dela são regra de aprovação, PA-02).
 MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
 # `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas filtra só as linhas de
-# evento (`model_name="Solicitacao"`). As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha
-# (o Controle) com a data e os dados do ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem
-# estender o escopo a um modelo tira o nome daqui (o teste reprova a lista e o escopo discordando).
+# evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3) e de compra, registro, cadastro, ação e plano (PR 5a).
+# As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha (o Controle) com a data e os dados do
+# ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem estender o escopo a um modelo tira o
+# nome daqui (o teste reprova a lista e o escopo discordando).
 TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {
-    "DATCompra": "PR 5",
-    "DATAcao": "PR 5",
-    "DATRegistro": "PR 5",
-    "DATCadastro": "PR 5",
-    "PlanoFormacoes": "PR 5",
-    "CicloAcoes": "PR 5",
-    "AcaoInstancia": "PR 5",
-    "Demanda": "PR 5",
+    "CicloAcoes": "PR 5b",
+    "AcaoInstancia": "PR 5b",
+    "Demanda": "PR 5b",
 }
 ROTULOS: frozenset[str] = frozenset({"maquina", "regra", "pendente"})
 # Os serviços de leitura para pessoas, além de `views*.py`, `views/**` e `views_gcal/**` (map_metrics,
@@ -120,6 +119,11 @@ ESCOPOS_FORA_DO_ARQUIVO: dict[str, str] = {
     "_apply_common_filters": "views_gcal/helpers.py",
     "_apply_filters_to_solicitacoes": "views/metrics/map_metrics.py",
 }
+# Funções que devolvem o queryset de um modelo com ano (nome da função -> modelo): a chamada vale como `Modelo.objects`, com a mesma
+# cadeia, a mesma cobertura e a mesma chave. `_compras_validas()` (a regra da compra, `compra_elegibilidade.py`) é o `DATCompra`
+# ativo e com quantidade; a regra a lê de TODOS os anos (arquivo fora da varredura), e o mapa de compras, que é leitura para
+# pessoas, lê por ela e cobre com `q_visivel_ano`.
+LEITORES_INDIRETOS: dict[str, str] = {"_compras_validas": "DATCompra"}
 GERENCIADORES: frozenset[str] = frozenset({"objects", "_default_manager", "_base_manager"})
 ESCRITAS: frozenset[str] = frozenset(
     {"create", "bulk_create", "bulk_update", "update", "delete", "get_or_create", "update_or_create"}
@@ -159,6 +163,12 @@ _TRILHA_DE_PAINEL = (
     "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
     "evento de histórico. Cobrir muda o que o número quer dizer: espera a decisão de Matheus (pergunta no PR 4)"
 )
+_PENDENCIA_DE_COMPRA = (
+    'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '
+    'decisão"); as compras do par já saem de `get_queryset`, só as que a pessoa vê (PR 5a). Cobrir o evento muda o que a '
+    "pendência quer dizer (o par só com evento de histórico passaria a pendente para o Controle e não para o DAT): espera a "
+    "decisão de Matheus"
+)
 _SEMENTE_DA_DIRETORIA = (
     "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
     "filtro desde o PR 2"
@@ -176,12 +186,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("pendente", _SEMENTE),
     "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia": ("pendente", _SEMENTE),
     "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes": ("pendente", _SEMENTE),
-    "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCadastroViewSet.get_queryset::DATCadastro": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _SEMENTE),
-    "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes": ("pendente", _SEMENTE),
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
     "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
     "views/relacionamento.py::DemandaViewSet.resumo::Demanda": ("pendente", _SEMENTE),
@@ -190,7 +195,6 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/relacionamento_historico.py::historico_do_municipio::Demanda": ("pendente", _SEMENTE_DA_DIRETORIA),
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog": ("pendente", _TRILHA_DE_PAINEL),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
-    "views_options.py::_projetos_options_data::PlanoFormacoes": ("pendente", _SEMENTE),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog#2": ("regra", _TRILHA_DE_REGRA),
@@ -292,6 +296,15 @@ def _modelo_lido(no: ast.AST, modelos: dict[str, str]) -> str | None:
     return None
 
 
+def _modelo_lido_por_funcao(no: ast.AST) -> str | None:
+    """`_compras_validas()` (ou `modulo._compras_validas()`): o modelo cujo queryset a função devolve, ou `None`."""
+    if not isinstance(no, ast.Call):
+        return None
+    func = no.func
+    nome = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+    return LEITORES_INDIRETOS.get(nome) if nome else None
+
+
 def _cadeia(no: ast.AST, pais: dict[ast.AST, ast.AST]) -> tuple[ast.AST, set[str]]:
     """Sobe de `Modelo.objects` pela cadeia de métodos: (o topo da cadeia, os nomes dos métodos chamados)."""
     metodos: set[str] = set()
@@ -355,8 +368,8 @@ def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset
     pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
     achadas: list[tuple[int, int, str]] = []
     for no in ast.walk(arvore):
-        modelo = _modelo_lido(no, modelos)
-        if modelo is None or not isinstance(no, ast.Attribute):
+        modelo = _modelo_lido(no, modelos) or _modelo_lido_por_funcao(no)
+        if modelo is None or not isinstance(no, (ast.Attribute, ast.Call)):
             continue
         topo, metodos = _cadeia(no, pais)
         if metodos & ESCRITAS:

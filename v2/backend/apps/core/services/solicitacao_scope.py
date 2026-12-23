@@ -78,7 +78,7 @@ from apps.core.services.evento_sem_projeto import CAPACIDADE as CAPACIDADE_SEM_P
 from apps.core.services.evento_sem_projeto import gerencia_do_evento_id, q_gerencia_do_evento_in, sem_projeto
 from apps.core.services.rbac_permissions import gerencias_com_capacidade, get_user_functional_permissions
 from apps.core.services.solicitacao_exclusao import esta_no_google
-from apps.core.services.trilha_agenda import filtrar_linhas_da_agenda
+from apps.core.services.trilha_agenda import filtrar_linhas_da_agenda, filtrar_linhas_do_dat
 from apps.core.services.visibilidade_ano import (
     historico_so_leitura_em_lote,
     q_visivel_solicitacao,
@@ -172,10 +172,11 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     evento. O evento dela é o `details.solicitacao_id` (ou o `id` do retrato da exclusão). Fica a linha cujo evento: existe e
     `user` o vê (o mesmo `q_visivel_solicitacao`), ou já foi apagado e era do ano corrente (o retrato da exclusão). Linha de
     evento que não se liga a um desses (de histórico, sem id, ou de evento que não se acha) some: a falta de dado nega. As
-    linhas de bloqueio e de deslocamento (PR 3) saem pela janela do retrato, comparada no banco (`trilha_agenda`). As linhas dos
-    outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: compra, registro, cadastro, ação, plano, ciclo e demanda
-    ainda aparecem ao Controle com a data do ano que some (o PR 5 estende este escopo; a lista está em
-    `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT) e
+    linhas de bloqueio e de deslocamento (PR 3) saem pela janela do retrato, comparada no banco (`trilha_agenda`). As de compra,
+    registro, cadastro, ação e plano (PR 5a) saem pelo ano do retrato e da linha viva (`trilha_agenda.filtrar_linhas_do_dat`). As linhas
+    dos outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: ciclo, instância de ação e demanda ainda aparecem ao
+    Controle com a data do ano que some (o PR 5b estende este escopo; a lista está em `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em
+    `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT) e
     o interruptor desligado recebem a trilha inteira.
     """
     if ve_historico(user):
@@ -188,7 +189,8 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     do_corrente = Q(evento_alvo__in=visiveis.values("chave")) | Q(evento_alvo__in=_ids_dos_apagados_do_corrente(user))
     do_evento = qs.annotate(evento_alvo=id_do_evento).filter(~Q(model_name="Solicitacao") | do_corrente)
     # PR 3: bloqueio e deslocamento pela janela do retrato, comparada no banco (nenhuma linha vai para o Python).
-    return filtrar_linhas_da_agenda(do_evento, user)
+    # PR 5a: compra, registro, cadastro, ação e plano pelo ano do retrato e da linha viva, também no banco.
+    return filtrar_linhas_do_dat(filtrar_linhas_da_agenda(do_evento, user), user)
 
 
 def scope_solicitacoes(qs: QuerySet, user: Any) -> QuerySet:

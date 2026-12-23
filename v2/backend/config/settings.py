@@ -767,6 +767,11 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "task": "apps.core.tasks.purge_old_audit_logs",
         "schedule": crontab(hour=4, minute=0, day_of_week=0),
     },
+    # Retencao LGPD: nome do visitante da Expedicao some um ano depois da visita. Diaria, 03:30.
+    "apagar-nomes-de-visitantes-diaria": {
+        "task": "apps.core.tasks.apagar_nomes_de_visitantes",
+        "schedule": crontab(hour=3, minute=30),
+    },
     # Cópia Google → Sistema: SEMPRE registrada; quem liga é `GCalCopiaCursor.ativo` (desligada,
     # a task devolve SKIPPED sem montar o cliente). Expira antes da próxima para não empilhar.
     "gcal-copia-google": {

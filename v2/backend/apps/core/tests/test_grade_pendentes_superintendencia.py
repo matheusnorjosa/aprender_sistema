@@ -351,6 +351,7 @@ class TestAcessoECache:
 
     def test_toda_a_equipe_com_acesso_le_a_mesma_grade_em_cache_por_gerencia(self, c):
         from apps.core.services.config_service import parametros_disponibilidade
+        from apps.core.services.visibilidade_ano import impressao_visibilidade
         from apps.core.utils.cache_utils import get_monthly_cache_version
         from apps.core.views_availability_monthly import chave_cache_grade
 
@@ -368,6 +369,8 @@ class TestAcessoECache:
             sector=None,
             q=None,
             teto=parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"],
+            visibilidade=impressao_visibilidade(c["gerente"]),
+            mes_visivel=True,
         )
         assert cache.get(chave) == da_gerente  # a chave é da gerência, não de quem pede
         assert _grade(c, quem=coord) == da_gerente
@@ -428,7 +431,17 @@ class TestAcessoECache:
     def test_a_grade_da_superintendencia_e_a_de_outra_gerencia_nao_dividem_a_chave(self, c):
         from apps.core.views_availability_monthly import chave_cache_grade
 
-        base = {"monthly_ver": 0, "year": ANO, "month": MES, "role": "FORMADOR", "sector": None, "q": None, "teto": 8}
+        base = {
+            "monthly_ver": 0,
+            "year": ANO,
+            "month": MES,
+            "role": "FORMADOR",
+            "sector": None,
+            "q": None,
+            "teto": 8,
+            "visibilidade": "historico:2026:fechado",
+            "mes_visivel": True,
+        }
         assert chave_cache_grade(**base, escopo=f"gerencia:{c['g'].id}") != chave_cache_grade(
             **base, escopo=f"gerencia:{c['outra'].id}"
         )

@@ -59,6 +59,9 @@ from .rbac.policies import (
     vinculos_alvo_deslocamento,
 )
 from .serializers import DeslocamentoSerializer, UsuarioOptionSerializer
+from .services.agenda_historico import exigir_registro_gravavel
+from .services.solicitacao_historico import exigir_data_gravavel
+from .services.visibilidade_ano import q_visivel_data
 from .utils.net import get_client_ip
 from .views_options import formadores_do_setor
 
@@ -211,6 +214,10 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             )
             queryset = queryset.filter(Q(usuario=user) | Exists(vinculo_vigente))
 
+        # Virada de ano (PR 3): quem não é do histórico vê só o deslocamento corrente, também nas ações de escrita (o id de
+        # histórico dá o 404 de um id que não existe). É um AND: o ano só tira, nunca dá alcance. Data simples, sem fuso.
+        queryset = queryset.filter(q_visivel_data(user, "start_date", "end_date"))
+
         # Filter by usuario_id
         usuario_id = self.request.query_params.get("usuario_id")
         if usuario_id:
@@ -299,6 +306,13 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         """
         request_user = self.request.user
         target = serializer.validated_data.get("usuario")
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        exigir_data_gravavel(
+            request_user,
+            serializer.validated_data["start_date"],
+            serializer.validated_data["end_date"],
+            campo="start_date",
+        )
 
         # Anti-IDOR: delegação (alvo != próprio) exige capability explícita.
         if target is None or target.id == request_user.id:
@@ -330,10 +344,19 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
           new_values. A troca de `usuario` é um campo do diff (ids de antes e de depois) e basta para gravar.
         """
         instance = self.get_object()
+        # Virada de ano: a data lida (o corte pode ter passado desde o `get_object`: 404) e a de depois da edição (levar a
+        # data para dentro do histórico: 400).
+        exigir_registro_gravavel(self.request.user, instance.start_date, instance.end_date)
 
         # #1454 (audit 2026-07-10): editar viagem de outro exige delegação, mesmo
         # que o escopo de leitura entregue o registro do colega.
         self._ensure_owner_or_delegate(instance)
+        exigir_data_gravavel(
+            self.request.user,
+            serializer.validated_data.get("start_date", instance.start_date),
+            serializer.validated_data.get("end_date", instance.end_date),
+            campo="start_date",
+        )
 
         # #1454: bloqueia reatribuição do dono para terceiro sem delegação.
         request_user = self.request.user
@@ -393,6 +416,8 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         - action: DELETE_DESLOCAMENTO
         - details: `_detalhes_do_deslocamento` (as mesmas chaves de criar e editar)
         """
+        # Virada de ano: a data lida (o corte pode ter passado desde o `get_object`): 404.
+        exigir_registro_gravavel(self.request.user, instance.start_date, instance.end_date)
         # #1454 (audit 2026-07-10): só o dono (ou delegado) remove a viagem.
         self._ensure_owner_or_delegate(instance)
 

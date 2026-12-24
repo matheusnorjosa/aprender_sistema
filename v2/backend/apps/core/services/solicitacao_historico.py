@@ -16,11 +16,13 @@ de histórico; os demais, o Controle inclusive, não o veem (decisão de 22/12/2
 O predicado é um só (`visibilidade_ano.historico_so_leitura`, em Python, para valer também para o que ainda não foi
 salvo).
 
-A checagem de agenda (RD-01) lê todos os anos e continua barrando, mas não CONTA o evento de histórico a quem não é do
-histórico: `ocultar_historico` troca o texto e tira o `ref_id` (o `#id`, o projeto e a cidade viriam junto) e, no aviso, o
-`caso` (diz se o evento escondido é online ou da mesma cidade). Vale para a consulta (`check`, `check-many`) e para a
-recusa de criar, editar, aprovar e criar em lote (`solicitacao_availability.raise_if_blocked`): a sobreposição direta com o
-histórico ocorre quando o evento novo cruza a virada ou o de histórico tem vários dias.
+A checagem de agenda (RD-01 a RD-03) lê todos os anos e continua barrando, mas não CONTA o evento nem o bloqueio de
+histórico a quem não é do histórico: `ocultar_historico` troca o texto e tira o `ref_id` (o `#id`, o projeto e a cidade
+viriam junto; no bloqueio, o horário dele) e, no aviso, o `caso` (diz se o evento escondido é online ou da mesma cidade).
+Vale para a consulta (`check`, `check-many`) e para a recusa de criar, editar, aprovar e criar em lote
+(`solicitacao_availability.raise_if_blocked`): a sobreposição direta com o histórico ocorre quando o evento novo cruza a
+virada ou o de histórico tem vários dias. Os conflitos T e P (bloqueio, PR 3) entram na mesma máscara; o `ref_id` deles é de
+outra tabela, e por isso o que se esconde é o par (origem, id).
 
 Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 """
@@ -35,11 +37,12 @@ from typing import TypeVar
 from django.http import Http404
 
 from apps.core.exceptions import ValidationAPIError
-from apps.core.models import Solicitacao
+from apps.core.models import AvailabilityBlock, Solicitacao
 from apps.core.services.availability_service import Aviso, Conflict
 from apps.core.services.visibilidade_ano import (
     UsuarioOuNulo,
     historico_so_leitura,
+    q_visivel_datado,
     q_visivel_solicitacao,
     ve_historico,
 )
@@ -47,12 +50,18 @@ from apps.core.services.visibilidade_ano import (
 _C = TypeVar("_C", bound=Conflict)
 
 # Os códigos de conflito que apontam para um EVENTO (`ref_id` é de `Solicitacao`): X sobreposição, D folga de deslocamento
-# e C aviso de choque. T e P são de bloqueio: o `ref_id` deles é de outra tabela e não se confere aqui.
+# e C aviso de choque. T e P (PR 3) apontam para um BLOQUEIO (`ref_id` é de `AvailabilityBlock`, outra tabela: o número de
+# um não é o do outro, por isso `ids_de_historico` guarda a origem junto do id).
 CODIGOS_DE_EVENTO = frozenset({"X", "D", "C"})
+CODIGOS_DE_BLOQUEIO = frozenset({"T", "P"})
+ORIGEM_EVENTO = "evento"
+ORIGEM_BLOQUEIO = "bloqueio"
 TEXTOS_DO_HISTORICO = {
     "X": "Já há um compromisso aprovado nesse horário.",
     "D": "Já há um compromisso aprovado perto desse horário, e o intervalo entre cidades é curto demais.",
     "C": "Já há um compromisso aprovado nesse horário.",
+    "T": "Já há um bloqueio nesse horário.",
+    "P": "Já há um bloqueio nesse horário.",
 }
 
 CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
@@ -70,36 +79,59 @@ def exigir_evento_gravavel(user: UsuarioOuNulo, evento: Solicitacao) -> None:
 
 
 def exigir_data_gravavel(
-    user: UsuarioOuNulo, inicio: date | datetime | None, fim: date | datetime | None = None
+    user: UsuarioOuNulo, inicio: date | datetime | None, fim: date | datetime | None = None, *, campo: str = "inicio"
 ) -> None:
-    """Erro de validação no `inicio` se criar o evento (ou levá-lo) para `inicio`/`fim` é escrever em histórico.
+    """Erro de validação em `campo` se criar o registro (ou levá-lo) para `inicio`/`fim` é escrever em histórico.
 
-    Quem chama passa o valor DEPOIS da mudança: na criação o que veio, na edição o que veio ou o que já estava.
+    Quem chama passa o valor DEPOIS da mudança: na criação o que veio, na edição o que veio ou o que já estava. `campo` é o
+    nome da data no corpo (`inicio` no evento e no bloqueio, `start_date` no deslocamento).
     """
     if historico_so_leitura(user, inicio, fim):
-        raise ValidationAPIError(message=MENSAGEM_SO_O_DAT_GRAVA, field="inicio", code=CODIGO_SO_O_DAT_GRAVA)
+        raise ValidationAPIError(message=MENSAGEM_SO_O_DAT_GRAVA, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
 
 
-def ids_de_historico(user: UsuarioOuNulo, itens: Iterable[Conflict]) -> set[int]:
-    """Os ids dos eventos que `itens` citam e são de histórico para `user` (que não os vê). Uma consulta, só sobre os citados.
+type Escondidos = frozenset[tuple[str, int]]
 
-    Quem é do histórico, e o interruptor desligado, não escondem nada: sem consulta.
+
+def _origem(code: str) -> str | None:
+    """De qual tabela é o `ref_id` do conflito: o número de um bloqueio e o de um evento podem ser iguais."""
+    if code in CODIGOS_DE_EVENTO:
+        return ORIGEM_EVENTO
+    return ORIGEM_BLOQUEIO if code in CODIGOS_DE_BLOQUEIO else None
+
+
+def ids_de_historico(user: UsuarioOuNulo, itens: Iterable[Conflict]) -> Escondidos:
+    """Os eventos e os bloqueios que `itens` citam e são de histórico para `user` (que não os vê), como `(origem, id)`.
+
+    Uma consulta por tabela, só sobre os citados (nenhuma se não há citado dela). Quem é do histórico, e o interruptor
+    desligado, não escondem nada: sem consulta.
     """
     if ve_historico(user):
-        return set()
-    citados = {i.ref_id for i in itens if i.code in CODIGOS_DE_EVENTO and i.ref_id is not None}
-    if not citados:
-        return set()
-    return set(
-        Solicitacao.objects.filter(pk__in=citados).exclude(q_visivel_solicitacao(user)).values_list("pk", flat=True)
-    )
+        return frozenset()
+    citados: dict[str, set[int]] = {ORIGEM_EVENTO: set(), ORIGEM_BLOQUEIO: set()}
+    for item in itens:
+        origem = _origem(item.code)
+        if origem is not None and item.ref_id is not None:
+            citados[origem].add(item.ref_id)
+    escondidos: set[tuple[str, int]] = set()
+    if citados[ORIGEM_EVENTO]:
+        eventos = Solicitacao.objects.filter(pk__in=citados[ORIGEM_EVENTO]).exclude(q_visivel_solicitacao(user))
+        escondidos |= {(ORIGEM_EVENTO, pk) for pk in eventos.values_list("pk", flat=True)}
+    if citados[ORIGEM_BLOQUEIO]:
+        bloqueios = AvailabilityBlock.objects.filter(pk__in=citados[ORIGEM_BLOQUEIO]).exclude(
+            q_visivel_datado(user, "inicio", "fim")
+        )
+        escondidos |= {(ORIGEM_BLOQUEIO, pk) for pk in bloqueios.values_list("pk", flat=True)}
+    return frozenset(escondidos)
 
 
-def sem_o_historico(item: _C, escondidos: set[int]) -> _C:
-    """`item` sem o texto, o `ref_id` e, no aviso, o `caso` do evento de histórico; o próprio `item` se ele não cita um dos
-    `escondidos` (os de `ids_de_historico`). Devolve uma CÓPIA: o original segue com o dado real, que a confirmação grava.
+def sem_o_historico(item: _C, escondidos: Escondidos) -> _C:
+    """`item` sem o texto, o `ref_id` e, no aviso, o `caso` do evento ou do bloqueio de histórico; o próprio `item` se ele não
+    cita um dos `escondidos` (os de `ids_de_historico`). Devolve uma CÓPIA: o original segue com o dado real, que a
+    confirmação grava.
     """
-    if item.code not in CODIGOS_DE_EVENTO or item.ref_id not in escondidos:
+    origem = _origem(item.code)
+    if origem is None or item.ref_id is None or (origem, item.ref_id) not in escondidos:
         return item
     mascarado = replace(item, detail=TEXTOS_DO_HISTORICO[item.code], ref_id=None)
     if isinstance(mascarado, Aviso):

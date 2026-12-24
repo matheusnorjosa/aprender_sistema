@@ -28,6 +28,7 @@ pessoais).
 
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from functools import reduce
@@ -57,6 +58,12 @@ from apps.core.services.availability_service import (
 )
 from apps.core.services.horas_formacao import horas_formacao
 from apps.core.services.solicitacao_projetos import q_tem_projeto
+from apps.core.services.visibilidade_ano import (
+    UsuarioOuNulo,
+    q_visivel_data,
+    q_visivel_datado,
+    q_visivel_solicitacao,
+)
 from apps.core.types import UserId
 
 
@@ -69,6 +76,7 @@ def build_monthly_grid(
     sector: str | None = None,
     q: str | None = None,
     allowed_user_ids: list[UserId] | None = None,
+    para: UsuarioOuNulo = None,
 ) -> dict[str, Any]:
     """
     Compõe grade mensal de disponibilidade por pessoa (role).
@@ -88,6 +96,9 @@ def build_monthly_grid(
             dígito (acha "Conceição" por "conceicao" sem virar oráculo de CPF). Só filtra as
             linhas: a CH de quem sobra é a mesma.
         allowed_user_ids: Lista de IDs de usuários permitidos (None = todos)
+        para: quem VÊ a grade (virada de ano, PR 3). Com ele (e o interruptor ligado), o evento, o bloqueio e o deslocamento
+            de histórico que ele não vê saem da grade, das pessoas listadas por participação e da CH. Sem `para` nada é
+            filtrado: é a máquina (o `bench_monthly_grid`) e o de hoje. A trava do MÊS é da view (`mes_visivel`).
 
     Returns:
         {
@@ -138,6 +149,10 @@ def build_monthly_grid(
                 solicitacao__status="aprovado",
                 solicitacao__projeto__fluxo="SUPER",
             ).exclude(cancelado_confirmado_q("solicitacao__"))
+            if para is not None:  # a pessoa que só atuou em evento de histórico não entra por causa dele
+                formadores_super = formadores_super.filter(
+                    q_visivel_datado(para, "solicitacao__inicio", "solicitacao__fim")
+                )
             da_tabela |= Q(
                 gerencia__nome=GERENCIA_APROVADORA_NOME,
                 papel__in=("GERENTE", "APOIO"),
@@ -154,6 +169,10 @@ def build_monthly_grid(
             role__in=(role, Participation.Role.COORD_ACOMPANHA) if role == "COORDENADOR" else (role,)
         )
         participations_qs = participations_qs.filter(solicitacao__projeto__fluxo="SUPER")
+        if para is not None:  # a pessoa que só atuou em evento de histórico não entra por causa dele
+            participations_qs = participations_qs.filter(
+                q_visivel_datado(para, "solicitacao__inicio", "solicitacao__fim")
+            )
 
         user_ids = list(set(participations_qs.values_list("usuario_id", flat=True)))
 
@@ -173,7 +192,7 @@ def build_monthly_grid(
     # sai dos dias dele.
     ch_month_by_user: dict[int, float] = {}
     ch_year_by_user: dict[int, float] = {}
-    horas = horas_formacao(user_ids, de=year_start, ate=year_end)
+    horas = horas_formacao(user_ids, de=year_start, ate=year_end, para=para)
     for uid, ch in horas.items():
         ch_year_by_user[uid] = round(ch.total, 2)
         ch_month_by_user[uid] = round(sum(h for dia, h in ch.por_dia.items() if dia.month == month), 2)
@@ -214,6 +233,8 @@ def build_monthly_grid(
         # O evento cancelado na agenda (CON-08 B) não vai acontecer: não marca o dia (decisão do dono, 24/11/2026).
         cancelado_confirmado_q()
     )
+    if para is not None:  # virada de ano: o evento de histórico que `para` não vê não marca o dia nem entra no detalhe
+        events_q = events_q.filter(q_visivel_solicitacao(para))
 
     if sector and sector.strip():
         events_q = events_q.filter(q_tem_projeto(nome__iexact=sector.strip()))
@@ -256,23 +277,25 @@ def build_monthly_grid(
             event_to_users[event.id].add(ocupante.pk)
 
     # 3. Bloqueios aprovados
-    blocks = list(
-        AvailabilityBlock.objects.filter(
-            status="aprovado",
-            usuario_id__in=user_ids,
-            inicio__lt=month_end,
-            fim__gt=month_start,
-        ).select_related("usuario")
-    )
+    blocks_q = AvailabilityBlock.objects.filter(
+        status="aprovado",
+        usuario_id__in=user_ids,
+        inicio__lt=month_end,
+        fim__gt=month_start,
+    ).select_related("usuario")
+    if para is not None:  # virada de ano: o bloqueio de histórico que `para` não vê não marca o dia
+        blocks_q = blocks_q.filter(q_visivel_datado(para, "inicio", "fim"))
+    blocks = list(blocks_q)
 
     # 3.5. Deslocamentos do mês
-    deslocamentos = list(
-        Deslocamento.objects.filter(
-            usuario_id__in=user_ids,
-            start_date__lte=last_day,
-            end_date__gte=first_day,
-        ).select_related("usuario")
-    )
+    deslocamentos_q = Deslocamento.objects.filter(
+        usuario_id__in=user_ids,
+        start_date__lte=last_day,
+        end_date__gte=first_day,
+    ).select_related("usuario")
+    if para is not None:  # virada de ano: o deslocamento de histórico que `para` não vê não marca o dia
+        deslocamentos_q = deslocamentos_q.filter(q_visivel_data(para, "start_date", "end_date"))
+    deslocamentos = list(deslocamentos_q)
 
     # 4. Acumuladores — dicts flat, chaveados por (uid, day_num). Cheaper
     # than triple-nested dict access, especially on hot paths (#777 phase 2).
@@ -430,6 +453,17 @@ def build_monthly_grid(
         "details_index": details_index,
         "pendentes": pendentes,
     }
+
+
+AVISO_MES_DO_HISTORICO = "Mês do histórico"
+
+
+def grade_do_mes_de_historico(year: int, month: int) -> dict[str, Any]:
+    """A grade de um mês que quem pede não vê (virada de ano, `mes_visivel`): os dias e a legenda, sem linha nenhuma, com o aviso.
+
+    Não consulta o banco: o mês de histórico não monta pessoa, evento, bloqueio nem deslocamento.
+    """
+    return {**_grade_vazia(calendar.monthrange(year, month)[1]), "aviso": AVISO_MES_DO_HISTORICO}
 
 
 def _grade_vazia(days_in_month: int, com_pendentes: bool = False) -> dict[str, Any]:

@@ -20,7 +20,7 @@ Permissões (Bug 1 fix pós RBAC Access Policy Realignment, 2026-04-27):
 
 Cache Redis 5 minutos por (year, month, role, escopo, sector, q, teto de horas, visibilidade por ano).
 
-Virada de ano (PR 3): o mês de histórico dá a grade vazia com `aviso` (só o DAT e o superusuário o abrem), e cada linha
+Virada de ano (PR 3): o mês de histórico dá a grade vazia com `aviso` (só o DAT e o superusuário o abrem, com a chave de reserva ligada), e cada linha
 (evento, bloqueio, deslocamento) passa pelo filtro de ano de quem pede.
 """
 

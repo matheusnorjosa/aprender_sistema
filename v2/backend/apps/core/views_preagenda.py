@@ -40,7 +40,7 @@ class PreAgendaListView(generics.ListAPIView):
     def get_queryset(self) -> QuerySet[Solicitacao]:
         """Retorna apenas solicitações aprovadas, com filtros opcionais."""
         queryset: QuerySet[Solicitacao] = (
-            # Virada de ano: o Controle não vê o histórico (só o superusuário e o DAT veem).
+            # Virada de ano: o Controle não vê o histórico (só o superusuário e o DAT veem, com a chave de reserva ligada).
             Solicitacao.objects.filter(q_visivel_solicitacao(self.request.user), status="aprovado")
             .select_related(
                 "usuario",

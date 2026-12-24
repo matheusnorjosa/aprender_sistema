@@ -170,7 +170,7 @@ class GCalPublishBatchView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações
-        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem, com a chave de reserva ligada) é inexistente.
         solicitacoes = Solicitacao.objects.filter(
             q_visivel_solicitacao(request.user), id__in=solicitacao_ids
         ).select_related("projeto", "projeto_2", "projeto_3", "municipio", "tipo_evento")
@@ -315,7 +315,7 @@ class GCalBatchReapplyView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações (com o tipo: o `motivo_nao_publicavel` lê, CON-09)
-        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem, com a chave de reserva ligada) é inexistente.
         solicitacoes = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), id__in=ids).select_related(
             "tipo_evento"
         )
@@ -454,7 +454,7 @@ class GCalBatchResyncView(APIView):
             return Response({"detail": "Limite de 500 IDs por requisição"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Buscar solicitações (com o tipo: o `motivo_nao_publicavel` lê, CON-09)
-        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem) é inexistente.
+        # Virada de ano: o histórico que a pessoa não vê (só o superusuário e o DAT veem, com a chave de reserva ligada) é inexistente.
         solicitacoes = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), id__in=ids).select_related(
             "tipo_evento"
         )

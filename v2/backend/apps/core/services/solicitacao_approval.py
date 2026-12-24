@@ -563,7 +563,7 @@ def _build_batch_status_errors(ids: list[int], found_ids: set[int], user: Usuari
       - \"Status já é 'X'\" when record exists but is not pending
       - code `busy` when still pending but locked by another decision (`skip_locked` skipped it)
       - \"Solicitação não encontrada\" when record does not exist
-    - Virada de ano: o id que `user` não vê (evento de histórico, que só o superusuário e o DAT veem) é tratado como
+    - Virada de ano: o id que `user` não vê (evento de histórico, que só o superusuário e o DAT veem, com a chave de reserva ligada) é tratado como
       INEXISTENTE, com a mesma resposta (nunca "Status já é", nunca `busy`: nenhuma das duas existiria para quem não o vê).
     """
     status_by_id: dict[int, str] = dict(

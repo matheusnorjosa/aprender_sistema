@@ -25,7 +25,8 @@ Rótulos:
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
             telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10; o PR 5a, das compras,
             registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa: restam os `pendente` do
-            PR 5b (Relacionamento), a trilha do painel de qualidade e a pendência de compra, que esperam a decisão de Matheus.)
+            PR 5b (Relacionamento e ciclo de ações), a taxa de retrabalho do painel de qualidade (decidida em 23/12: a Diretoria vê
+            só o que enxerga; a implementação é do PR 5b) e a pendência de compra, que espera a decisão de Matheus.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -161,7 +162,8 @@ _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), n
 _TRILHA_DE_PAINEL = (
     "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano, "
     "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
-    "evento de histórico. Cobrir muda o que o número quer dizer: espera a decisão de Matheus (pergunta no PR 4)"
+    "evento de histórico. Decidido por Matheus em 23/12/2026 (a Diretoria vê só o que enxerga: 3 de 4 = 75%, não 8 de 4 = 200%); "
+    "a implementação é do PR 5b"
 )
 _PENDENCIA_DE_COMPRA = (
     'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '

@@ -398,6 +398,21 @@ def test_o_cache_das_opcoes_nao_mistura_o_dat_com_o_controle(ligada, gente, mund
         assert (serie.pk in ids) is (quem == "dat"), quem
 
 
+def test_a_invalidacao_dos_endpoints_estaticos_alcanca_a_chave_com_a_visibilidade(ligada, gente, mundo):
+    """A invalidação dos endpoints estáticos apaga `static_endpoint:*` por padrão de chave (o sinal do município, do projeto e do
+    tipo de evento): a chave nova, com o sufixo da visibilidade, é alcançada. Gravar o plano em si não invalida nada (vale o TTL
+    de 5 minutos, como na `main`); aqui a invalidação vem do município criado junto."""
+    from apps.core.models import PlanoFormacoes
+    from apps.core.tests.factories import MunicipioFactory, ProjetoFactory
+
+    serie = ProjetoFactory(eh_serie=True)
+    url = "/api/options/projetos/?exclude_kits=true"
+    c = cliente(gente.controle)
+    assert serie.pk not in {p["id"] for p in c.get(url).json()}  # aquece a chave do Controle
+    PlanoFormacoes.objects.create(municipio=MunicipioFactory(), projeto=serie, ano=2027, created_by=gente.dat)
+    assert serie.pk in {p["id"] for p in c.get(url).json()}
+
+
 def test_desligado_a_serie_com_plano_de_historico_fica_no_filtro(gente, mundo):
     serie = _serie_com_plano_so_de(gente, 2026)
     ids = {p["id"] for p in cliente(gente.controle).get("/api/options/projetos/?exclude_kits=true").json()}

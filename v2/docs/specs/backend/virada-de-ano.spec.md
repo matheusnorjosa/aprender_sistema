@@ -1,7 +1,7 @@
 ---
 title: Virada de ano (visibilidade por ano, núcleo)
 status: draft
-last_verified: 2026-12-23
+last_verified: 2026-12-24
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
   - v2/backend/apps/core/services/solicitacao_historico.py
@@ -251,7 +251,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     de linhas já filtradas). A revisão independente acrescentou a trilha de auditoria (`AuditLog`, nas views) e os dois serviços da Diretoria: a lista passou a **56 leituras**, 46 `pendente` (dos PRs 3, 4 e 5) e 10 `regra`; com o PR 4 ela tem **37**; com o PR 3, **27**: 17 `pendente` (do PR 5 e a trilha do painel de qualidade, que espera a decisão de Matheus) e 10 `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. O **PR 5a cobriu 6** (compra, registro, cadastro, ação, plano e as opções do Plano Anual) e a guarda passou a **ver** a leitura de
     compras do mapa (ver "Leitores indiretos" abaixo); a lista tem **21** leituras: 11 `pendente` (as 7 do Relacionamento e do ciclo de ações, do PR 5b; a
-    taxa de retrabalho e a pendência de compra, que esperam a decisão de Matheus; mais as 2 do histórico do município) e 10 `regra`. No PR 7, `pendente` sobrando só pode
+    taxa de retrabalho, decidida em 23/12 e a implementar no PR 5b, e a pendência de compra, que espera a decisão de Matheus; mais as 2 do histórico do município) e 10 `regra`. No PR 7, `pendente` sobrando só pode
     ligar se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
   - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
     demais nomes do módulo não filtram nada e não cobrem.
@@ -444,8 +444,9 @@ cursor do CSV, que não mudam o que o banco faz).
 
 - **Taxa de retrabalho** (`/api/metrics/team/quality/`). O denominador (`total`) passa a sair do recorte, mas o numerador conta
   os ids de evento das linhas `UPDATE` da trilha de auditoria **sem** o filtro. Ligado, a taxa pode passar de 100% e o
-  numerador inclui edições de evento de histórico. A leitura de `AuditLog` fica `pendente` na guarda até Matheus decidir se
-  a taxa entra no filtro de ano.
+  numerador inclui edições de evento de histórico. **Decidido em 23/12/2026** (ver "Decisões de Matheus de 23/12/2026"): a Diretoria vê só
+  o que enxerga (75%, não 200%) e o DAT e o superusuário seguem vendo tudo; a implementação é do PR 5b, e a leitura de `AuditLog` fica `pendente`
+  na guarda até lá.
 - **Contagem de compras do mapa** (`totals.compras`, `compras` por UF e por município). **Resolvida no PR 5a** (decisão de Matheus de
   23/12/2026): conta só as compras do corrente para quem não é do histórico (ver "DAT", abaixo).
 
@@ -511,7 +512,9 @@ delas é de histórico:
 
 Regra: o retrato **não** diz um ano de histórico (a chave não existe, o JSON é nulo, ou o ano é legível e não vem antes do primeiro ano visível) **e** (a
 linha viva existe e é do corrente, **ou** ela não existe mais e o retrato traz o ano). Sem nenhuma das duas fontes, a linha **fecha** (a falta de dado
-nega): a **exclusão de compra e a de plano** (a linha viva já não existe e o retrato não leva o ano) somem para o Controle; o DAT as lê. Acrescentar o
+nega): a **exclusão de compra e a de plano** (a linha viva já não existe e o retrato não leva o ano) somem para o Controle; o DAT as lê. **Todas** as linhas de uma compra ou de um plano
+apagado somem (a de criação, as de edição e a de exclusão), não só a de exclusão, porque nenhuma delas traz o ano: enquanto a compra existe, o ano dela vale
+para todas as linhas; apagada ela, nenhuma tem de onde tirar o ano. Acrescentar o
 ano ao retrato mudaria o conteúdo da trilha (e não seria igual à `main` desligado): fica para depois do PR 7, se Matheus quiser. A conta é no banco,
 sobre o texto do retrato (`COLLATE "C"`, quatro algarismos ASCII), com SQL de tamanho fixo (subconsultas, nenhum `IN` por linha) e nenhuma consulta nova.
 Ano ilegível (texto, decimal, sinal, cinco algarismos, lista, booleano) e retrato que não é um objeto **não casam com nada** e a linha fecha, sem derrubar

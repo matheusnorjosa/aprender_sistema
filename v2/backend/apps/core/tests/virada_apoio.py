@@ -36,13 +36,30 @@ def agora_utc(*args: int):
     return mock.patch("django.utils.timezone.now", return_value=datetime(*args, tzinfo=UTC))
 
 
-def gravar_config(*, ativo: bool = True, ano_fixado: Any = None, corte: Any = None) -> None:
+def gravar_config(
+    *, ativo: bool = True, ano_fixado: Any = None, corte: Any = None, historico_liberada: Any = True
+) -> None:
     """Uma linha só (`update_or_create`) e com `effective_at`: o `get_cfg` ordena por `-effective_at` e, no
-    Postgres, o NULL vem primeiro no decrescente. `corte` é o primeiro dia em que o ano anterior some (`AAAA-MM-DD`)."""
+    Postgres, o NULL vem primeiro no decrescente. `corte` é o primeiro dia em que o ano anterior some (`AAAA-MM-DD`).
+
+    `historico_liberada` é a CHAVE DE RESERVA do histórico. Em produção ela nasce desligada (o histórico fica escondido de
+    todos); aqui nasce LIGADA, para os testes de quem lê e escreve no histórico (o superusuário e o DAT) seguirem valendo
+    sem mudança. Para o estado de produção, `fechar_o_historico()` ou `historico_liberada=False`."""
     Config.objects.update_or_create(
         key="virada_de_ano",
         defaults={
-            "value": {"ativo": ativo, "ano_fixado": ano_fixado, "corte": corte},
+            "value": {
+                "ativo": ativo,
+                "ano_fixado": ano_fixado,
+                "corte": corte,
+                "historico_liberada": historico_liberada,
+            },
             "effective_at": datetime.now(UTC),
         },
     )
+
+
+def fechar_o_historico(**config: Any) -> None:
+    """O interruptor operacional ligado e a chave de reserva DESLIGADA: o estado de produção, em que ninguém (nem o
+    superusuário, nem o DAT) lê ou escreve o histórico. O mestre (`settings.VIRADA_DE_ANO_ATIVA`) é do teste."""
+    gravar_config(historico_liberada=False, **config)

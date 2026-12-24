@@ -2,16 +2,19 @@
 AS v2 — Virada de ano (PR 2 de 7): a recusa de escrita sobre o EVENTO de histórico (desenho §4.3, D4).
 
 A visibilidade em si mora em `visibilidade_ano.q_visivel_solicitacao`, aplicada por `scope_solicitacoes`,
-`scope_meus_eventos` e pelos leitores de evento. Só o superusuário e o DAT (a classe HISTÓRICO) veem e escrevem o evento
-de histórico; os demais, o Controle inclusive, não o veem (decisão de 22/12/2026, depois das 17h: não há liberação).
+`scope_meus_eventos` e pelos leitores de evento. Com a chave de reserva ligada, só o superusuário e o DAT (a classe
+HISTÓRICO) veem e escrevem o evento de histórico; os demais, o Controle inclusive, não o veem (decisão de 22/12/2026, depois
+das 17h: não há liberação). Com a chave desligada (o padrão, decisão de 23/12/2026) ninguém o vê nem o escreve, nem o
+superusuário nem o DAT: a recusa abaixo vale para todos.
 
 - Quem NÃO é do histórico não chega à escrita: o `get_queryset` esconde o evento, e o `get_object` devolve o 404 de um id
   que não existe (a mesma resposta, sem 403 que revele que o id existe).
 - Sobra a corrida: a pessoa leu o evento quando ele era corrente, e a data dele mudou (ou o corte passou) antes da trava.
   Sob a trava, sobre a linha relida, `exigir_evento_gravavel` devolve o mesmo 404. Nada é gravado.
-- O superusuário e o DAT escrevem, e o interruptor desligado não recusa ninguém.
+- Com a chave de reserva ligada o superusuário e o DAT escrevem; o interruptor desligado não recusa ninguém.
 - Criar um evento (ou mover a data de um) para dentro do histórico é recusado a quem não é do histórico: não há objeto a
-  achar, então o erro é de validação (`historico_so_o_dat_grava`), no campo `inicio`.
+  achar, então o erro é de validação (`historico_so_o_dat_grava`, o código do contrato, que segue o mesmo), no campo
+  `inicio`.
 
 O predicado é um só (`visibilidade_ano.historico_so_leitura`, em Python, para valer também para o que ainda não foi
 salvo).
@@ -64,8 +67,10 @@ TEXTOS_DO_HISTORICO = {
     "P": "Já há um bloqueio nesse horário.",
 }
 
+# O código é contrato da API e não muda (o nome ficou de antes da chave de reserva); a mensagem vale para todos: com a chave
+# desligada nem o DAT grava, e "só o DAT grava" seria falso.
 CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
-MENSAGEM_SO_O_DAT_GRAVA = "Dado do histórico: só o DAT grava."
+MENSAGEM_HISTORICO_FECHADO = "O histórico está fechado."
 
 
 def exigir_evento_gravavel(user: UsuarioOuNulo, evento: Solicitacao) -> None:
@@ -87,7 +92,7 @@ def exigir_data_gravavel(
     nome da data no corpo (`inicio` no evento e no bloqueio, `start_date` no deslocamento).
     """
     if historico_so_leitura(user, inicio, fim):
-        raise ValidationAPIError(message=MENSAGEM_SO_O_DAT_GRAVA, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
+        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
 
 
 type Escondidos = frozenset[tuple[str, int]]

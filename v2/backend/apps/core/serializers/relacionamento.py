@@ -28,6 +28,7 @@ from apps.core.models import (
     Solicitacao,
     Usuario,
 )
+from apps.core.services.demanda_historico import exigir_data_do_contato_gravavel
 from apps.core.services.relacionamento_historico import nome_do_produto, titulo_do_evento
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
 
@@ -213,6 +214,13 @@ class DemandaEscritaSerializer(serializers.ModelSerializer):
     def validate_data_contato(self, value: date) -> date:
         if value > timezone.localdate():
             raise serializers.ValidationError("A data do contato não pode ser no futuro.")
+        # Virada de ano: quem não é do histórico não lança nem leva a demanda para uma data de histórico. Sem `request` no contexto
+        # (uma tarefa, um comando) é a máquina: não há recusa.
+        request = self.context.get("request")
+        if request is not None:
+            exigir_data_do_contato_gravavel(
+                request.user, value, anterior=getattr(self.instance, "data_contato", None)
+            )
         return value
 
     def validate_descricao(self, value: str) -> str:

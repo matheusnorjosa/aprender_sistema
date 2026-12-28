@@ -96,16 +96,12 @@ MODELOS_COM_ANO: tuple[str, ...] = (
 # A trilha de auditoria traz a justificativa e o retrato do evento: lida para pessoas, só nas views (nos serviços, as leituras
 # dela são regra de aprovação, PA-02).
 MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
-# `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas filtra só as linhas de
-# evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3) e de compra, registro, cadastro, ação e plano (PR 5a).
-# As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha (o Controle) com a data e os dados do
-# ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem estender o escopo a um modelo tira o
-# nome daqui (o teste reprova a lista e o escopo discordando).
-TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {
-    "CicloAcoes": "PR 5b",
-    "AcaoInstancia": "PR 5b",
-    "Demanda": "PR 5b",
-}
+# `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas cada modelo com ano precisa
+# ter as suas linhas filtradas lá dentro: as de evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3), de
+# compra, registro, cadastro, ação e plano (PR 5a) e de ciclo, instância de ação e demanda (PR 5b). Quem acrescentar um modelo com
+# ano à lista e esquecer a trilha põe o nome aqui, com o PR que a fecha (o teste reprova a lista e o escopo discordando). Desde o
+# PR 5b a lista está VAZIA: todo modelo com ano é filtrado na trilha.
+TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {}
 ROTULOS: frozenset[str] = frozenset({"maquina", "regra", "pendente"})
 # Os serviços de leitura para pessoas, além de `views*.py`, `views/**` e `views_gcal/**` (map_metrics,
 # dashboard_metrics e formador_metrics moram em `views/metrics/`). Os demais serviços são de máquina ou de regra.
@@ -142,11 +138,6 @@ ESCRITAS: frozenset[str] = frozenset(
     {"create", "bulk_create", "bulk_update", "update", "delete", "get_or_create", "update_or_create"}
 )
 
-_SEMENTE = "semeada em 18/12/2026 (PR 1); o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
-_SEMENTE_RELACIONAMENTO = (
-    "entrou na main depois da semeadura de 18/12/2026 (relatório e histórico do Relacionamento, #2455); "
-    "o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
-)
 
 # Leituras do PR 2 (eventos) que são REGRA e não leitura para pessoas: relêem uma linha, ou um conjunto de ids, que o
 # ator JÁ passou pelo filtro de ano (o `get_object` da view; a consulta travada do lote), e o veredito sobre a escrita vem
@@ -171,12 +162,6 @@ _TRILHA_DE_REGRA = (
     "o evento já passou pelo filtro de ano (`get_object`)"
 )
 _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), não a de evento: nada de evento sai daqui"
-_TRILHA_DE_PAINEL = (
-    "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano, "
-    "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
-    "evento de histórico. Decidido por Matheus em 23/12/2026 (a Diretoria vê só o que enxerga: 3 de 4 = 75%, não 8 de 4 = 200%); "
-    "a implementação é do PR 5b"
-)
 _PENDENCIA_DE_COMPRA = (
     'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '
     'decisão"); as compras do par já saem de `get_queryset`, só as que a pessoa vê (PR 5a). Cobrir o evento muda o que a '
@@ -186,10 +171,6 @@ _PENDENCIA_DE_COMPRA = (
 _RELEITURA_DA_ACAO = (
     "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
     "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
-)
-_SEMENTE_DA_DIRETORIA = (
-    "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
-    "filtro desde o PR 2"
 )
 
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as

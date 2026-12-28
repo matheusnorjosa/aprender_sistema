@@ -554,3 +554,49 @@ def test_desligado_o_total_da_categoria_e_o_de_sempre(settings, gente, demandas,
         settings.VIRADA_DE_ANO_ATIVA = True
         gravar_config(ativo=False)
     assert _total_da_categoria(gente.relacionamento, demandas.categoria) == len(demandas.todas)
+
+
+def _sql_da_lista_de_categorias(usuario) -> list[str]:
+    """As consultas da lista de categorias, sem o `LIMIT` da página, depois de aquecer os caches (permissões, `Config`)."""
+    c = cliente(usuario)
+    c.get(URL_CATEGORIAS)
+    cache.clear()
+    c.get(URL_CATEGORIAS)
+    with CaptureQueriesContext(connection) as contexto:
+        assert c.get(URL_CATEGORIAS).status_code == 200
+    return [q["sql"].split(" LIMIT ")[0] for q in contexto.captured_queries if "core_categoriademanda" in q["sql"]]
+
+
+def _sql_do_total_de_sempre() -> str:
+    from django.db.models import Count
+    from django.db.models.functions import Lower
+
+    from apps.core.models import CategoriaDemanda
+
+    base = CategoriaDemanda.objects.annotate(total_demandas=Count("demandas")).order_by(Lower("nome"))
+    return base.query.get_compiler(connection=connection).as_sql()[0]
+
+
+@pytest.mark.parametrize("estado", ["ligada", "mestre_desligado", "campo_ativo_desligado"])
+def test_quem_ve_tudo_e_o_interruptor_desligado_recebem_o_sql_de_sempre_nas_categorias(
+    request, settings, gente, demandas, estado
+):
+    """Achado A13 do #2507: nenhum teste travava o SQL da lista de categorias de quem vê tudo, e tirar o atalho
+    (`janela_visivel(user) is None`) só mudava o SQL (a contagem ganhava a subconsulta de visibilidade), nunca a resposta.
+    Desligado, ou para o superusuário com a chave ligada, a lista usa exatamente o `Count("demandas")` de sempre."""
+    if estado == "ligada":
+        request.getfixturevalue("ligada")
+    elif estado == "campo_ativo_desligado":
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=False)
+    quem = gente.superusuario if estado == "ligada" else gente.relacionamento
+    selects = [sql for sql in _sql_da_lista_de_categorias(quem) if sql.startswith("SELECT") and "COUNT(*)" not in sql]
+    assert selects == [_sql_do_total_de_sempre()]
+
+
+def test_ligada_quem_nao_ve_tudo_leva_a_contagem_com_o_recorte_nas_categorias(ligada, gente, demandas):
+    """O controle do teste acima: para quem NÃO é do histórico o SQL é outro (a subconsulta de visibilidade)."""
+    selects = [
+        sql for sql in _sql_da_lista_de_categorias(gente.relacionamento) if sql.startswith("SELECT") and "COUNT(*)" not in sql
+    ]
+    assert selects and selects != [_sql_do_total_de_sempre()]

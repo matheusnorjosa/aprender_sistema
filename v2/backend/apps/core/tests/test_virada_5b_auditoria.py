@@ -348,6 +348,67 @@ def test_ligado_o_detalhe_da_linha_escondida_da_o_404_de_um_id_que_nao_existe(li
         assert cliente(gente.dat).get(f"{URL_AUDITORIA}{linha.pk}/").status_code == 200
 
 
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_fechada_o_detalhe_da_linha_escondida_da_o_404_de_um_id_que_nao_existe_para_todos(
+    fechada, gente, acoes, demandas, persona
+):
+    """Chave desligada (a produção): nem o superusuário nem o DAT abrem a linha de histórico pelo id."""
+    escondidas = _uma_linha_de_cada(acoes, demandas)["historico"]
+    visiveis = _uma_linha_de_cada(acoes, demandas)["corrente"]
+    c = cliente(getattr(gente, persona))
+    inexistente = c.get(f"{URL_AUDITORIA}{AuditLog.objects.order_by('-id').first().pk + 1000}/")
+    assert inexistente.status_code == 404
+    for pk in escondidas:
+        mesma_resposta(c.get(f"{URL_AUDITORIA}{pk}/"), inexistente)
+    assert all(c.get(f"{URL_AUDITORIA}{pk}/").status_code == 200 for pk in visiveis)
+
+
+_FILTROS_DA_TRILHA: list[dict[str, Any]] = [
+    {"model_name": "CicloAcoes"},
+    {"model_name": "AcaoInstancia"},
+    {"model_name": "Demanda"},
+    {"model_name": "EncaminhamentoDemanda"},
+    {"action": AuditLog.Action.CREATE},
+    {"action": AuditLog.Action.ACAO_CONCLUIR},
+    {"search": "Demanda"},
+    {"search": "AcaoInstancia"},
+    {"ordering": "id"},
+    {"ordering": "-id"},
+    {"ordering": "action"},
+    {"page_size": 2},
+]
+
+
+@pytest.mark.parametrize("filtro", _FILTROS_DA_TRILHA)
+@pytest.mark.parametrize("estado", ["ligada", "fechada"])
+def test_os_filtros_da_trilha_nao_alcancam_as_linhas_escondidas_e_o_total_sai_do_mesmo_recorte(
+    request, gente, acoes, demandas, estado, filtro
+):
+    """Ampliar a busca (filtro, busca, ordem, página) não devolve a linha de histórico a quem não a vê, e o `count` da paginação
+    conta só o que a pessoa lê. Com a chave ligada o DAT lê as duas; desligada, nem ele."""
+    request.getfixturevalue(estado)
+    linhas = _uma_linha_de_cada(acoes, demandas)
+
+    def corpo(persona: str) -> dict[str, Any]:
+        resposta = cliente(getattr(gente, persona)).get(URL_AUDITORIA, {"page_size": 100, **filtro})
+        assert resposta.status_code == 200, resposta.content
+        return resposta.json()
+
+    controle = corpo("controle")
+    achados = {linha["id"] for linha in controle["results"]}
+    assert not (achados & linhas["historico"])
+    assert controle["count"] == len(controle["results"]) or "page_size" in filtro
+    dat = corpo("dat")
+    achados_do_dat = {linha["id"] for linha in dat["results"]}
+    if estado == "ligada":
+        assert achados <= achados_do_dat
+        if "page_size" not in filtro:
+            assert dat["count"] >= controle["count"]
+    else:
+        assert not (achados_do_dat & linhas["historico"])
+        assert dat["count"] == controle["count"]
+
+
 def _consultas(c) -> tuple[int, int]:
     c.get(URL_AUDITORIA)  # aquece o cache de permissões
     with CaptureQueriesContext(connection) as contexto:

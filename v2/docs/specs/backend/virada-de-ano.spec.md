@@ -592,8 +592,8 @@ evento de novembro de 2026 do mesmo projeto: o par é **pendente para todos**, c
 A conta é por **par** (município, projeto), e o par junta compras de anos diferentes: o par com ao menos uma compra do corrente (com ano) só é atendido por
 evento do corrente; o par só com compra de histórico ou sem ano, por evento de qualquer ano. O ano da compra entra como contagem (`compras_do_corrente`) e a
 decisão sai em Python, porque um termo por `ano_uso` dentro do `GROUP BY` partiria o par em um por ano. Desligado, o `annotate` é o de sempre (mesmo SQL).
-A leitura do evento de qualquer ano é `regra` na guarda, com este porquê escrito. Não há "commit para reverter": a regra mora na consulta de
-`DATCompraViewSet.pendencias` e tem teste nos dois estados da chave de reserva.
+A leitura do evento de qualquer ano é `regra` na guarda, com este porquê escrito. A regra mora na consulta de `DATCompraViewSet.pendencias` e
+tem teste nos dois estados da chave de reserva.
 
 **A trilha de auditoria** (`/api/audit-logs/`, Controle e DAT; `scope_auditoria` → `filtrar_linhas_do_dat`, em `services/trilha_agenda.py`). A
 linha dos cinco modelos some para quem não é do histórico quando o ano dela é de histórico. O ano vem de **duas fontes**, e a linha só fica se nenhuma

@@ -1,6 +1,7 @@
 """
 Virada de ano, PR 5a de 7: criar, editar e excluir compra, registro, cadastro, ação e plano de ano de histórico só quem
-é do histórico (o superusuário e o DAT) faz. Interruptor desligado por padrão.
+é do histórico (o superusuário e o DAT, com a chave de reserva do histórico LIGADA, o padrão de `gravar_config`) faz. Com a chave
+desligada, o estado de produção, ninguém faz: ver `test_virada_dat_historico_fechado.py`. Interruptor desligado por padrão.
 
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico.
 
@@ -263,6 +264,18 @@ def test_ligado_o_plano_sem_ano_nasce_no_ano_vigente(ligada, gente, mundo):
     resposta = cliente(gente.controle).post(URL_PLANOS, corpo, format="json")
     assert resposta.status_code == 201, resposta.content
     assert PlanoFormacoes.objects.get(pk=resposta.json()["id"]).ano == 2027
+
+
+def test_ligado_o_plano_sem_ano_nasce_no_ano_fixado_e_nao_no_do_calendario(settings, gente, mundo):
+    """O padrão do `ano` do plano é o ano VIGENTE da virada (`ano_vigente()`), que o `ano_fixado` do `Config` troca. Com o
+    calendário em 2027 e o ano fixado em 2029, o 2027 é histórico: o padrão pelo calendário daria a recusa de histórico ao
+    Controle, que não mandou ano nenhum (revisão independente do #2505, A9)."""
+    settings.VIRADA_DE_ANO_ATIVA = True
+    gravar_config(ativo=True, ano_fixado=2029)
+    corpo = {"municipio": MunicipioFactory().pk, "projeto": ProjetoFactory().pk}
+    resposta = cliente(gente.controle).post(URL_PLANOS, corpo, format="json")
+    assert resposta.status_code == 201, resposta.content
+    assert PlanoFormacoes.objects.get(pk=resposta.json()["id"]).ano == 2029
 
 
 @pytest.mark.parametrize(("url", "tabela"), [(URL_ACOES, "acoes"), (URL_PLANOS, "planos")], ids=["acao", "plano"])

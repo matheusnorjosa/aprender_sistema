@@ -4,8 +4,8 @@ de um ciclo de HISTÓRICO a quem não é do histórico: lista, detalhe, contador
 
 A notificação é da própria pessoa (`destinatario`), mas o título e a mensagem dela falam da ação e do município de um ciclo de 2026:
 o texto é dado do histórico. A notificação sem ação (as de funções, por exemplo) não tem ano e nunca some. Decisão de 18/12/2026
-(pergunta 10) dizia "fora do mecanismo"; o briefing do PR 5b pediu esconder, e este é o commit que reverter se Matheus mantiver
-a decisão antiga.
+(pergunta 10) dizia "fora do mecanismo"; o briefing do PR 5b pediu esconder. Se Matheus mantiver a decisão antiga, sai o filtro de
+`NotificacaoInternaViewSet.get_queryset` (e a limpeza dos avisos ao apagar o ciclo de histórico, do achado A5 do #2507).
 
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico.
 """

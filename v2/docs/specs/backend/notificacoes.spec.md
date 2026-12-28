@@ -109,7 +109,8 @@ Com o interruptor da virada ligado, o **ciclo** de ano de histórico e a **açã
 superusuário e quem tem a capacidade do DAT, só com a chave de reserva ligada); a **caixa de notificações** não mostra as notificações dessas ações (a
 notificação sem ação nunca some), e `unread-count` e `marcar-todas-lidas` seguem o mesmo recorte. O id de histórico dá o 404 de um id que não existe. Criar o
 ciclo de ano de histórico, ou levar o ano dele para lá, é recusado (400 em `ano`); âncora, conclusão, edição e exclusão sobre o que virou histórico dão o
-mesmo 404. A tarefa diária (`processar_notificacoes_acoes_diarias`) segue lendo todos os anos. **A decisão 10 de 18/12/2026 dizia que a caixa ficava fora
+mesmo 404. Apagar o ciclo de histórico (só o DAT e o superusuário, com a chave ligada) apaga também os avisos dele: a notificação sem ação nunca some, e eles
+voltariam à caixa de quem não vê o histórico (achado A5 do #2507). A tarefa diária (`processar_notificacoes_acoes_diarias`) segue lendo todos os anos. **A decisão 10 de 18/12/2026 dizia que a caixa ficava fora
 do mecanismo; o PR 5b esconde, em commit à parte, e a pergunta está com Matheus** ([`virada-de-ano.spec.md`](./virada-de-ano.spec.md)). Desligado, tudo
 como antes.
 

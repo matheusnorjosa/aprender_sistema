@@ -58,15 +58,17 @@ acompanha a posição da leitura e não a leitura em si. Uma função de escopo 
 arquivo declarado em `ESCOPOS_FORA_DO_ARQUIVO` vivo (filtro na definição), um homônimo SEM filtro em outro arquivo seria
 tomado como coberto.
 
-PONTOS CEGOS (declarados na revisão independente do #2505; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
-  - `Formacao` não está em `MODELOS_COM_ANO`: uma view que a leia de qualquer ano passa (o filtro dela vem do plano; só o teste de
-    comportamento do plano a protege). O histórico do município do Relacionamento a lê assim (PR 5b).
+PONTOS CEGOS (declarados na revisão independente do #2505 e do #2507; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
+  - `Formacao` ENTROU em `MODELOS_COM_ANO` no PR 5b (o ano dela é o do plano: `plano__ano`), e as 4 leituras dela no plano são `regra`.
   - Função que chama `_compras_validas()` POR DENTRO (`municipios_liberados()`, `par_liberado()`, `projetos_liberados()` em
     `services/compra_elegibilidade.py`): o arquivo da regra não é varrido, e a view que chama uma delas não é acusada. A lista de
-    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí (PR 5b).
+    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí, de propósito (decisão da #2458).
   - O apelido de import de um leitor indireto (`from ... import _compras_validas as cv; cv()`): só o nome solto e `modulo.nome` valem.
   - Serializer novo lendo `Modelo.objects` (serializers não são varridos) e serviço novo fora de `SERVICOS_DE_LEITURA`.
-  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`).
+  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`, `Count("demandas")`).
+  - `EncaminhamentoDemanda` (o texto da linha do tempo de uma demanda) e `NotificacaoInterna` NÃO estão em `MODELOS_COM_ANO`: uma view que as
+    leia por `.objects`, sem filtro, passa. O teste de comportamento do Relacionamento e o das notificações as protegem.
+  - A cobertura vale pelo NOME do `q_visivel_*`, não pelo campo: `q_visivel_ano(user, "id")` (o filtro certo no campo errado) cobre a leitura.
   - Tabela fora de `MODELOS_COM_ANO`: o `AcaoDAT` legado (`views_controle_dat.py`, rota `dat/acoes/`, só quem tem
     `manage_admin_registries`) lê todos os anos pela coluna `data_registro`; sem tela e sem coluna `ano`, não é um dos cinco modelos do
     PR 5a, e a decisão de cobri-lo (ou não) é de Matheus.

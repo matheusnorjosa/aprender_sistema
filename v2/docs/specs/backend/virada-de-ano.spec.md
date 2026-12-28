@@ -252,7 +252,7 @@ não filtra.
   é histórico; o de 01/01 é do ano novo. Leitura adotada, sem decisão expressa sobre o ano em que a cláusula conta durante a carência.
 - **Compra:** conta pelo `ano_uso` (ano em que a coleção será usada), não pela data da compra: a data pode ser de dezembro de 2026 para a
   compra de uso em 2027, e `data_compra` pode ser nula. A **regra da compra** (`compra_elegibilidade.py`) continua aceitando compra de qualquer
-  ano e não usa estes `Q`. A pendência de compra segue casando evento de qualquer ano, até haver decisão (ver "DAT", abaixo).
+  ano e não usa estes `Q`. A pendência de compra segue a decisão de 28/12/2026: o evento de histórico não atende a compra do corrente (ver "DAT", abaixo).
 
 ## Escrita e impressão: `historico_so_leitura`, `impressao_visibilidade`
 
@@ -324,8 +324,9 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     de linhas já filtradas). A revisão independente acrescentou a trilha de auditoria (`AuditLog`, nas views) e os dois serviços da Diretoria: a lista passou a **56 leituras**, 46 `pendente` (dos PRs 3, 4 e 5) e 10 `regra`; com o PR 4 ela tem **37**; com o PR 3, **27**: 17 `pendente` (do PR 5 e a trilha do painel de qualidade, que espera a decisão de Matheus) e 10 `regra`. Uma leitura nova sem rótulo reprova, e uma entrada sem
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. O **PR 5a cobriu 6** (compra, registro, cadastro, ação, plano e as opções do Plano Anual) e a guarda passou a **ver** a leitura de
     compras do mapa (ver "Leitores indiretos" abaixo); a lista tinha **21** leituras: 11 `pendente` e 10 `regra`. O **PR 5b cobriu as 10 do ciclo e da ação internos, do Relacionamento e do histórico do município,
-    a taxa de retrabalho (pelo escopo da trilha) e a pendência de compra (decisão de Matheus de 28/12/2026, em commit à parte), e reclassificou 1 como `regra` (a
-    releitura sob trava da âncora): a lista tem **15** leituras, todas `regra` (ou `maquina`: as 11 de antes, mais as 4 de `Formacao` no plano, que a guarda passou a ver), e `TRILHA_DOS_OUTROS_MODELOS_PENDENTE` ficou vazia.** Nenhuma `pendente` chega ao PR 7;
+    a taxa de retrabalho (pelo escopo da trilha) e a pendência de compra (decisão de Matheus de 28/12/2026), e reclassificou 1 como `regra` (a
+    releitura sob trava da âncora): a lista tem **16** leituras, todas `regra` (nenhuma `maquina`, nenhuma `pendente`): as 11 de antes, as 4 de `Formacao` no plano, que a guarda
+    passou a ver, e a do evento de qualquer ano da pendência de compra (que só atende a compra de histórico), e `TRILHA_DOS_OUTROS_MODELOS_PENDENTE` ficou vazia.** Nenhuma `pendente` chega ao PR 7;
     se uma voltar, só liga se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
   - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
     demais nomes do módulo não filtram nada e não cobrem.
@@ -576,13 +577,23 @@ o Controle inclusive, veem só o corrente e levam, para o id de histórico, o me
   usuário e sem filtro. As rotas de importação por tela (`ControleImportAcoesView`, `DATImportCadastrosView`) exigem `SuperuserOnly` e gravam pelo ORM
   (`import_acoes_controle`, `import_dat_cadastros`), sem serializer nem `request`: não passam por filtro nem por recusa, com a chave ligada ou não.
 
-**Pendência de compra: o evento de histórico NÃO atende a compra do corrente (decisão de Matheus de 28/12/2026, PR 5b).** As compras do par
-saem de `get_queryset` (só as que a pessoa vê), e o evento que atende o par (`Solicitacao`, em `DATCompraViewSet.pendencias`) passa por
-`q_visivel_solicitacao`. Compra de 2027 do município A e só um evento de novembro de 2026 do mesmo projeto: o Controle (e todos, com a chave de reserva
-desligada) lê o par como **pendente**; o superusuário e o DAT, **só com a chave ligada**, seguem vendo "com evento" (eles veem o evento de 2026). O número
-de pendências depende, então, de quem pergunta, como o de qualquer outra tela. A linha vem num commit à parte (`feat(virada): evento de histórico não
-atende a compra do corrente na pendência`), fácil de reverter se a decisão mudar (a entrada volta à guarda como `pendente`, com o motivo escrito).
-Em produção (chave de reserva desligada) o par é pendente **para todos**; a diferença para o superusuário e o DAT só existe com a chave ligada.
+**Pendência de compra: o evento de histórico NÃO atende a compra do corrente, para todos (decisão de Matheus de 28/12/2026, PR 5b).** As compras do par
+saem de `get_queryset` (só as que a pessoa vê). A compra **do corrente** só é atendida pelo evento que uma **pessoa comum** vê (`q_visivel_solicitacao(None)`):
+isso vale também para o superusuário e o DAT com a chave de reserva ligada, que enxergam o evento de 2026 mas não o contam. Compra de 2027 do município A e só um
+evento de novembro de 2026 do mesmo projeto: o par é **pendente para todos**, com a chave ligada e desligada, e a mesma tela não dá números diferentes por pessoa
+(achado A2 da revisão do #2507). Duas exceções, as duas por escolha, não por decisão expressa:
+
+- **A compra de histórico** (`ano_uso` antes do primeiro ano visível, que só o DAT e o superusuário veem, com a chave ligada) é atendida por evento de **qualquer
+  ano**: trocar só o filtro do evento marcaria como pendente a compra de 2025 que tem evento de 2025 (medido na revisão do #2507).
+- **A compra sem ano de uso** (sempre visível: o DAT classifica) também é atendida por evento de qualquer ano (achado A3, prevenção): sem isso ela viraria
+  pendente no dia do corte só porque o evento antigo que a atendia deixou de contar. É a única compra em que o Controle lê "com evento" por um evento que
+  ele não vê; se Matheus preferir que ela vire pendente, é tirar o `isnull=False` da contagem de `compras_do_corrente`.
+
+A conta é por **par** (município, projeto), e o par junta compras de anos diferentes: o par com ao menos uma compra do corrente (com ano) só é atendido por
+evento do corrente; o par só com compra de histórico ou sem ano, por evento de qualquer ano. O ano da compra entra como contagem (`compras_do_corrente`) e a
+decisão sai em Python, porque um termo por `ano_uso` dentro do `GROUP BY` partiria o par em um por ano. Desligado, o `annotate` é o de sempre (mesmo SQL).
+A leitura do evento de qualquer ano é `regra` na guarda, com este porquê escrito. Não há "commit para reverter": a regra mora na consulta de
+`DATCompraViewSet.pendencias` e tem teste nos dois estados da chave de reserva.
 
 **A trilha de auditoria** (`/api/audit-logs/`, Controle e DAT; `scope_auditoria` → `filtrar_linhas_do_dat`, em `services/trilha_agenda.py`). A
 linha dos cinco modelos some para quem não é do histórico quando o ano dela é de histórico. O ano vem de **duas fontes**, e a linha só fica se nenhuma
@@ -691,12 +702,19 @@ O detalhe por id da linha escondida dá o 404 de um id inexistente.
 
 1. **Notificações.** A decisão 10 de 18/12/2026 dizia "fora do mecanismo: aceitar e documentar" (a notificação antiga continuaria mostrando o texto do evento de
    2026). O pedido do PR 5b mandou esconder as das ações de histórico (o texto delas fala do projeto e do município), e a regra de 22/12 esconde o histórico de
-   todos. Vale o filtro, **em commit à parte**; se Matheus mantiver a decisão antiga, é reverter esse commit.
-2. **Pendência de compra** (seção do DAT acima): **decidida por Matheus em 28/12/2026** (evento de histórico não atende a compra do corrente); não é pergunta. Com a
-   chave de reserva ligada, o superusuário e o DAT ainda veem "com evento" (eles veem o evento de 2026): se a decisão deve valer "para todos" também com a chave
-   ligada, o filtro do evento passa a ser fixo no corrente (uma linha), em vez de `q_visivel_solicitacao`.
+   todos. Vale o filtro (`NotificacaoInternaViewSet.get_queryset`); se Matheus mantiver a decisão antiga, é tirar esse filtro (e a limpeza dos avisos ao apagar o
+   ciclo de histórico, do achado A5).
+2. **Pendência de compra:** **decidida por Matheus em 28/12/2026** (evento de histórico não atende a compra do corrente, para todos); não é pergunta. A única
+   escolha que ficou é a da compra **sem ano de uso** (acima, achado A3): atendida por evento de qualquer ano, por prevenção.
 3. **Resumo diário das notificações na trilha:** vale pelo dia da execução (acima); a alternativa é fechar sempre (a falta de id nega) ou deixar sempre
-   visível (só tem contagens).
+   visível (só tem contagens). Hoje a linha do dia leva contagens que incluem ações de ciclos de histórico (achado A7 da revisão do #2507).
+4. **Relatório mensal de um mês de histórico** (`/api/relacionamento/demandas/relatorio/?mes=`): para quem não vê o histórico ele devolve um número parcial (só as
+   demandas que seguem abertas) sem dizer que é parcial; o "mês anterior" do relatório de janeiro também. A alternativa é um aviso claro ("mês fechado") em vez do
+   número (achado A8).
+5. **Ciclo em andamento do ano anterior** (achado A12): o ciclo e a ação valem só pelo `ano`, sem a exceção que a demanda aberta tem (D6), e a tarefa diária segue
+   disparando os avisos de um ciclo `EM_ANDAMENTO` de qualquer ano. Em 01/02 o ciclo do 2º semestre de 2026 ainda em andamento some para quem não vê o histórico, o
+   aviso nasce escondido e a ação não tem como ser concluída. Escolhas: manter e registrar; "ciclo em andamento nunca é histórico" (uma condição em ciclo, ação,
+   notificação, trilha e recusa); ou concluir os ciclos de 2026 antes de 01/02.
 
 **Decisão mantida (#2458).** A LISTA de municípios do Relacionamento segue "compra de qualquer ano libera o município" (a regra da compra, que lê todos os anos
 de propósito: D2): um município só com compra de 2025 aparece na busca (nome e UF). Só o CONTEÚDO do histórico do município é filtrado por ano (demandas,
@@ -706,7 +724,13 @@ compras, formações e eventos). Um teste trava as duas pontas (`test_a_busca_se
 
 - **`NotificacaoInterna` não passa pela guarda** (`MODELOS_COM_ANO` não a lista): o teste de comportamento a protege (`test_virada_notificacoes.py`). O mesmo
   vale para `Count("demandas")` (manager reverso). `Formacao` passou a ser vista pela guarda no PR 5b (achado A2 da revisão do #2505).
-- **A guarda não vê `CategoriaDemanda`:** a contagem por categoria é coberta por teste, não pelo scanner.
+- **A guarda não vê `CategoriaDemanda`:** a contagem por categoria é coberta por teste, não pelo scanner (e o SQL dela, para quem vê tudo, tem teste próprio:
+  achado A13 do #2507).
+- **Pontos cegos da guarda declarados no PR 5b** (achado A9; a guarda não acusa nenhum, a revisão humana é quem os pega): `EncaminhamentoDemanda` não está em
+  `MODELOS_COM_ANO` (uma view que leia o texto da linha do tempo de uma demanda de histórico por `EncaminhamentoDemanda.objects` passa); um serializer novo lendo
+  `Demanda.objects` também; e o `q_visivel_*` vale pelo NOME da função, não pelo campo: `q_visivel_ano(user, "id")` no campo errado cobre a leitura.
+- **A taxa de retrabalho pode passar de 100% sem nenhum evento de histórico** (achado A11, pré-existente, igual com o interruptor desligado): o numerador conta as
+  edições da janela de qualquer evento visível, e o denominador só os eventos criados na janela. O PR só garante que cada lado conta o que a pessoa vê.
 - **As linhas de `CategoriaDemanda` na trilha** (só ids e nome de campo) seguem visíveis: não têm ano.
 - **O `DATCompra` do histórico do município** vem do `ano_uso` (a compra de dezembro de 2026 para uso em 2027 é do corrente).
 - **A tela do Relacionamento e a de Ações Internas não mudam** (frontend fora do escopo): o seletor de data do contato aceita uma data de histórico e a

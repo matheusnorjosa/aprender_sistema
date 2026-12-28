@@ -22,7 +22,7 @@ from django.test.utils import CaptureQueriesContext
 
 import pytest
 
-from apps.core.models import AcaoInstancia, AuditLog, CicloAcoes
+from apps.core.models import AcaoInstancia, AuditLog, CicloAcoes, NotificacaoInterna
 from apps.core.tests.virada_5b_apoio import (
     ANOS_DO_CICLO,
     CODIGO_SO_O_DAT_GRAVA,
@@ -31,6 +31,7 @@ from apps.core.tests.virada_5b_apoio import (
     HISTORICO_EM_FEVEREIRO,
     URL_ACOES,
     URL_CICLOS,
+    URL_NOTIFICACOES,
     MundoDasAcoes,
     Pessoas,
     cliente,
@@ -400,6 +401,48 @@ def test_ligada_quem_e_do_historico_edita_e_exclui_o_ciclo_de_historico(ligada, 
     c = cliente(gente.superusuario)
     assert c.patch(f"{URL_CICLOS}{mundo.ciclos[2025].pk}/", {"semestre": "2S"}, format="json").status_code == 200
     assert c.delete(f"{URL_CICLOS}{mundo.ciclos[2026].pk}/").status_code == 204
+
+
+def _avisos_do_ciclo(mundo, gente, ano: int):
+    """As notificações (do mundo) que a coordenadora `gente.acoes` recebeu pela ação do ciclo de `ano`."""
+    return NotificacaoInterna.objects.filter(destinatario=gente.acoes, titulo=f"Aviso {ano}")
+
+
+def test_ligada_apagar_o_ciclo_de_historico_apaga_os_avisos_dele_e_a_caixa_nao_cresce(ligada, gente, mundo):
+    """Achado A5 do #2507: `NotificacaoInterna.acao_instancia` é `SET_NULL` e a notificação sem ação nunca some da caixa. Apagar o
+    ciclo de histórico devolvia os avisos dele à caixa de quem não vê o histórico, sem ação e com o texto (município e projeto de um
+    ciclo que a pessoa já não abre). Agora os avisos do ciclo de histórico saem junto com ele; os dos outros ciclos ficam."""
+    caixa_antes = ids(cliente(gente.acoes).get(URL_NOTIFICACOES, {"page_size": 100}))
+    assert cliente(gente.acoes_e_dat).delete(f"{URL_CICLOS}{mundo.ciclos[2025].pk}/").status_code == 204
+    assert not CicloAcoes.objects.filter(pk=mundo.ciclos[2025].pk).exists()
+    assert not _avisos_do_ciclo(mundo, gente, 2025).exists()
+    for ano in (2026, 2027, 2028):
+        assert _avisos_do_ciclo(mundo, gente, ano).exists(), ano
+    assert ids(cliente(gente.acoes).get(URL_NOTIFICACOES, {"page_size": 100})) == caixa_antes
+
+
+def test_ligada_apagar_o_ciclo_do_corrente_segue_como_antes_e_o_aviso_fica_sem_acao(ligada, gente, mundo):
+    """O ciclo do corrente não é de histórico: o aviso dele segue `SET_NULL` (o comportamento de sempre)."""
+    assert cliente(gente.superusuario).delete(f"{URL_CICLOS}{mundo.ciclos[2027].pk}/").status_code == 204
+    aviso = _avisos_do_ciclo(mundo, gente, 2027).get()
+    assert aviso.acao_instancia_id is None
+
+
+def test_fechada_apagar_o_ciclo_de_historico_da_404_e_nao_apaga_nada(fechada, gente, mundo):
+    antes = NotificacaoInterna.objects.count()
+    for persona in ("superusuario", "acoes_e_dat"):
+        assert cliente(getattr(gente, persona)).delete(f"{URL_CICLOS}{mundo.ciclos[2025].pk}/").status_code == 404
+    assert CicloAcoes.objects.filter(pk=mundo.ciclos[2025].pk).exists()
+    assert NotificacaoInterna.objects.count() == antes
+
+
+@pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])
+def test_desligado_apagar_o_ciclo_segue_como_antes_e_o_aviso_fica_sem_acao(settings, gente, mundo, estado):
+    if estado == "campo_ativo_desligado":
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=False)
+    assert cliente(gente.superusuario).delete(f"{URL_CICLOS}{mundo.ciclos[2025].pk}/").status_code == 204
+    assert _avisos_do_ciclo(mundo, gente, 2025).get().acao_instancia_id is None
 
 
 def test_o_corte_que_passa_entre_a_leitura_e_a_gravacao_da_o_404_no_ciclo(ligada, gente, mundo):

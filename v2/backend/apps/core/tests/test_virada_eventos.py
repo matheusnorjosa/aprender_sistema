@@ -560,7 +560,7 @@ class TestCriarEEditarParaDentroDoHistorico:
         assert antes.status_code == 201, antes.data
         assert depois.status_code == 400, depois.data
         assert depois.data["code"] == "historico_so_o_dat_grava"
-        assert depois.data["detail"] == "Dado do histórico: só o DAT grava."
+        assert depois.data["detail"] == "O histórico está fechado."
         assert not Solicitacao.objects.filter(observacoes="criado na virada").exists()
 
     def test_criar_evento_do_ano_corrente_continua_igual(self, cenario, settings, criadora):

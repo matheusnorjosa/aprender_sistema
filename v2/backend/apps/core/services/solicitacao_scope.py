@@ -38,7 +38,7 @@ próprio (`Solicitacao.gerencia`), e o alcance é o mesmo, lido por `q_gerencia_
 gerência ativa (`EquipeGerencia.gerencias_com_papel`); a falta de dado nega (fail-closed).
 
 Virada de ano (PR 2): `scope_solicitacoes` e `scope_meus_eventos` aplicam por dentro o `q_visivel_solicitacao`
-(`services/visibilidade_ano.py`): quem não é do histórico (só o superusuário e o DAT são; o Controle não) vê só o ano
+(`services/visibilidade_ano.py`): quem não é do histórico (só o superusuário e o DAT são, com a chave de reserva ligada; o Controle não) vê só o ano
 vigente e os seguintes (e o anterior até a data de corte). É um AND com o escopo do papel: o ano só tira, nunca dá
 alcance, e vale também para as próprias e para o ramo global. Desligada, nada muda.
 
@@ -175,8 +175,8 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     linhas de bloqueio e de deslocamento (PR 3) saem pela janela do retrato, comparada no banco (`trilha_agenda`). As linhas dos
     outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: compra, registro, cadastro, ação, plano, ciclo e demanda
     ainda aparecem ao Controle com a data do ano que some (o PR 5 estende este escopo; a lista está em
-    `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT) e
-    o interruptor desligado recebem a trilha inteira.
+    `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT, com a chave de
+    reserva ligada) e o interruptor desligado recebem a trilha inteira.
     """
     if ve_historico(user):
         return qs

@@ -267,7 +267,7 @@ class TestCriar:
             resposta = api.post(tipo.url, tipo.corpo("historico"), format="json")
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
-        assert resposta.data["detail"] == "Dado do histórico: só o DAT grava."
+        assert resposta.data["detail"] == "O histórico está fechado."
         assert resposta.data["errors"] == {"field": tipo.campo}, "o erro aponta para o campo da data"
         assert not tipo.modelo.objects.exists(), "nada foi gravado"
 

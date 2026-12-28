@@ -24,7 +24,7 @@ import pytest
 from apps.core.models import Participation, Solicitacao
 from apps.core.tests.factories import SolicitacaoFactory, UsuarioFactory, com_papel
 from apps.core.tests.virada_agenda_apoio import URL_GRADE, Agenda
-from apps.core.tests.virada_apoio import em, gravar_config, hoje
+from apps.core.tests.virada_apoio import em, fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_eventos_apoio import HOJE, cliente, desligar, ligar
 from apps.core.views_availability_monthly import chave_cache_grade
 
@@ -351,6 +351,69 @@ class TestCacheNaoMisturaVisoes:
             depois_do_corte = grade.pedir("controle", 2027, 1)
         assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) in grade.itens(na_carencia)
         assert ("evento", grade.eventos["de_28_12_a_05_01"].pk) not in grade.itens(depois_do_corte)
+
+
+class TestCacheComAChaveDeReserva:
+    """Virar a chave de reserva do histórico não faz o cache servir a visão errada ao DAT e ao superusuário: sem a chave
+    eles têm a visão do usuário comum (a mesma impressão, o mesmo balde), com ela a do histórico."""
+
+    @pytest.mark.parametrize("persona", ["dat", "superusuario"])
+    @pytest.mark.parametrize(
+        ("com_gerencia", "comum"), [(False, "controle"), (True, "gerente")], ids=["wide", "gerencia"]
+    )
+    def test_a_grade_guardada_com_a_chave_ligada_nao_serve_com_ela_desligada(
+        self, grade, settings, persona, com_gerencia, comum
+    ):
+        evento = ("evento", grade.eventos["de_28_12_a_05_01"].pk)
+        ligar(settings)
+        with hoje(*HOJE):
+            aberta = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
+            fechar_o_historico()
+            fechada = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
+            do_comum = grade.pedir(comum, 2027, 1, gerencia=com_gerencia)
+            gravar_config(historico_liberada=True)
+            reaberta = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
+        assert evento in grade.itens(aberta)
+        assert evento not in grade.itens(fechada), "o histórico some na hora em que a chave desliga"
+        assert grade.itens(fechada) == grade.itens(do_comum)
+        assert grade.itens(reaberta) == grade.itens(aberta)
+
+    @pytest.mark.parametrize("persona", ["dat", "superusuario"])
+    @pytest.mark.parametrize(
+        ("com_gerencia", "comum"), [(False, "controle"), (True, "gerente")], ids=["wide", "gerencia"]
+    )
+    def test_a_grade_guardada_com_a_chave_desligada_nao_serve_com_ela_ligada(
+        self, grade, settings, persona, com_gerencia, comum
+    ):
+        evento = ("evento", grade.eventos["de_28_12_a_05_01"].pk)
+        settings.VIRADA_DE_ANO_ATIVA = True
+        fechar_o_historico()
+        with hoje(*HOJE):
+            fechada = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
+            grade.pedir(comum, 2027, 1, gerencia=com_gerencia)
+            gravar_config(historico_liberada=True)
+            aberta = grade.pedir(persona, 2027, 1, gerencia=com_gerencia)
+            do_comum = grade.pedir(comum, 2027, 1, gerencia=com_gerencia)
+        assert evento not in grade.itens(fechada)
+        assert evento in grade.itens(aberta), "o DAT não recebe a grade podada que ficou guardada"
+        assert evento not in grade.itens(do_comum), "quem nunca viu o histórico segue sem ele"
+
+    @pytest.mark.parametrize("persona", ["dat", "superusuario"])
+    @pytest.mark.parametrize("com_gerencia", [False, True], ids=["wide", "gerencia"])
+    def test_o_mes_de_historico_fecha_e_abre_com_a_chave(self, grade, settings, persona, com_gerencia):
+        ligar(settings)
+        with hoje(*HOJE):
+            aberto = grade.pedir(persona, 2026, 12, gerencia=com_gerencia)
+            fechar_o_historico()
+            fechado = grade.pedir(persona, 2026, 12, gerencia=com_gerencia)
+            gravar_config(historico_liberada=True)
+            reaberto = grade.pedir(persona, 2026, 12, gerencia=com_gerencia)
+        assert "aviso" not in aberto.data
+        assert fechado.status_code == 200
+        assert fechado.data["aviso"] == AVISO
+        assert fechado.data["people"] == []
+        assert "aviso" not in reaberto.data
+        assert grade.itens(reaberto) == grade.itens(aberto)
 
 
 class TestChaveDoCache:

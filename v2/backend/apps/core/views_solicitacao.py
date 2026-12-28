@@ -828,7 +828,7 @@ class SolicitacaoViewSet(viewsets.ModelViewSet):
         Returns:
             (coordenador responsável, `InitialStatusDecision`)
         """
-        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam, com a chave de reserva ligada).
         exigir_data_gravavel(
             self.request.user, serializer.validated_data.get("inicio"), serializer.validated_data.get("fim")
         )

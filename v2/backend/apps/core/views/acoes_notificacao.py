@@ -219,7 +219,13 @@ class NotificacaoInternaViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-created_at"]
 
     def get_queryset(self) -> QuerySet[NotificacaoInterna]:
-        return NotificacaoInterna.objects.filter(destinatario=self.request.user).select_related("acao_instancia")
+        # Virada de ano (PR 5b): a notificação da ação de um ciclo de histórico (o texto dela fala do município e do projeto) só
+        # aparece a quem é do histórico; a sem ação (as de funções) nunca some. A lista, o detalhe e os contadores partem daqui.
+        return (
+            NotificacaoInterna.objects.filter(destinatario=self.request.user)
+            .filter(q_visivel_ano(self.request.user, "acao_instancia__ciclo__ano"))
+            .select_related("acao_instancia")
+        )
 
     @action(detail=True, methods=["post"], url_path="marcar-lida")
     def marcar_lida(self, request: Request, pk: Any = None) -> Response:

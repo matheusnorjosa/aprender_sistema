@@ -32,16 +32,19 @@ from apps.core.serializers import (
     NotificacaoInternaSerializer,
     RegistrarAncoraSerializer,
 )
+from apps.core.services.dat_historico import exigir_linha_gravavel
+from apps.core.services.visibilidade_ano import q_visivel_ano
 
 # Issue #1219 (Epic 1 RBAC Access Policy Realignment, 2026-04-24):
 # Módulo "Ações Internas" é superuser-only por ora (feature em desenvolvimento).
 # Helpers `_is_dat_or_super` e `_has_any_group` removidos — não são mais
 # necessários porque `IsAdminUser` já filtra acesso a superusers apenas.
-# QuerySets expõem tudo (superuser vê todos os ciclos/ações).
+# QuerySets expõem tudo (superuser vê todos os ciclos/ações), menos o ano de HISTÓRICO (virada de ano, PR 5b): o ciclo e a ação
+# dele (o ano da ação é o do ciclo) só aparecem a quem é do histórico, e o id de histórico dá o 404 de um id que não existe.
 
 
 def _visible_cycles_queryset_for_user(user: AbstractBaseUser | AnonymousUser) -> QuerySet[CicloAcoes]:
-    return CicloAcoes.objects.select_related("projeto", "municipio").all()
+    return CicloAcoes.objects.select_related("projeto", "municipio").filter(q_visivel_ano(user, "ano"))
 
 
 def _visible_actions_queryset_for_user(user: AbstractBaseUser | AnonymousUser) -> QuerySet[AcaoInstancia]:
@@ -50,7 +53,7 @@ def _visible_actions_queryset_for_user(user: AbstractBaseUser | AnonymousUser) -
         "ciclo",
         "ciclo__projeto",
         "ciclo__municipio",
-    ).all()
+    ).filter(q_visivel_ano(user, "ciclo__ano"))
 
 
 class CicloAcoesViewSet(viewsets.ModelViewSet):
@@ -70,6 +73,14 @@ class CicloAcoesViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self) -> QuerySet[CicloAcoes]:
         return _visible_cycles_queryset_for_user(self.request.user)
+
+    def perform_update(self, serializer: CicloAcoesSerializer) -> None:
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano)  # virada de ano: 404 da corrida
+        serializer.save()
+
+    def perform_destroy(self, instance: CicloAcoes) -> None:
+        exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida
+        instance.delete()
 
     def perform_create(self, serializer: CicloAcoesSerializer) -> None:
         with transaction.atomic():
@@ -133,7 +144,9 @@ class AcaoInstanciaViewSet(viewsets.ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         with transaction.atomic():
-            action_instance = AcaoInstancia.objects.select_for_update().get(pk=self.get_object().pk)
+            lida = self.get_object()
+            exigir_linha_gravavel(request.user, lida.ciclo.ano)  # virada de ano: 404 da corrida (o ciclo vem do select_related)
+            action_instance = AcaoInstancia.objects.select_for_update().get(pk=lida.pk)
 
             try:
                 registro = action_instance.registrar_ancora(
@@ -163,6 +176,7 @@ class AcaoInstanciaViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="concluir")
     def concluir(self, request: Request, pk: Any = None) -> Response:
         action_instance = self.get_object()
+        exigir_linha_gravavel(request.user, action_instance.ciclo.ano)  # virada de ano: 404 da corrida
         serializer = ConcluirAcaoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

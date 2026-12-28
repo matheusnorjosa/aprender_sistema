@@ -183,6 +183,10 @@ _PENDENCIA_DE_COMPRA = (
     "pendência quer dizer (o par só com evento de histórico passaria a pendente para o Controle e não para o DAT): espera a "
     "decisão de Matheus"
 )
+_RELEITURA_DA_ACAO = (
+    "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
+    "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
+)
 _SEMENTE_DA_DIRETORIA = (
     "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
     "filtro desde o PR 2"
@@ -197,9 +201,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
-    "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("pendente", _SEMENTE),
-    "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia": ("pendente", _SEMENTE),
-    "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes": ("pendente", _SEMENTE),
+    "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
     "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
     "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),

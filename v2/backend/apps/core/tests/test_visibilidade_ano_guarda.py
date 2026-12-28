@@ -190,19 +190,21 @@ COBERTAS_PELO_PR_5B: tuple[str, ...] = (
     "services/relacionamento_historico.py::historico_do_municipio::Demanda",
     "services/relacionamento_historico.py::historico_do_municipio::Formacao",
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
-    # a pendência de compra (decisão de Matheus de 28/12/2026, commit à parte): o evento passa por `q_visivel_solicitacao`
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao",
 )
 
 
 def test_o_pr_5b_cobriu_as_acoes_o_relacionamento_e_a_taxa_de_retrabalho_e_tirou_as_entradas():
-    assert len(set(COBERTAS_PELO_PR_5B)) == 11
+    assert len(set(COBERTAS_PELO_PR_5B)) == 10
     for chave in COBERTAS_PELO_PR_5B:
         assert chave not in guarda.ALLOWLIST, chave
     assert guarda.verificar(APPS_CORE).vazio()
     # a releitura sob trava da âncora é regra (a view já filtrou pelo `get_object`), com o porquê escrito
     rotulo, texto = guarda.ALLOWLIST["views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia"]
     assert rotulo == "regra" and "exigir_linha_gravavel" in texto
+    # a pendência de compra (decisão de Matheus de 28/12/2026): a leitura do evento do CORRENTE passa por `q_visivel_solicitacao(None)` e a
+    # do evento de QUALQUER ano (que só atende a compra de histórico) é `regra`, com o porquê escrito
+    rotulo, texto = guarda.ALLOWLIST["views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"]
+    assert rotulo == "regra" and "compra de histórico" in texto and "q_visivel_solicitacao(None)" in texto
     # o escopo da trilha cobre a leitura de `AuditLog` da taxa de retrabalho: a guarda nem a vê como achado
     assert "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog" not in guarda.leituras_da_arvore(APPS_CORE)
 

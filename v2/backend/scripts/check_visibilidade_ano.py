@@ -173,6 +173,11 @@ _RELEITURA_DA_ACAO = (
     "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
     "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
 )
+_EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO = (
+    "o evento de QUALQUER ano atende a compra de histórico (a que só o DAT e o superusuário veem, com a chave de reserva ligada): a compra do "
+    "corrente só é atendida pelo evento que uma pessoa comum vê (`q_visivel_solicitacao(None)`, a primeira leitura da função; decisão de "
+    "Matheus de 28/12/2026). Só roda com o interruptor ligado, e o resultado entra na conta do par, nunca numa lista de eventos"
+)
 
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
 # leituras da árvore de hoje como `pendente`: classificar cada uma (maquina, regra ou filtrar) é decisão dos PRs 2 a 5.
@@ -184,6 +189,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("regra", _EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.calendario::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.resumo_projeto::Formacao": (
         "regra",

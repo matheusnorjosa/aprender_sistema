@@ -1,12 +1,12 @@
 """
 Virada de ano, PR 5b de 7 (decisão de Matheus de 28/12/2026): na pendência de compra
-(`/api/dat/compras-materiais/pendencias/`) o evento de HISTÓRICO não atende a compra do corrente para quem não vê o histórico.
+(`/api/dat/compras-materiais/pendencias/`) o evento de HISTÓRICO não atende a compra do corrente, PARA TODOS.
 
 Sem a regra, a compra de 2027 do município A e só um evento de novembro de 2026 do mesmo projeto davam "com evento" para o
-Controle, e o número dependia de um dado que ele não pode ver (achado F2 da revisão da chave de reserva). Com a regra o evento
-passa por `q_visivel_solicitacao`: quem vê o histórico (o superusuário e o DAT, só com a chave de reserva ligada) segue
-vendo "com evento"; quem não vê, e todos com a chave desligada (a produção), leem o par como pendente. A regra veio num commit à
-parte, fácil de reverter se a decisão mudar.
+Controle, e o número dependia de um dado que ele não pode ver (achado F2 da revisão da chave de reserva). Com a regra a compra do
+corrente só é atendida por evento que uma pessoa comum vê, e isso vale também para o superusuário e o DAT com a chave de reserva
+ligada (achado A2 da revisão do #2507): a mesma tela não dá números diferentes por pessoa. A compra de histórico, que só eles veem, é
+atendida por evento de qualquer ano; a compra sem ano de uso, também (achado A3, prevenção: ver `test_a_compra_sem_ano...`).
 
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico.
 """
@@ -91,18 +91,61 @@ def _pendentes(usuario) -> set[str]:
     return {linha["municipio"] for linha in resposta.json()["pendentes"]}
 
 
-def test_ligada_o_evento_de_historico_nao_atende_a_compra_para_quem_nao_o_ve(ligada, gente, pares):
-    assert _pendentes(gente.controle) == {pares.com_evento_de_historico.nome, pares.sem_evento.nome}
-
-
-@pytest.mark.parametrize("persona", ["superusuario", "dat"])
-def test_ligada_quem_e_do_historico_segue_vendo_o_evento_de_historico_atender(ligada, gente, pares, persona):
-    assert _pendentes(getattr(gente, persona)) == {pares.sem_evento.nome}
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_ligada_o_evento_de_historico_nao_atende_a_compra_do_corrente_para_ninguem(ligada, gente, pares, persona):
+    """Achado A2 do #2507: nem o superusuário nem o DAT (que veem o evento de 2026) o contam para a compra de 2027."""
+    assert _pendentes(getattr(gente, persona)) == {pares.com_evento_de_historico.nome, pares.sem_evento.nome}
 
 
 @pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
 def test_fechada_ninguem_ve_o_evento_de_historico_atender_a_compra(fechada, gente, pares, persona):
     assert _pendentes(getattr(gente, persona)) == {pares.com_evento_de_historico.nome, pares.sem_evento.nome}
+
+
+@pytest.fixture
+def compra_de_historico() -> Municipio:
+    """Município com a compra de 2025 e um evento aprovado de 2025: só quem vê o histórico vê a compra."""
+    municipio, projeto = MunicipioFactory(), ProjetoFactory()
+    liberar_par(municipio, projeto, ano_uso=2025)
+    SolicitacaoFactory(
+        municipio=municipio, projeto=projeto, status="aprovado", inicio=em(2025, 6, 10, 9), fim=em(2025, 6, 10, 11)
+    )
+    return municipio
+
+
+@pytest.mark.parametrize("persona", ["superusuario", "dat"])
+def test_ligada_o_evento_de_historico_atende_a_compra_de_historico_de_quem_a_ve(
+    ligada, gente, pares, compra_de_historico, persona
+):
+    """A troca simples do filtro marcaria como pendente a compra de 2025 que tem evento de 2025 (medido na revisão do #2507):
+    o evento de histórico atende a compra de histórico."""
+    corpo = cliente(getattr(gente, persona)).get(URL_PENDENCIAS).json()
+    assert compra_de_historico.nome not in {linha["municipio"] for linha in corpo["pendentes"]}
+    assert (corpo["total_com_compra"], corpo["total_com_evento"], corpo["total_pendentes"]) == (4, 2, 2)
+
+
+def test_ligada_o_controle_nem_ve_a_compra_de_historico(ligada, gente, pares, compra_de_historico):
+    corpo = cliente(gente.controle).get(URL_PENDENCIAS).json()
+    assert (corpo["total_com_compra"], corpo["total_com_evento"], corpo["total_pendentes"]) == (3, 1, 2)
+
+
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_fechada_a_compra_de_historico_nao_aparece_para_ninguem(fechada, gente, pares, compra_de_historico, persona):
+    corpo = cliente(getattr(gente, persona)).get(URL_PENDENCIAS).json()
+    assert (corpo["total_com_compra"], corpo["total_com_evento"], corpo["total_pendentes"]) == (3, 1, 2)
+
+
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_ligada_o_par_com_compra_de_historico_e_do_corrente_precisa_de_evento_do_corrente(ligada, gente, persona):
+    """Par misto: a compra de 2026 (histórico) tem o evento de 2026, a de 2027 não tem evento nenhum. A de 2027 precisa de evento do
+    corrente, então o par é pendente para quem vê as duas compras (DAT) e para quem só vê a de 2027 (Controle)."""
+    municipio, projeto = MunicipioFactory(), ProjetoFactory()
+    liberar_par(municipio, projeto, ano_uso=2026)
+    liberar_par(municipio, projeto, ano_uso=2027)
+    SolicitacaoFactory(
+        municipio=municipio, projeto=projeto, status="aprovado", inicio=em(2026, 11, 10, 9), fim=em(2026, 11, 10, 11)
+    )
+    assert _pendentes(getattr(gente, persona)) == {municipio.nome}
 
 
 @pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])
@@ -118,8 +161,7 @@ def test_na_carencia_o_evento_do_ano_anterior_ainda_atende_a_compra(ligada, gent
         assert _pendentes(gente.controle) == {pares.sem_evento.nome}
 
 
-def test_ligada_os_totais_saem_do_mesmo_recorte_da_lista(ligada, gente, pares):
-    corpo = cliente(gente.controle).get(URL_PENDENCIAS).json()
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_ligada_os_totais_saem_do_mesmo_recorte_da_lista(ligada, gente, pares, persona):
+    corpo = cliente(getattr(gente, persona)).get(URL_PENDENCIAS).json()
     assert (corpo["total_com_compra"], corpo["total_com_evento"], corpo["total_pendentes"]) == (3, 1, 2)
-    corpo = cliente(gente.superusuario).get(URL_PENDENCIAS).json()
-    assert (corpo["total_com_compra"], corpo["total_com_evento"], corpo["total_pendentes"]) == (3, 2, 1)

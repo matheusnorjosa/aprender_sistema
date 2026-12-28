@@ -60,10 +60,8 @@ def _visible_actions_queryset_for_user(user: AbstractBaseUser | AnonymousUser) -
 def _ciclos_do_filtro(request: Request | None) -> QuerySet[CicloAcoes]:
     """Os ciclos que o filtro `?ciclo=` aceita: os que a pessoa vê. Sem isto o `django-filter` valida o id contra TODOS os
     ciclos, e o id de um ciclo de histórico daria 200 vazio enquanto o que não existe dá 400 (achado A1 do #2507). Sem `request`
-    (a geração do schema) não há ninguém para quem filtrar."""
-    if request is None:
-        return CicloAcoes.objects.none()
-    return CicloAcoes.objects.filter(q_visivel_ano(request.user, "ano"))
+    (a geração do schema) o filtro é o de uma pessoa comum."""
+    return CicloAcoes.objects.filter(q_visivel_ano(request.user if request is not None else None, "ano"))
 
 
 class AcaoInstanciaFilter(filters.FilterSet):

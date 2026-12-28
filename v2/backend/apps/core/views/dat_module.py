@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
-from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, F, Max, OuterRef, Q, Sum, Value
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, F, Max, OuterRef, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce, Greatest, NullIf
 from django.utils.dateparse import parse_date
 from rest_framework import status, viewsets
@@ -64,7 +64,7 @@ from apps.core.services.compra_elegibilidade import COMBOS
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
-from apps.core.services.visibilidade_ano import q_visivel_ano, q_visivel_solicitacao
+from apps.core.services.visibilidade_ano import interruptor_ligado, q_visivel_ano, q_visivel_solicitacao
 from apps.core.views.mixins import LockOnWriteMixin
 
 if TYPE_CHECKING:
@@ -797,32 +797,56 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         uf, projeto_id, produto_id, ano_uso, tipo_compra...).
         """
         compras_qs = self.filter_queryset(self.get_queryset()).filter(ativo=True, quantidade__gt=0)
+        ligado = interruptor_ligado()
 
-        # As COMPRAS saem de `get_queryset` (só as que a pessoa vê) e o EVENTO que atende o par também (`q_visivel_solicitacao`):
-        # o evento de histórico não atende a compra do corrente para quem não o vê (decisão de Matheus de 28/12/2026; spec da virada,
-        # "Pendência de compra"). A linha veio num commit à parte, fácil de reverter se a decisão mudar.
+        # As COMPRAS saem de `get_queryset` (só as que a pessoa vê). O EVENTO que atende a compra do corrente é o que uma PESSOA COMUM vê
+        # (`q_visivel_solicitacao(None)`, para todos: também para o superusuário e o DAT, que o veem): o evento de histórico não atende a
+        # compra do corrente (decisão de Matheus de 28/12/2026; spec da virada, "Pendência de compra"). Só a compra de histórico, que só
+        # eles veem, é atendida por evento de qualquer ano (mais abaixo).
         # O cancelado na agenda (CON-08 B) não vai acontecer: não atende a compra (decisão do dono, 24/11/2026).
-        solicitacoes_ativas = Solicitacao.objects.filter(
-            q_visivel_solicitacao(request.user),
+        eventos_do_corrente = Solicitacao.objects.filter(
+            q_visivel_solicitacao(None),
             municipio_id=OuterRef("municipio_id"),
             status__in=["pendente", "aprovado"],
         ).exclude(cancelado_confirmado_q())
-        # O evento de dois projetos atende pelos dois (#2036): cada termo olha as duas vagas.
-        atendida = (
-            Exists(solicitacoes_ativas.filter(q_tem_projeto(pk=OuterRef("projeto_id"))))
-            | Exists(solicitacoes_ativas.filter(q_tem_projeto(projeto_geral_id=OuterRef("projeto__projeto_geral_id"))))
-            | Exists(
-                solicitacoes_ativas.filter(
-                    q_tem_projeto(eh_nome_geral=True, gerencia_id=OuterRef("projeto__gerencia_id"))
+
+        def atendida_por(eventos: QuerySet[Solicitacao]) -> Q | Exists:
+            # O evento de dois projetos atende pelos dois (#2036): cada termo olha as duas vagas.
+            atendida = (
+                Exists(eventos.filter(q_tem_projeto(pk=OuterRef("projeto_id"))))
+                | Exists(eventos.filter(q_tem_projeto(projeto_geral_id=OuterRef("projeto__projeto_geral_id"))))
+                | Exists(
+                    eventos.filter(q_tem_projeto(eh_nome_geral=True, gerencia_id=OuterRef("projeto__gerencia_id")))
                 )
             )
-        )
-        # `isnull=False` faz o termo dar FALSE, não NULL, quando a compra não tem coleção (LEFT JOIN
-        # nulo): com NULL o par sairia das duas contas (com evento e pendente).
-        for combo, colecoes in COMBOS.items():
-            atendida |= Q(projeto__projeto_geral__isnull=False, projeto__projeto_geral__nome=combo) & Exists(
-                solicitacoes_ativas.filter(q_tem_projeto(projeto_geral__nome__in=colecoes))
-            )
+            # `isnull=False` faz o termo dar FALSE, não NULL, quando a compra não tem coleção (LEFT JOIN
+            # nulo): com NULL o par sairia das duas contas (com evento e pendente).
+            for combo, colecoes in COMBOS.items():
+                atendida |= Q(projeto__projeto_geral__isnull=False, projeto__projeto_geral__nome=combo) & Exists(
+                    eventos.filter(q_tem_projeto(projeto_geral__nome__in=colecoes))
+                )
+            return atendida
+
+        if ligado:
+            # Virada de ano LIGADA. A conta é por par (município, projeto), e o par junta compras de anos diferentes: nenhum termo que
+            # dependa do `ano_uso` de UMA compra pode entrar no `GROUP BY` (partiria o par em um por ano). Por isso o ano entra como
+            # contagem (`compras_do_corrente`) e a decisão é tomada em Python, depois. Desligada, o `annotate` abaixo é o de sempre.
+            eventos_de_qualquer_ano = Solicitacao.objects.filter(
+                municipio_id=OuterRef("municipio_id"),
+                status__in=["pendente", "aprovado"],
+            ).exclude(cancelado_confirmado_q())
+            do_corrente = Count("id", filter=q_visivel_ano(None, "ano_uso"))
+            anotacoes: dict[str, Any] = {
+                "evento_do_corrente": ExpressionWrapper(atendida_por(eventos_do_corrente), output_field=BooleanField()),
+                "evento_de_qualquer_ano": ExpressionWrapper(
+                    atendida_por(eventos_de_qualquer_ano), output_field=BooleanField()
+                ),
+                "compras_do_corrente": do_corrente,
+            }
+        else:
+            anotacoes = {
+                "possui_evento": ExpressionWrapper(atendida_por(eventos_do_corrente), output_field=BooleanField())
+            }
 
         base_pairs = (
             compras_qs.values(
@@ -836,13 +860,20 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                 total_itens=Sum("quantidade"),
                 total_compras=Count("id"),
                 ultima_compra=Max("data_compra"),
-                possui_evento=ExpressionWrapper(atendida, output_field=BooleanField()),
+                **anotacoes,
             )
             .order_by("municipio__nome", "projeto__nome")
         )
 
         # DEF-22: uma leitura só dos pares; os totais saem dela (antes eram 4 consultas pesadas iguais).
         pares = list(base_pairs)
+        if ligado:
+            # O par com compra do corrente só é atendido por evento do corrente; o par só com compra de histórico (que só o DAT e o
+            # superusuário veem, com a chave de reserva ligada), por evento de qualquer ano. O evento do corrente é também de qualquer ano.
+            for par in pares:
+                par["possui_evento"] = par["evento_do_corrente"] or (
+                    par["compras_do_corrente"] == 0 and par["evento_de_qualquer_ano"]
+                )
         total_com_compra = len(pares)
         total_com_evento = sum(1 for p in pares if p["possui_evento"])
         pendentes_pairs = [p for p in pares if not p["possui_evento"]]

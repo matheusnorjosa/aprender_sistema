@@ -6,11 +6,15 @@ para evento, bloqueio e deslocamento; `ano_uso` na compra; o campo `ano` nos reg
 ciclos). Quem não é do histórico vê o ano vigente e os seguintes e, até a data de corte, o ano anterior (carência). A data
 de corte é o primeiro dia em que o ano anterior some: padrão 01/02 do ano vigente, e o campo `corte` do `Config` a troca.
 
-Quem lê o quê (decisão de Matheus, 22/12/2026, depois das 17h: ninguém vê o histórico por liberação, nem o Controle):
-- HISTÓRICO: só o superusuário e quem tem a capacidade `manage_admin_registries` (o DAT). Lê e escreve em tudo.
-- Todos os outros, o Controle inclusive: só o corrente (o ano vigente, os seguintes e, até a data de corte, o anterior).
-  Não há "liberar mês": quem não é do histórico não vê o histórico, e o id de um dado de histórico dá a eles o mesmo 404
-  de um id que não existe.
+Quem lê o quê (decisão de Matheus, 22/12/2026, depois das 17h: ninguém vê o histórico por liberação, nem o Controle; e
+de 23/12/2026: o histórico fica escondido de TODOS, a chave de reserva o reabre):
+- Com a CHAVE DE RESERVA desligada (o padrão: o campo `historico_liberada` do `Config` ausente ou diferente de `True`):
+  ninguém é do histórico, nem o superusuário nem o DAT. O histórico segue guardado no banco, só não aparece nem se grava.
+- Com a chave LIGADA (só a pedido de Matheus): o HISTÓRICO é só do superusuário e de quem tem a capacidade
+  `manage_admin_registries` (o DAT), que leem e escrevem em tudo.
+- Todos os outros, o Controle inclusive, e todos quando a chave está desligada: só o corrente (o ano vigente, os seguintes
+  e, até a data de corte, o anterior). Não há "liberar mês": quem não é do histórico não vê o histórico, e o id de um
+  dado de histórico dá a eles o mesmo 404 de um id que não existe.
 
 "Capacidade, nunca grupo" vale com `RBAC_FONTE=lotacao` (o padrão): o grupo é etiqueta e só a lotação dá o poder.
 Com `RBAC_FONTE=uniao` (a volta de emergência) os grupos também dão capacidade, então quem tiver o grupo do DAT passa
@@ -18,12 +22,13 @@ a ver (e a escrever em) o histórico.
 
 Mecanismo desligado: `_ve_tudo` é verdadeiro para todos, o anônimo e o nulo incluídos, e nenhum `Q` filtra (quem barra
 quem não entrou é a view). Já `ve_historico` responde só por usuário autenticado: para o anônimo e o nulo é sempre
-falsa. `historico_so_leitura` é falso para todos.
+falsa. `historico_so_leitura` é falso para todos. A chave de reserva só vale COM o mecanismo ligado: desligado, ela é
+ignorada e o `Config` nem é lido a mais por causa dela.
 
 Interruptor em dois níveis, os dois precisam estar ligados: a variável de ambiente `VIRADA_DE_ANO_ATIVA`
 (`settings.VIRADA_DE_ANO_ATIVA`, padrão desligada, lida na hora da chamada) e o campo `ativo` do `Config`
-`virada_de_ano` (`{"ativo": bool, "ano_fixado": int | None, "corte": "AAAA-MM-DD" | None}`). Desligado, `ano_fixado` e
-`corte` também não valem e todo `Q` é o `casa_tudo()`, que não filtra nada.
+`virada_de_ano` (`{"ativo": bool, "ano_fixado": int | None, "corte": "AAAA-MM-DD" | None, "historico_liberada": bool}`).
+Desligado, `ano_fixado`, `corte` e `historico_liberada` também não valem e todo `Q` é o `casa_tudo()`, que não filtra nada.
 
 Sobre o `Config` (`get_cfg` ordena por `-effective_at`, e no Postgres o NULL vem primeiro no decrescente): gravar
 SEMPRE UMA linha só para esta chave (`update_or_create`) e com `effective_at` preenchido; nunca agendar por ele nem
@@ -41,12 +46,13 @@ Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 
 from __future__ import annotations
 
+import calendar
 import logging
 import re
 from collections.abc import Callable
 from datetime import date, datetime
 from functools import lru_cache
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -68,8 +74,11 @@ CORTE_PADRAO = (2, 1)
 ANO_MINIMO = 1900
 ANO_MAXIMO = 2200
 _FORMATO_DO_CORTE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-# Quem lê e escreve no histórico: a capacidade de administração do DAT, não o grupo.
+# Quem lê e escreve no histórico, com a chave de reserva ligada: a capacidade de administração do DAT, não o grupo.
 CAPACIDADE_DO_HISTORICO = "manage_admin_registries"
+# A chave de reserva do histórico, no `Config` `virada_de_ano`: ausente ou diferente de `True` = desligada (o histórico fica
+# escondido de todos). Só quem tem gravação em produção (e o OK de Matheus), ou a rota do superusuário do PR 6, a liga.
+CHAVE_DO_HISTORICO = "historico_liberada"
 
 type UsuarioOuNulo = AbstractBaseUser | AnonymousUser | None
 
@@ -177,14 +186,25 @@ def _autenticado(user: UsuarioOuNulo) -> bool:
     return bool(user and user.is_authenticated)
 
 
-def ve_historico(user: UsuarioOuNulo) -> bool:
-    """Lê e escreve em tudo: mecanismo desligado, superusuário ou capacidade de administração do DAT.
+def _chave_do_historico_ligada() -> bool:
+    """A chave de reserva no `Config`. O `Config` é JSON livre: só o booleano `True` liga (`"sim"`, `1`, lista, nulo e
+    ausente são desligada) e nenhum valor derruba uma leitura. Só chamar com o interruptor ligado (o `Config` já foi lido).
+    """
+    return _config().get(CHAVE_DO_HISTORICO) is True
 
-    Só para usuário autenticado: o anônimo e o nulo nunca são do histórico, nem com o mecanismo desligado.
+
+def ve_historico(user: UsuarioOuNulo) -> bool:
+    """Lê e escreve em tudo: mecanismo desligado, ou (chave de reserva ligada E superusuário ou capacidade do DAT).
+
+    Com o mecanismo ligado e a chave desligada (o padrão) ninguém é do histórico, nem o superusuário nem o DAT: o histórico
+    fica escondido de todos. Só para usuário autenticado: o anônimo e o nulo nunca são do histórico, nem com o mecanismo
+    desligado. A chave só vale com o mecanismo ligado: desligado, ela é ignorada (e nem é lida).
     """
     if not _autenticado(user):
         return False
-    return not interruptor_ligado() or user_has_any_perm(user, CAPACIDADE_DO_HISTORICO)
+    if not interruptor_ligado():
+        return True
+    return _chave_do_historico_ligada() and user_has_any_perm(user, CAPACIDADE_DO_HISTORICO)
 
 
 def _ve_tudo(user: UsuarioOuNulo) -> bool:
@@ -196,7 +216,9 @@ def impressao_visibilidade(user: UsuarioOuNulo) -> str:
     """Identificador estável do que o usuário vê, para a chave de cache da Grade (PR 3).
 
     Classe (vê tudo ou só o corrente), ano vigente e carência. Dois usuários com a mesma impressão veem o mesmo recorte do
-    tempo. Determinística entre processos (nada de `hash()`, que muda por processo).
+    tempo. Determinística entre processos (nada de `hash()`, que muda por processo). A chave de reserva entra pela classe
+    (`_ve_tudo`): com ela desligada o superusuário e o DAT têm a impressão `corrente`, a de qualquer usuário, e virar a chave
+    muda a impressão deles na hora, então a grade guardada para uma visão nunca é servida à outra.
     """
     classe = "historico" if _ve_tudo(user) else "corrente"
     return ":".join([classe, str(ano_vigente()), "carencia" if carencia_ativa() else "fechado"])
@@ -274,6 +296,38 @@ def q_visivel_solicitacao(user: UsuarioOuNulo) -> Q:
     return q_visivel_datado(user, "inicio", "fim")
 
 
+class Janela(NamedTuple):
+    """As duas datas do `Q` de data de quem não vê tudo: `primeiro` (01/01 do primeiro ano visível) e `clausula` (31/12
+    do ano anterior a ele, de onde começa a cláusula da virada)."""
+
+    primeiro: date
+    clausula: date
+
+
+def janela_visivel(user: UsuarioOuNulo) -> Janela | None:
+    """A janela do `q_visivel_datado` e do `q_visivel_data` de `user`, ou `None` para quem vê tudo (histórico ou desligado).
+
+    Existe para o escopo que compara a data como TEXTO dentro do retrato JSON da trilha (`scope_auditoria`): as duas datas
+    vêm da mesma conta do `Q` (`_primeiro_ano_visivel`), nunca de uma segunda cópia da regra.
+    """
+    if _ve_tudo(user):
+        return None
+    primeiro = _primeiro_ano_visivel(ano_vigente())
+    return Janela(primeiro=date(primeiro, 1, 1), clausula=date(primeiro - 1, 12, 31))
+
+
+def mes_visivel(user: UsuarioOuNulo, ano: int, mes: int) -> bool:
+    """O mês (`ano`, `mes`) é de quem vê? Para a Grade: o mês que acaba antes do primeiro dia visível é histórico.
+
+    Só olha o mês consultado, não as linhas dele: cada linha ainda passa pelo `Q` dela. Quem vê tudo e o mecanismo
+    desligado abrem qualquer mês.
+    """
+    janela = janela_visivel(user)
+    if janela is None:
+        return True
+    return date(ano, mes, calendar.monthrange(ano, mes)[1]) >= janela.primeiro
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Escrita: o predicado único
 # ---------------------------------------------------------------------------------------------------------------
@@ -304,8 +358,9 @@ def historico_so_leitura(
 
     Só diz se pode escrever. Quem responde é a view: o `get_queryset` já esconde o dado de quem não o vê (404, o mesmo
     de um id que não existe). Na criação, que não tem objeto a achar, o chamador devolve erro de validação, e na escrita
-    sob trava, sobre a linha relida, a view devolve o mesmo 404. Superusuário e DAT (e o mecanismo desligado) nunca são
-    recusados.
+    sob trava, sobre a linha relida, a view devolve o mesmo 404. Quem é do histórico (o superusuário e o DAT, com a chave de
+    reserva ligada) e o mecanismo desligado nunca são recusados; com a chave desligada, o superusuário e o DAT são recusados
+    como qualquer um.
     """
     if _ve_tudo(user) or referencia is None or aberta:
         return False
@@ -316,10 +371,15 @@ def _antes_do_corrente(primeiro: int, referencia: date | datetime | int, fim: da
     """A parte pura de `historico_so_leitura`: o dado é anterior ao `primeiro` ano visível e não cruza a virada para ele."""
     if isinstance(referencia, int):
         return referencia < primeiro
-    inicio = _dia(referencia)
-    if inicio >= date(primeiro, 1, 1):
-        return False
-    cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
+    try:
+        inicio = _dia(referencia)
+        if inicio >= date(primeiro, 1, 1):
+            return False
+        cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
+    except (ValueError, OverflowError):
+        # Data aware nos extremos (ano 0001, ou 9999 com fuso de -12h) estoura em `astimezone`: não dá para provar que o dado
+        # é do corrente, e a falta de dado nega. É histórico para quem não é do histórico (a recusa), nunca um 500.
+        return True
     return not cruza_a_virada
 
 

@@ -215,7 +215,7 @@ A grade mensal é cacheada no Redis por 5 minutos + jitter de até 30 s
 Chave real (`chave_cache_grade` em `views_availability_monthly.py`, a SSOT):
 
 ```
-monthly:v13:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto]}
+monthly:v14:{monthly_ver}:{sha256 do JSON [year, month, role, cache_scope, setor, busca, teto, visibilidade, mes_visivel]}
 ```
 
 - `v8` (F8, scan de 16/10/2026): os parâmetros entram num JSON e a chave usa o hash dele. O setor

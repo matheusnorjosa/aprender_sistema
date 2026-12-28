@@ -14,17 +14,18 @@ Uso, a partir de `v2/backend` (só biblioteca padrão, sem Django):
 Saída 0 = limpo; 1 = achados (cada um numa linha). O teste `tests/test_visibilidade_ano_guarda.py` roda a mesma
 verificação no pytest e prova o mecanismo, mas NÃO basta como trava: a CI só roda os testes que o testmon liga ao
 código alterado, e um teste que lê as views com `ast` não executa linha nenhuma delas. Um PR que só acrescenta uma
-leitura numa view não seleciona o teste e fica verde. Por isso o script existe: ele roda sem testmon. A ligação dele
-ao job de lint da CI (o mesmo que roda `scripts/rbac_lint.py`) é de um PR de CI à parte, com as quatro provas de
-mudança de gate (`ci.yaml` não é editado aqui).
+leitura numa view não seleciona o teste e fica verde. Por isso o script existe: ele roda sem testmon. Ele é o job
+`[backend] backend visibilidade por ano` do `ci.yaml`, em todo PR (#2506), e o `[required] backend` exige `success` dele.
 
 Rótulos:
   maquina:  rota de máquina (sincronização, payload e `conferir_agenda` do Google, ponte, Celery, importador). Fica.
   regra:    regra de domínio (choque, compra, aprovação). Fica.
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
-            telas do Google, cobriu 19: restam os `pendente` dos PRs 3 e 5 e a trilha do painel de qualidade, que
-            espera a decisão de Matheus.)
+            telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10; o PR 5a, das compras,
+            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa: restam os `pendente` do
+            PR 5b (Relacionamento e ciclo de ações), a taxa de retrabalho do painel de qualidade (decidida em 23/12: a Diretoria vê
+            só o que enxerga; a implementação é do PR 5b) e a pendência de compra, que espera a decisão de Matheus.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -47,13 +48,28 @@ Só os `q_visivel_*` (e as funções de escopo vivas) cobrem: `ano_vigente()`, `
 nomes do módulo não filtram nada.
 
 Limites declarados: só enxerga `Modelo.objects` (também `_default_manager`, `_base_manager`, apelido de import e
-`modulo.Modelo.objects`), não o manager reverso (`municipio.solicitacoes`) nem o `apps.get_model`. A regra da variável
+`modulo.Modelo.objects`) e as funções de `LEITORES_INDIRETOS` (`_compras_validas()`, que devolve `DATCompra.objects.filter(...)`
+e que o mapa de compras lê), não o manager reverso (`municipio.solicitacoes`, `coordenador.dat_acoes`: o teste de comportamento
+protege essa leitura) nem o `apps.get_model`. A regra da variável
 não vê o uso ANTES do filtro: em `qs = X.objects.all(); n = qs.count(); qs = qs.filter(q_visivel_...(u))` o `count`
 vaza e a leitura passa como coberta. A chave "arquivo::função::Modelo" distingue a 2ª leitura da mesma função com o
 sufixo `#2`, `#3`, que é POSICIONAL (a ordem no arquivo): ao reclassificar as entradas de uma função, o rótulo
 acompanha a posição da leitura e não a leitura em si. Uma função de escopo vale pelo NOME, na árvore inteira: com o
 arquivo declarado em `ESCOPOS_FORA_DO_ARQUIVO` vivo (filtro na definição), um homônimo SEM filtro em outro arquivo seria
 tomado como coberto.
+
+PONTOS CEGOS (declarados na revisão independente do #2505; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
+  - `Formacao` não está em `MODELOS_COM_ANO`: uma view que a leia de qualquer ano passa (o filtro dela vem do plano; só o teste de
+    comportamento do plano a protege). O histórico do município do Relacionamento a lê assim (PR 5b).
+  - Função que chama `_compras_validas()` POR DENTRO (`municipios_liberados()`, `par_liberado()`, `projetos_liberados()` em
+    `services/compra_elegibilidade.py`): o arquivo da regra não é varrido, e a view que chama uma delas não é acusada. A lista de
+    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí (PR 5b).
+  - O apelido de import de um leitor indireto (`from ... import _compras_validas as cv; cv()`): só o nome solto e `modulo.nome` valem.
+  - Serializer novo lendo `Modelo.objects` (serializers não são varridos) e serviço novo fora de `SERVICOS_DE_LEITURA`.
+  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`).
+  - Tabela fora de `MODELOS_COM_ANO`: o `AcaoDAT` legado (`views_controle_dat.py`, rota `dat/acoes/`, só quem tem
+    `manage_admin_registries`) lê todos os anos pela coluna `data_registro`; sem tela e sem coluna `ano`, não é um dos cinco modelos do
+    PR 5a, e a decisão de cobri-lo (ou não) é de Matheus.
 """
 
 from __future__ import annotations
@@ -81,20 +97,14 @@ MODELOS_COM_ANO: tuple[str, ...] = (
 # dela são regra de aprovação, PA-02).
 MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
 # `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas filtra só as linhas de
-# evento (`model_name="Solicitacao"`). As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha
-# (o Controle) com a data e os dados do ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem
-# estender o escopo a um modelo tira o nome daqui (o teste reprova a lista e o escopo discordando).
+# evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3) e de compra, registro, cadastro, ação e plano (PR 5a).
+# As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha (o Controle) com a data e os dados do
+# ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem estender o escopo a um modelo tira o
+# nome daqui (o teste reprova a lista e o escopo discordando).
 TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {
-    "AvailabilityBlock": "PR 3",
-    "Deslocamento": "PR 3",
-    "DATCompra": "PR 5",
-    "DATAcao": "PR 5",
-    "DATRegistro": "PR 5",
-    "DATCadastro": "PR 5",
-    "PlanoFormacoes": "PR 5",
-    "CicloAcoes": "PR 5",
-    "AcaoInstancia": "PR 5",
-    "Demanda": "PR 5",
+    "CicloAcoes": "PR 5b",
+    "AcaoInstancia": "PR 5b",
+    "Demanda": "PR 5b",
 }
 ROTULOS: frozenset[str] = frozenset({"maquina", "regra", "pendente"})
 # Os serviços de leitura para pessoas, além de `views*.py`, `views/**` e `views_gcal/**` (map_metrics,
@@ -105,7 +115,7 @@ SERVICOS_DE_LEITURA: tuple[str, ...] = (
     "solicitacao_approval.py",  # lotes de aprovar e rejeitar (desenho §4.2)
     "solicitacao_scope.py",  # onde o filtro do evento entra (PR 2)
     "relacionamento_historico.py",  # histórico do município (Diretoria e Relacionamento)
-    "horas_formacao.py",  # população da CH e do ranking de formadores (Diretoria e DAT; a Grade é do PR 3)
+    "horas_formacao.py",  # população da CH e do ranking de formadores (Diretoria e DAT; a Grade passa `para`, desde o PR 3)
 )
 MODULO_DA_VISIBILIDADE = "visibilidade_ano"
 # Só as funções que MONTAM o filtro cobrem uma leitura: `ano_vigente()`, `casa_tudo()` e `ve_historico()` não filtram nada.
@@ -122,6 +132,11 @@ ESCOPOS_FORA_DO_ARQUIVO: dict[str, str] = {
     "_apply_common_filters": "views_gcal/helpers.py",
     "_apply_filters_to_solicitacoes": "views/metrics/map_metrics.py",
 }
+# Funções que devolvem o queryset de um modelo com ano (nome da função -> modelo): a chamada vale como `Modelo.objects`, com a mesma
+# cadeia, a mesma cobertura e a mesma chave. `_compras_validas()` (a regra da compra, `compra_elegibilidade.py`) é o `DATCompra`
+# ativo e com quantidade; a regra a lê de TODOS os anos (arquivo fora da varredura), e o mapa de compras, que é leitura para
+# pessoas, lê por ela e cobre com `q_visivel_ano`.
+LEITORES_INDIRETOS: dict[str, str] = {"_compras_validas": "DATCompra"}
 GERENCIADORES: frozenset[str] = frozenset({"objects", "_default_manager", "_base_manager"})
 ESCRITAS: frozenset[str] = frozenset(
     {"create", "bulk_create", "bulk_update", "update", "delete", "get_or_create", "update_or_create"}
@@ -159,7 +174,14 @@ _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), n
 _TRILHA_DE_PAINEL = (
     "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano, "
     "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
-    "evento de histórico. Cobrir muda o que o número quer dizer: espera a decisão de Matheus (pergunta no PR 4)"
+    "evento de histórico. Decidido por Matheus em 23/12/2026 (a Diretoria vê só o que enxerga: 3 de 4 = 75%, não 8 de 4 = 200%); "
+    "a implementação é do PR 5b"
+)
+_PENDENCIA_DE_COMPRA = (
+    'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '
+    'decisão"); as compras do par já saem de `get_queryset`, só as que a pessoa vê (PR 5a). Cobrir o evento muda o que a '
+    "pendência quer dizer (o par só com evento de histórico passaria a pendente para o Controle e não para o DAT): espera a "
+    "decisão de Matheus"
 )
 _SEMENTE_DA_DIRETORIA = (
     "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
@@ -169,10 +191,6 @@ _SEMENTE_DA_DIRETORIA = (
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
 # leituras da árvore de hoje como `pendente`: classificar cada uma (maquina, regra ou filtrar) é decisão dos PRs 2 a 5.
 ALLOWLIST: dict[str, tuple[str, str]] = {
-    "services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Deslocamento": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao": ("pendente", _SEMENTE),
-    "services/monthly_grid_service.py::build_monthly_grid::Solicitacao#2": ("pendente", _SEMENTE),
     "services/solicitacao_approval.py::_autoridades_do_lote::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::_bloquear_decisao_impedida::Solicitacao": ("regra", _RELEITURA_DO_ATOR),
     "services/solicitacao_approval.py::approve_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
@@ -182,12 +200,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("pendente", _SEMENTE),
     "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia": ("pendente", _SEMENTE),
     "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes": ("pendente", _SEMENTE),
-    "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCadastroViewSet.get_queryset::DATCadastro": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _SEMENTE),
-    "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes": ("pendente", _SEMENTE),
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
     "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
     "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
     "views/relacionamento.py::DemandaViewSet.resumo::Demanda": ("pendente", _SEMENTE),
@@ -195,14 +208,7 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/relacionamento_historico.py::historico_do_municipio::DATCompra": ("pendente", _SEMENTE_DA_DIRETORIA),
     "services/relacionamento_historico.py::historico_do_municipio::Demanda": ("pendente", _SEMENTE_DA_DIRETORIA),
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog": ("pendente", _TRILHA_DE_PAINEL),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#2": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#3": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#4": ("pendente", _SEMENTE),
-    "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock#5": ("pendente", _SEMENTE),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
-    "views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento": ("pendente", _SEMENTE),
-    "views_options.py::_projetos_options_data::PlanoFormacoes": ("pendente", _SEMENTE),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog#2": ("regra", _TRILHA_DE_REGRA),
@@ -304,6 +310,15 @@ def _modelo_lido(no: ast.AST, modelos: dict[str, str]) -> str | None:
     return None
 
 
+def _modelo_lido_por_funcao(no: ast.AST) -> str | None:
+    """`_compras_validas()` (ou `modulo._compras_validas()`): o modelo cujo queryset a função devolve, ou `None`."""
+    if not isinstance(no, ast.Call):
+        return None
+    func = no.func
+    nome = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+    return LEITORES_INDIRETOS.get(nome) if nome else None
+
+
 def _cadeia(no: ast.AST, pais: dict[ast.AST, ast.AST]) -> tuple[ast.AST, set[str]]:
     """Sobe de `Modelo.objects` pela cadeia de métodos: (o topo da cadeia, os nomes dos métodos chamados)."""
     metodos: set[str] = set()
@@ -367,8 +382,8 @@ def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset
     pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
     achadas: list[tuple[int, int, str]] = []
     for no in ast.walk(arvore):
-        modelo = _modelo_lido(no, modelos)
-        if modelo is None or not isinstance(no, ast.Attribute):
+        modelo = _modelo_lido(no, modelos) or _modelo_lido_por_funcao(no)
+        if modelo is None or not isinstance(no, (ast.Attribute, ast.Call)):
             continue
         topo, metodos = _cadeia(no, pais)
         if metodos & ESCRITAS:

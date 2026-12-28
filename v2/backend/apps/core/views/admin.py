@@ -897,5 +897,5 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["-created_at"]
 
     def get_queryset(self) -> QuerySet[AuditLog]:
-        """Virada de ano: a linha do evento de histórico (justificativa, retrato da exclusão) só o superusuário e o DAT leem."""
+        """Virada de ano: a linha do evento de histórico (justificativa, retrato da exclusão) só o superusuário e o DAT leem, com a chave de reserva ligada."""
         return scope_auditoria(super().get_queryset(), self.request.user)

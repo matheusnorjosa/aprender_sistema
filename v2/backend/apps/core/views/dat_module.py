@@ -62,7 +62,9 @@ from apps.core.serializers import (
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.compra_elegibilidade import COMBOS
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
+from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
+from apps.core.services.visibilidade_ano import q_visivel_ano
 from apps.core.views.mixins import LockOnWriteMixin
 
 if TYPE_CHECKING:
@@ -176,16 +178,17 @@ class DATCoordenadorViewSet(viewsets.ModelViewSet):
         Returns: {acoes: [...], total_acoes: N}
         """
         coordenador = self.get_object()
+        # Virada de ano (PR 5a): o manager reverso não passa pela guarda estrutural; só as ações que quem lê vê.
+        visiveis = acoes_do_coordenador(coordenador, request.user).filter(ativo=True)
 
         acoes = DATAcaoListSerializer(
-            coordenador.dat_acoes.filter(ativo=True).select_related("municipio", "projeto", "created_by")[:10],
-            many=True,
+            visiveis.select_related("municipio", "projeto", "created_by")[:10], many=True
         ).data
 
         return Response(
             {
                 "acoes": acoes,
-                "total_acoes": coordenador.dat_acoes.filter(ativo=True).count(),
+                "total_acoes": visiveis.count(),
             }
         )
 
@@ -259,13 +262,23 @@ class DATAcaoViewSet(viewsets.ModelViewSet):
             return [HasPerm("execute_restricted_operations")()]
         return [(HasPerm("manage_admin_registries") | HasPerm("run_daily_operations"))()]
 
+    def get_queryset(self):
+        """Virada de ano (PR 5a): quem não é do histórico vê só a ação do corrente (o id de histórico dá o 404 de um id
+        que não existe), também nas ações de escrita."""
+        return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))
+
     def perform_create(self, serializer: Any) -> None:
         """Set created_by on create."""
         serializer.save(created_by=self.request.user)
 
     def perform_update(self, serializer: Any) -> None:
         """Set updated_by on update."""
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano)  # virada de ano: 404 da corrida
         serializer.save(updated_by=self.request.user)
+
+    def perform_destroy(self, instance: Any) -> None:
+        exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida
+        super().perform_destroy(instance)
 
     @action(
         detail=False,
@@ -404,6 +417,13 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
     ordering_fields = ["municipio__nome", "ano_uso", "valor_unitario", "created_at"]
     ordering = ["-ano_uso", "municipio__nome"]
 
+    def get_queryset(self):
+        """Virada de ano (PR 5a): a compra conta pelo `ano_uso` (o ano em que a coleção será usada, não a data da compra).
+        Quem não é do histórico vê só a do corrente; `ano_uso` nulo é sempre visível. Vale para a lista, o detalhe, as
+        estatísticas, o dashboard, as pendências e as ações de escrita (o id de histórico dá o 404 de um id que não existe).
+        """
+        return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano_uso"))
+
     def get_serializer_class(self):
         """Return appropriate serializer based on action."""
         if self.action == "list":
@@ -451,6 +471,7 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         AuditLog (de/para).
         A compra que passa para um par sem registro cria o registro dele (marcado).
         """
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano_uso)  # virada de ano: 404 da corrida
         with transaction.atomic():
             old_pair = (serializer.instance.municipio_id, serializer.instance.projeto_id)
             campos = ("tipo", "conta_para_codigos")
@@ -492,6 +513,7 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
 
     def perform_destroy(self, instance: Any) -> None:
         """Deleta e recalcula nr_codigos do par afetado. O registro de chaves fica: nunca é apagado."""
+        exigir_linha_gravavel(self.request.user, instance.ano_uso)  # virada de ano: 404 da corrida
         with transaction.atomic():
             # A trilha vai antes do `delete()` (que zera o pk) e, se a exclusão falhar, o `atomic()` a desfaz.
             _grava_trilha(self.request.user, AuditLog.Action.DELETE, instance)
@@ -534,6 +556,9 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
             erros["projeto"] = "Projeto não encontrado."
         if erros:
             raise ValidationError(erros)
+        # Virada de ano: contar as compras de um ano de histórico diria quantas existem (`adicional_N`); quem não o vê leva a
+        # mesma recusa de criar a compra nele.
+        exigir_ano_gravavel(request.user, ids["ano_uso"], campo="ano_uso")
         return Response({"tipo_compra": tipo_de_compra_sugerido(ids["municipio"], projeto, ids["ano_uso"], data)})
 
     @action(
@@ -773,6 +798,8 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         """
         compras_qs = self.filter_queryset(self.get_queryset()).filter(ativo=True, quantidade__gt=0)
 
+        # As COMPRAS saem de `get_queryset` (só as que a pessoa vê). O evento que atende o par segue de qualquer ano: é a decisão
+        # em aberto com Matheus (spec da virada, "Pendência de compra"), então a leitura de `Solicitacao` daqui fica `pendente` na guarda.
         # O cancelado na agenda (CON-08 B) não vai acontecer: não atende a compra (decisão do dono, 24/11/2026).
         solicitacoes_ativas = Solicitacao.objects.filter(
             municipio_id=OuterRef("municipio_id"),
@@ -932,6 +959,10 @@ class DATCadastroViewSet(viewsets.ModelViewSet):
     ordering_fields = ["municipio__nome", "projeto_geral__nome", "plataforma", "created_at"]
     ordering = ["plataforma", "municipio__nome"]
 
+    def get_queryset(self):
+        """Virada de ano (PR 5a): o id de histórico dá a quem não o vê o 404 de um id que não existe."""
+        return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))
+
     def get_serializer_class(self):
         """Return appropriate serializer based on action."""
         if self.action == "list":
@@ -950,7 +981,12 @@ class DATCadastroViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer: Any) -> None:
         """Set updated_by on update."""
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano)  # virada de ano: 404 da corrida
         serializer.save(updated_by=self.request.user)
+
+    def perform_destroy(self, instance: Any) -> None:
+        exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida
+        super().perform_destroy(instance)
 
     @action(detail=False, methods=["get"], permission_classes=[HasPerm("manage_admin_registries")])
     def stats(self, request: Request) -> Response:
@@ -1017,6 +1053,7 @@ class DATCadastroViewSet(viewsets.ModelViewSet):
         Etapas AVALIAR: recebidos, validados, importados
         """
         cadastro = self.get_object()
+        exigir_linha_gravavel(request.user, cadastro.ano)  # virada de ano: 404 da corrida
         etapa = request.data.get("etapa")
         novo_status = request.data.get("status")
         data = request.data.get("data")

@@ -32,6 +32,8 @@ from apps.core.serializers import (
     ProjetoGeralOptionSerializer,
     ProjetoGeralSerializer,
 )
+from apps.core.services.dat_historico import exigir_linha_gravavel
+from apps.core.services.visibilidade_ano import q_visivel_ano
 from apps.core.views.mixins import LockOnWriteMixin
 
 if TYPE_CHECKING:
@@ -167,6 +169,20 @@ class DATRegistroViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
     # em sequência (municipio -> projeto -> ano), em vez de -created_at, que jogava as
     # linhas novas do split (anos secundarios, sem alunos) pro topo.
     ordering = ["municipio__nome", "projeto__nome", "ano"]
+
+    def get_queryset(self):
+        """Virada de ano (PR 5a): o id de histórico dá a quem não o vê o 404 de um id que não existe. Quase toda ação exige a
+        capacidade do DAT (que vê tudo); a exclusão pede só `execute_restricted_operations`, e por isso o filtro vale.
+        """
+        return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))
+
+    def perform_update(self, serializer):
+        exigir_linha_gravavel(self.request.user, serializer.instance.ano)  # virada de ano: 404 da corrida
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida
+        super().perform_destroy(instance)
 
     def get_serializer_class(self):
         """Return appropriate serializer based on action."""

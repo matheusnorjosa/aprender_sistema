@@ -203,7 +203,6 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
     "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
-    "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog": ("pendente", _TRILHA_DE_PAINEL),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),

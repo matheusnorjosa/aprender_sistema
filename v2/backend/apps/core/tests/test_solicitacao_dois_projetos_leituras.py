@@ -203,7 +203,7 @@ def test_grade_mensal_filtra_pelo_2o_projeto(par):
 
     def dia_10(setor: str) -> str:
         """O código da célula do dia 10 (o filtro `sector` marca o dia; a CH não segue o filtro)."""
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", sector=setor)
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", sector=setor, para=None)
         linha = next(i for i, p in enumerate(grade["people"]) if p["id"] == pessoa.pk)
         return grade["cells"][linha][9]
 

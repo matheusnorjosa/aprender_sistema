@@ -108,7 +108,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         assert len(result["people"]) == 1
@@ -179,7 +179,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         cells = result["cells"][0]
@@ -268,7 +268,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         cells = result["cells"][0]
@@ -390,7 +390,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         cells = result["cells"][0]
@@ -440,7 +440,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         cells = result["cells"][0]
@@ -490,7 +490,7 @@ class TestMonthlyWithDeslocamento:
         )
 
         # Build grid
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # Validar
         cells = result["cells"][0]
@@ -530,7 +530,7 @@ class TestMonthlyWithDeslocamento:
         for u in (self.user_formador, u2):
             Participation.objects.create(solicitacao=sol, usuario=u, role="FORMADOR")
 
-        result = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        result = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         assert len(result["people"]) == 2
         row_of = {p["id"]: idx for idx, p in enumerate(result["people"])}
@@ -599,7 +599,7 @@ class TestDetalheDeTodaCelula:
         )
 
     def _celula(self, dia: int):
-        grade = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        grade = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
         return grade["cells"][0][dia - 1], grade["details_index"].get(f"0:{dia - 1}")
 
     def test_D_traz_o_deslocamento_sem_observacao(self):
@@ -739,14 +739,14 @@ class TestBuscaPorNomeSemRanking:
             Participation.objects.create(solicitacao=sol, usuario=pessoa, role="FORMADOR")
 
     def test_busca_nao_muda_a_ch_e_a_pessoa_nao_traz_ranking(self):
-        sem_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR")
+        sem_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
         assert [(p["name"], p["ch_month"], p["ch_year"]) for p in sem_busca["people"]] == [
             ("Alfa Ranking", 6.0, 6.0),
             ("Beta Ranking", 4.0, 4.0),
             ("Gama Ranking", 2.0, 2.0),
         ]
 
-        com_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR", q="gama")
+        com_busca = build_monthly_grid(year=2025, month=10, role="FORMADOR", q="gama", para=None)
 
         assert [(p["name"], p["ch_month"], p["ch_year"]) for p in com_busca["people"]] == [("Gama Ranking", 2.0, 2.0)]
         for pessoa in sem_busca["people"] + com_busca["people"]:
@@ -754,8 +754,8 @@ class TestBuscaPorNomeSemRanking:
 
     def test_busca_acrescenta_no_maximo_uma_consulta(self, django_assert_max_num_queries):
         with CaptureQueriesContext(connection) as sem_busca:
-            build_monthly_grid(year=2025, month=10, role="FORMADOR")
+            build_monthly_grid(year=2025, month=10, role="FORMADOR", para=None)
 
         # A busca só acrescenta a consulta que filtra os nomes.
         with django_assert_max_num_queries(len(sem_busca) + 1):
-            build_monthly_grid(year=2025, month=10, role="FORMADOR", q="gama")
+            build_monthly_grid(year=2025, month=10, role="FORMADOR", q="gama", para=None)

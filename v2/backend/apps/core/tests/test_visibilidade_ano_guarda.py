@@ -974,7 +974,7 @@ def test_leitura_dos_paineis_sem_o_filtro_na_propria_cadeia_reprova(copia_da_arv
     [
         (
             "views_availability.py",
-            '        qs = qs.filter(q_visivel_datado(user, "inicio", "fim"))\n',
+            '        qs = qs.filter(q_visivel_vigente(user, "inicio", "fim", com_hora=True))\n',
             "",
             {
                 "views_availability.py::AvailabilityBlockViewSet.get_queryset::AvailabilityBlock",
@@ -986,19 +986,19 @@ def test_leitura_dos_paineis_sem_o_filtro_na_propria_cadeia_reprova(copia_da_arv
         ),
         (
             "views_deslocamento.py",
-            '        queryset = queryset.filter(q_visivel_data(user, "start_date", "end_date"))\n',
+            '        queryset = queryset.filter(q_visivel_vigente(user, "start_date", "end_date", com_hora=False))\n',
             "",
             {"views_deslocamento.py::DeslocamentoViewSet.get_queryset::Deslocamento"},
         ),
         (
             "services/monthly_grid_service.py",
-            '        blocks_q = blocks_q.filter(q_visivel_datado(para, "inicio", "fim"))\n',
+            '        blocks_q = blocks_q.filter(q_visivel_vigente(para, "inicio", "fim", com_hora=True))\n',
             "        pass\n",
             {"services/monthly_grid_service.py::build_monthly_grid::AvailabilityBlock"},
         ),
         (
             "services/monthly_grid_service.py",
-            '        deslocamentos_q = deslocamentos_q.filter(q_visivel_data(para, "start_date", "end_date"))\n',
+            '        deslocamentos_q = deslocamentos_q.filter(q_visivel_vigente(para, "start_date", "end_date", com_hora=False))\n',
             "        pass\n",
             {"services/monthly_grid_service.py::build_monthly_grid::Deslocamento"},
         ),

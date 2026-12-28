@@ -148,6 +148,54 @@ def test_ligada_o_par_com_compra_de_historico_e_do_corrente_precisa_de_evento_do
     assert _pendentes(getattr(gente, persona)) == {municipio.nome}
 
 
+@pytest.fixture
+def compras_sem_ano() -> dict[str, Municipio]:
+    """Três municípios, cada um com UMA compra SEM ano de uso (sempre visível: o DAT classifica) do mesmo projeto: um só com o evento
+    de novembro de 2026, um com o evento de 2027 e um sem evento nenhum."""
+    projeto = ProjetoFactory()
+    municipios = {"so_de_historico": MunicipioFactory(), "do_corrente": MunicipioFactory(), "sem_evento": MunicipioFactory()}
+    for municipio in municipios.values():
+        liberar_par(municipio, projeto, ano_uso=None)
+    SolicitacaoFactory(
+        municipio=municipios["so_de_historico"],
+        projeto=projeto,
+        status="aprovado",
+        inicio=em(2026, 11, 10, 9),
+        fim=em(2026, 11, 10, 11),
+    )
+    SolicitacaoFactory(
+        municipio=municipios["do_corrente"],
+        projeto=projeto,
+        status="aprovado",
+        inicio=em(2027, 3, 10, 9),
+        fim=em(2027, 3, 10, 11),
+    )
+    return municipios
+
+
+@pytest.mark.parametrize("estado", ["ligada", "fechada"])
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_a_compra_sem_ano_e_atendida_por_evento_de_qualquer_ano(request, gente, compras_sem_ano, estado, persona):
+    """Achado A3 do #2507 (prevenção): a compra SEM ano de uso fica sempre na lista; se o evento antigo que a atende sumisse da conta,
+    toda compra velha sem ano viraria pendência no dia do corte. Ela é atendida por evento de qualquer ano; sem evento nenhum,
+    segue pendente."""
+    request.getfixturevalue(estado)
+    assert _pendentes(getattr(gente, persona)) == {compras_sem_ano["sem_evento"].nome}
+
+
+@pytest.mark.parametrize("estado", ["ligada", "fechada"])
+def test_o_par_com_compra_sem_ano_e_compra_do_corrente_precisa_de_evento_do_corrente(request, gente, estado):
+    """A compra sem ano não afrouxa a do corrente do mesmo par: com só o evento de 2026, a de 2027 segue sem atender."""
+    request.getfixturevalue(estado)
+    municipio, projeto = MunicipioFactory(), ProjetoFactory()
+    liberar_par(municipio, projeto, ano_uso=None)
+    liberar_par(municipio, projeto, ano_uso=2027)
+    SolicitacaoFactory(
+        municipio=municipio, projeto=projeto, status="aprovado", inicio=em(2026, 11, 10, 9), fim=em(2026, 11, 10, 11)
+    )
+    assert _pendentes(gente.controle) == {municipio.nome}
+
+
 @pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])
 def test_desligado_o_evento_de_qualquer_ano_atende_a_compra(settings, gente, pares, estado):
     if estado == "campo_ativo_desligado":

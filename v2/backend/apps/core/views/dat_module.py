@@ -835,7 +835,9 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                 municipio_id=OuterRef("municipio_id"),
                 status__in=["pendente", "aprovado"],
             ).exclude(cancelado_confirmado_q())
-            do_corrente = Count("id", filter=q_visivel_ano(None, "ano_uso"))
+            # A compra SEM ano de uso (sempre visível: o DAT classifica) não conta como do corrente: seria "pendente" no dia do corte só
+            # porque o evento antigo que a atendia deixou de contar (achado A3 do #2507, prevenção). Ela é atendida por evento de qualquer ano.
+            do_corrente = Count("id", filter=Q(ano_uso__isnull=False) & q_visivel_ano(None, "ano_uso"))
             anotacoes: dict[str, Any] = {
                 "evento_do_corrente": ExpressionWrapper(atendida_por(eventos_do_corrente), output_field=BooleanField()),
                 "evento_de_qualquer_ano": ExpressionWrapper(

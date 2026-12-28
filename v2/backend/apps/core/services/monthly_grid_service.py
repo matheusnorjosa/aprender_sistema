@@ -60,9 +60,9 @@ from apps.core.services.horas_formacao import horas_formacao
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.services.visibilidade_ano import (
     UsuarioOuNulo,
-    q_visivel_data,
     q_visivel_datado,
     q_visivel_solicitacao,
+    q_visivel_vigente,
 )
 from apps.core.types import UserId
 
@@ -76,7 +76,7 @@ def build_monthly_grid(
     sector: str | None = None,
     q: str | None = None,
     allowed_user_ids: list[UserId] | None = None,
-    para: UsuarioOuNulo = None,
+    para: UsuarioOuNulo,
 ) -> dict[str, Any]:
     """
     Compõe grade mensal de disponibilidade por pessoa (role).
@@ -96,9 +96,11 @@ def build_monthly_grid(
             dígito (acha "Conceição" por "conceicao" sem virar oráculo de CPF). Só filtra as
             linhas: a CH de quem sobra é a mesma.
         allowed_user_ids: Lista de IDs de usuários permitidos (None = todos)
-        para: quem VÊ a grade (virada de ano, PR 3). Com ele (e o interruptor ligado), o evento, o bloqueio e o deslocamento
-            de histórico que ele não vê saem da grade, das pessoas listadas por participação e da CH. Sem `para` nada é
-            filtrado: é a máquina (o `bench_monthly_grid`) e o de hoje. A trava do MÊS é da view (`mes_visivel`).
+        para: quem VÊ a grade (virada de ano, PR 3). OBRIGATÓRIO, sem valor padrão (R6 do #2501: o padrão `None` abria sem
+            filtro e um chamador novo que o esquecesse entregava o histórico). Com ele (e o interruptor ligado), o evento, o
+            bloqueio e o deslocamento de histórico que ele não vê saem da grade, das pessoas listadas por participação e da
+            CH. `para=None` escrito de propósito é a máquina (o `bench_monthly_grid`): nada é filtrado, como hoje. O mês de
+            histórico sem nada que ainda valha é da view (`mes_visivel`, `com_o_aviso_do_historico`).
 
     Returns:
         {
@@ -283,8 +285,10 @@ def build_monthly_grid(
         inicio__lt=month_end,
         fim__gt=month_start,
     ).select_related("usuario")
-    if para is not None:  # virada de ano: o bloqueio de histórico que `para` não vê não marca o dia
-        blocks_q = blocks_q.filter(q_visivel_datado(para, "inicio", "fim"))
+    if (
+        para is not None
+    ):  # virada de ano: o bloqueio de histórico que `para` não vê não marca o dia (o que ainda vale marca)
+        blocks_q = blocks_q.filter(q_visivel_vigente(para, "inicio", "fim", com_hora=True))
     blocks = list(blocks_q)
 
     # 3.5. Deslocamentos do mês
@@ -293,8 +297,10 @@ def build_monthly_grid(
         start_date__lte=last_day,
         end_date__gte=first_day,
     ).select_related("usuario")
-    if para is not None:  # virada de ano: o deslocamento de histórico que `para` não vê não marca o dia
-        deslocamentos_q = deslocamentos_q.filter(q_visivel_data(para, "start_date", "end_date"))
+    if (
+        para is not None
+    ):  # virada de ano: o deslocamento de histórico que `para` não vê não marca o dia (o que ainda vale marca)
+        deslocamentos_q = deslocamentos_q.filter(q_visivel_vigente(para, "start_date", "end_date", com_hora=False))
     deslocamentos = list(deslocamentos_q)
 
     # 4. Acumuladores — dicts flat, chaveados por (uid, day_num). Cheaper
@@ -461,9 +467,26 @@ AVISO_MES_DO_HISTORICO = "Mês do histórico"
 def grade_do_mes_de_historico(year: int, month: int) -> dict[str, Any]:
     """A grade de um mês que quem pede não vê (virada de ano, `mes_visivel`): os dias e a legenda, sem linha nenhuma, com o aviso.
 
-    Não consulta o banco: o mês de histórico não monta pessoa, evento, bloqueio nem deslocamento.
+    Não consulta o banco: não monta pessoa, evento, bloqueio nem deslocamento.
     """
     return {**_grade_vazia(calendar.monthrange(year, month)[1]), "aviso": AVISO_MES_DO_HISTORICO}
+
+
+def com_o_aviso_do_historico(grade: dict[str, Any], year: int, month: int, *, mes_aberto: bool) -> dict[str, Any]:
+    """A grade já montada (por `build_monthly_grid(para=quem pede)`, que só marca o que a pessoa vê) de um mês que
+    `mes_visivel` conta como histórico (R3 e R2 do #2501, ajustes A).
+
+    Mês aberto (`mes_aberto`): a grade como veio. Mês de histórico SEM nenhuma marca visível (nada que ainda valha, nenhum
+    evento da cláusula de 31/12): a grade vazia com o aviso, como antes (nem a lista de pessoas sai). COM marca (a licença
+    de 15/12 a 31/03, o bloqueio de 31/12 a 01/01): a grade montada, que só tem o que a pessoa vê, e o aviso, que diz que o
+    resto do mês é histórico. Só decide pelo que a própria grade devolveu, que já é o recorte de quem pede: não depende de
+    registro de outro escopo.
+    """
+    if mes_aberto:
+        return grade
+    if not grade["details_index"]:
+        return grade_do_mes_de_historico(year, month)
+    return {**grade, "aviso": AVISO_MES_DO_HISTORICO}
 
 
 def _grade_vazia(days_in_month: int, com_pendentes: bool = False) -> dict[str, Any]:

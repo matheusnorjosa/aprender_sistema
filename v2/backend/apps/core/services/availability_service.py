@@ -462,6 +462,7 @@ def pendentes_sobrepostos(
     fim: datetime,
     *,
     visiveis: QuerySet[Solicitacao],
+    no_ano: Q,
     exclude_solicitacao_id: int | None = None,
 ) -> list[dict[str, object]]:
     """Eventos PENDENTES de aprovação que ocupam a agenda de `usuario` no intervalo: só informação.
@@ -482,9 +483,14 @@ def pendentes_sobrepostos(
     o que o conflito com o aprovado já mostra. Do que o escopo esconde, seja de outra gerência ou de colega da
     mesma (decisão do Projeto, 17/12/2026), só `{"oculto": True, "detail": <horário>}`: nada de #id, projeto
     nem cidade. Em nenhum caso vêm quem criou, local, observações, e-mail ou CPF.
+
+    `no_ano` (virada de ano, R1 do #2501): o `q_visivel_solicitacao` de QUEM CONSULTA, obrigatório de propósito (sem padrão
+    que o esqueça). O pendente que o ANO esconde (o de histórico que ocupa o corrente) não sai, nem como `oculto`: o intervalo
+    exato dele é dado do histórico. O que o escopo esconde segue como `oculto`. Desligado, `no_ano` não filtra.
     """
     qs = (
         Solicitacao.objects.filter(status=Solicitacao.Status.PENDENTE, inicio__lt=fim, fim__gt=inicio)
+        .filter(no_ano)
         .exclude(cancelado_confirmado_q())
         .filter(ocupa_agenda_q(usuario))
     )

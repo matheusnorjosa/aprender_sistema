@@ -6,8 +6,8 @@ da agenda).
 A linha de bloqueio e a de deslocamento levam a janela do registro (início e fim, e na edição a de antes), o município de
 origem e destino, a observação, o IP e o navegador. Quem lê a trilha (o Controle e o DAT) não pode ler por ela o que não lê
 na lista: para quem não é do histórico a linha cuja janela é de histórico some (`filtrar_linhas_da_agenda`), com a mesma
-regra do `Q` do banco (`visibilidade_ano.q_visivel_datado` e `q_visivel_data`): o dia do início em Fortaleza ou, para quem
-começa em 31/12, o fim em 01/01 ou depois.
+regra do `Q` do banco (`visibilidade_ano.q_visivel_vigente`): o dia do início ou do fim (Fortaleza) no primeiro ano visível
+em diante. A janela é de histórico só se TERMINOU antes disso (a licença que começou em dezembro e vai até março fica).
 
 A conta é feita NO BANCO, sobre o TEXTO do retrato JSON (`details`), sem trazer linha nenhuma para o Python:
 
@@ -96,11 +96,10 @@ def _a_partir_de(texto: Expression, dia: date, *, so_data: bool) -> Q:
 
 
 def _janela_do_corrente(janela: Janela, inicio: Expression, fim: Expression, *, so_data: bool) -> Q:
-    """A janela (`inicio`, `fim`) é do corrente: o início no primeiro ano visível em diante, ou a cláusula da virada
-    (começa em 31/12 e termina em 01/01 ou depois). É o `q_visivel_datado`/`q_visivel_data` sobre o texto."""
-    return _a_partir_de(inicio, janela.primeiro, so_data=so_data) | (
-        _a_partir_de(inicio, janela.clausula, so_data=so_data) & _a_partir_de(fim, janela.primeiro, so_data=so_data)
-    )
+    """A janela (`inicio`, `fim`) é do corrente: o início OU o fim no primeiro ano visível em diante (o bloqueio e o
+    deslocamento que ainda valem, ajustes A, R2). É o `q_visivel_vigente` sobre o texto: nada que o `q_visivel_datado` e o
+    `q_visivel_data` deixavam ver (a cláusula da virada cabe no fim) some."""
+    return _a_partir_de(inicio, janela.primeiro, so_data=so_data) | _a_partir_de(fim, janela.primeiro, so_data=so_data)
 
 
 def _linha_do_corrente(janela: Janela, campo_inicio: str, campo_fim: str, onde_estava: str, *, so_data: bool) -> Q:

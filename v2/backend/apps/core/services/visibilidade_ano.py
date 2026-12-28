@@ -16,6 +16,11 @@ de 23/12/2026: o histórico fica escondido de TODOS, a chave de reserva o reabre
   e, até a data de corte, o anterior). Não há "liberar mês": quem não é do histórico não vê o histórico, e o id de um
   dado de histórico dá a eles o mesmo 404 de um id que não existe.
 
+Bloqueio e deslocamento (ajustes A, decisão de Matheus de 28/12/2026, opção B): a regra deles NÃO é a do início. O que
+COMEÇA em ano de histórico mas AINDA VALE (o fim é do primeiro ano visível em diante) continua visível e gravável
+(`q_visivel_vigente`, e `historico_so_leitura(..., vigente=True)` na escrita); só o que já terminou antes é histórico. O
+evento segue pelo dia do início.
+
 "Capacidade, nunca grupo" vale com `RBAC_FONTE=lotacao` (o padrão): o grupo é etiqueta e só a lotação dá o poder.
 Com `RBAC_FONTE=uniao` (a volta de emergência) os grupos também dão capacidade, então quem tiver o grupo do DAT passa
 a ver (e a escrever em) o histórico.
@@ -93,9 +98,30 @@ def _config() -> dict[str, Any]:
     return cast("dict[str, Any]", cfg) if isinstance(cfg, dict) else {}
 
 
+@lru_cache(maxsize=8)
+def _avisar_ativo_invalido(tipo: str) -> None:
+    """Um aviso por tipo e por processo (como o do `corte`): `interruptor_ligado()` roda em toda leitura. Só o TIPO: o
+    `Config` é texto livre e o log nunca repete o que alguém digitou nele."""
+    logger.warning(
+        "virada_de_ano: ativo do tipo %s ignorado (esperado true ou false); o mecanismo fica desligado e todo o histórico aparece",
+        tipo,
+    )
+
+
 def interruptor_ligado() -> bool:
-    """Os dois níveis ligados. Com o mestre desligado, nem o `Config` é consultado."""
-    return bool(settings.VIRADA_DE_ANO_ATIVA) and _config().get("ativo") is True
+    """Os dois níveis ligados. Com o mestre desligado, nem o `Config` é consultado.
+
+    Só o booleano `True` em `ativo` liga. `ativo` presente e de outro tipo (`"true"` entre aspas, `1`, lista, nulo) falha
+    ABERTO, como a falta da linha (o mecanismo fica desligado e o histórico aparece a todos), mas deixa um aviso no log;
+    ausente não avisa (é o padrão).
+    """
+    if not settings.VIRADA_DE_ANO_ATIVA:
+        return False
+    cfg = _config()
+    ativo = cfg.get("ativo")
+    if "ativo" in cfg and type(ativo) is not bool:
+        _avisar_ativo_invalido(type(ativo).__name__)
+    return ativo is True
 
 
 @lru_cache(maxsize=8)
@@ -279,6 +305,23 @@ def q_visivel_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None
     return _q_por_data(user, campo_inicio, campo_fim, com_hora=False)
 
 
+def q_visivel_vigente(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str, *, com_hora: bool) -> Q:
+    """Para o bloqueio (`DateTimeField`, `com_hora=True`) e o deslocamento (`DateField`, `com_hora=False`) que AINDA VALEM
+    (R2 do #2501, decisão de Matheus de 28/12/2026, opção B): visível enquanto o FIM for do primeiro ano visível em diante.
+
+    A licença de 15/12/2026 a 31/03/2027 continua visível (e encurtável) depois do corte; só o que já terminou antes do
+    primeiro dia do primeiro ano visível (meia-noite de Fortaleza, inclusive) é histórico. O que COMEÇA no primeiro ano
+    visível em diante também vale (o `inicio`: o fim vem depois dele, mas o deslocamento não tem essa trava no banco, e a
+    linha torta que um importador grave segue o início, como antes). É sempre um SUPERCONJUNTO do `q_visivel_datado` e do
+    `q_visivel_data` (a cláusula da virada cabe aqui). O EVENTO não usa esta regra: segue o dia do início. `com_hora` é
+    obrigatório de propósito: o tipo do campo decide como comparar.
+    """
+    if _ve_tudo(user):
+        return casa_tudo()
+    primeiro = _ponto(date(_primeiro_ano_visivel(ano_vigente()), 1, 1), com_hora)
+    return Q(**{f"{campo_inicio}__gte": primeiro}) | Q(**{f"{campo_fim}__gte": primeiro})
+
+
 def q_visivel_ano(user: UsuarioOuNulo, campo: str) -> Q:
     """Para os dados que só têm o ano (compra, registro, cadastro, ação, plano, ciclo). `ano` nulo é sempre visível."""
     if _ve_tudo(user):
@@ -298,7 +341,8 @@ def q_visivel_solicitacao(user: UsuarioOuNulo) -> Q:
 
 class Janela(NamedTuple):
     """As duas datas do `Q` de data de quem não vê tudo: `primeiro` (01/01 do primeiro ano visível) e `clausula` (31/12
-    do ano anterior a ele, de onde começa a cláusula da virada)."""
+    do ano anterior a ele, de onde começa a cláusula da virada do EVENTO; a trilha do bloqueio e do deslocamento usa só
+    `primeiro`: o fim em `primeiro` em diante é a regra deles)."""
 
     primeiro: date
     clausula: date
@@ -346,6 +390,7 @@ def historico_so_leitura(
     fim: date | datetime | None = None,
     *,
     aberta: bool = False,
+    vigente: bool = False,
 ) -> bool:
     """Verdadeiro quando o usuário NÃO pode escrever neste dado: ele é histórico e o usuário não é do histórico.
 
@@ -354,7 +399,8 @@ def historico_so_leitura(
     de antes e o de depois): o ano (`int`: compra, registro, ação, plano, ciclo), o início (`date` ou `datetime`:
     evento, bloqueio, deslocamento, demanda) e, quando a cláusula da virada vale, o `fim`. `None` (ano nulo) nunca é
     histórico, e `aberta=True` é a demanda aberta (condição 3). É a versão em Python de `q_visivel_*`, e o teste de
-    paridade trava as duas juntas.
+    paridade trava as duas juntas. `vigente=True` é a regra do bloqueio e do deslocamento (`q_visivel_vigente`): é histórico
+    só o que TERMINOU antes do primeiro ano visível; sem `fim` vale o início. O evento nunca a usa.
 
     Só diz se pode escrever. Quem responde é a view: o `get_queryset` já esconde o dado de quem não o vê (404, o mesmo
     de um id que não existe). Na criação, que não tem objeto a achar, o chamador devolve erro de validação, e na escrita
@@ -364,17 +410,22 @@ def historico_so_leitura(
     """
     if _ve_tudo(user) or referencia is None or aberta:
         return False
-    return _antes_do_corrente(_primeiro_ano_visivel(ano_vigente()), referencia, fim)
+    return _antes_do_corrente(_primeiro_ano_visivel(ano_vigente()), referencia, fim, vigente=vigente)
 
 
-def _antes_do_corrente(primeiro: int, referencia: date | datetime | int, fim: date | datetime | None) -> bool:
-    """A parte pura de `historico_so_leitura`: o dado é anterior ao `primeiro` ano visível e não cruza a virada para ele."""
+def _antes_do_corrente(
+    primeiro: int, referencia: date | datetime | int, fim: date | datetime | None, *, vigente: bool = False
+) -> bool:
+    """A parte pura de `historico_so_leitura`: o dado é anterior ao `primeiro` ano visível e não cruza a virada para ele
+    (ou, com `vigente`, não termina nele em diante)."""
     if isinstance(referencia, int):
         return referencia < primeiro
     try:
         inicio = _dia(referencia)
         if inicio >= date(primeiro, 1, 1):
             return False
+        if vigente:
+            return fim is None or _dia(fim) < date(primeiro, 1, 1)
         cruza_a_virada = fim is not None and inicio >= date(primeiro - 1, 12, 31) and _dia(fim) >= date(primeiro, 1, 1)
     except (ValueError, OverflowError):
         # Data aware nos extremos (ano 0001, ou 9999 com fuso de -12h) estoura em `astimezone`: não dá para provar que o dado

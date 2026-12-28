@@ -32,7 +32,7 @@ Estrutura:
     ├── acompanhamento.py    # Acompanhamento
     └── prova.py             # Prova
     ├── acoes_notificacao.py # Acoes/notificacoes internas (32 passos)
-    └── relacionamento.py    # CategoriaDemanda, Demanda, EncaminhamentoDemanda
+    └── relacionamento.py    # CategoriaDemanda, Demanda, EncaminhamentoDemanda, VisitaExpedicao (e etapas, municípios, visitantes)
 
 Type-checked with Pyright (strict mode).
 """
@@ -78,7 +78,15 @@ from apps.core.models.organizacao import (
 from apps.core.models.permissao_funcional import PermissaoFuncional
 from apps.core.models.plano_formacoes import PlanoFormacoes
 from apps.core.models.prova import Prova
-from apps.core.models.relacionamento import CategoriaDemanda, Demanda, EncaminhamentoDemanda
+from apps.core.models.relacionamento import (
+    CategoriaDemanda,
+    Demanda,
+    EncaminhamentoDemanda,
+    EtapaVisita,
+    MunicipioDaVisita,
+    VisitaExpedicao,
+    VisitanteExpedicao,
+)
 from apps.core.models.solicitacao import Participation, Solicitacao
 from apps.core.models.usuario import Usuario
 from apps.core.models.workflow import AcaoDAT, Deslocamento, TipoAcaoDAT
@@ -146,4 +154,8 @@ __all__ = [
     "CategoriaDemanda",
     "Demanda",
     "EncaminhamentoDemanda",
+    "VisitaExpedicao",
+    "EtapaVisita",
+    "MunicipioDaVisita",
+    "VisitanteExpedicao",
 ]

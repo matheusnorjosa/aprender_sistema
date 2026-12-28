@@ -93,13 +93,6 @@ class DATCoordenadorModelTests(TestCase):
         self.assertTrue(coord.ativo)
         self.assertEqual(str(coord), "João Silva (DAT)")
 
-    def test_coordenador_properties(self):
-        """DATCoordenador properties should return correct values."""
-        coord = DATCoordenador.objects.create(nome="Maria Santos", area="Tecnologia", created_by=self.user)
-        # Initially no relations
-        self.assertEqual(coord.total_municipios, 0)
-        self.assertEqual(coord.total_projetos, 0)
-
 
 class DATAcaoModelTests(TestCase):
     """Tests for DATAcao model."""

@@ -176,23 +176,31 @@ def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
     assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
 
 
-def test_a_lista_tem_as_leituras_que_ficam_para_o_pr_5():
-    """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar."""
+def test_a_lista_tem_so_as_leituras_que_ficam_para_o_pr_5b_e_para_a_decisao_de_matheus():
+    """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar. Depois do PR 5a sobram as do
+    Relacionamento (PR 5b) e as duas que esperam decisão de Matheus: a taxa de retrabalho e a pendência de compra."""
     assert guarda.ALLOWLIST  # encolhe a cada PR de leitura (2 a 5); o PR 7 fecha o que sobrar
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    # os leitores que o desenho §4.2 manda filtrar no PR 5, um por família, estão na lista; a da trilha do painel de
-    # qualidade espera a decisão de Matheus (pergunta no PR 4)
     for chave in (
         "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
-        "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
-        "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao",
-        "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
-        "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes",
+        "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao",
         "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
         "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
         "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
+        "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
     ):
         assert chave in guarda.ALLOWLIST, chave
+    pendentes = {c for c, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"}
+    assert pendentes
+    do_pr_5b = {"Demanda", "CicloAcoes", "AcaoInstancia"}  # Relacionamento e ações do ciclo
+    em_decisao = {"views/metrics/dashboard_metrics.py::quality_metrics::AuditLog"} | {
+        "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"
+    }
+    for chave in pendentes:  # nenhuma `pendente` é do DAT, do plano, da agenda, dos painéis ou do Google
+        modelo = chave.rsplit("::", 1)[1].split("#")[0]
+        assert (
+            modelo in do_pr_5b or chave in em_decisao or chave.startswith("services/relacionamento_historico.py")
+        ), chave
 
 
 # As 10 leituras da Grade, de bloqueio e de deslocamento que o PR 3 COBRIU com o filtro: saíram da lista, e a guarda
@@ -256,6 +264,35 @@ def test_o_pr_4_cobriu_os_paineis_e_tirou_as_entradas():
     for chave in COBERTAS_PELO_PR_4:
         assert chave not in guarda.ALLOWLIST, chave
     assert guarda.verificar(APPS_CORE).vazio()
+
+
+# As 6 leituras do DAT que o PR 5a COBRIU com o filtro (`q_visivel_ano` sobre o `ano_uso` da compra e o `ano` das demais): saíram
+# da lista, e a guarda reprova se alguma voltar a ficar sem ele.
+COBERTAS_PELO_PR_5A: tuple[str, ...] = (
+    "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
+    "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao",
+    "views/dat_module.py::DATCadastroViewSet.get_queryset::DATCadastro",
+    "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes",
+    "views_options.py::_projetos_options_data::PlanoFormacoes",
+)
+
+
+def test_o_pr_5a_cobriu_o_dat_o_plano_e_o_mapa_de_compras_e_tirou_as_entradas():
+    assert len(set(COBERTAS_PELO_PR_5A)) == 6
+    for chave in COBERTAS_PELO_PR_5A:
+        assert chave not in guarda.ALLOWLIST, chave
+    assert guarda.verificar(APPS_CORE).vazio()
+    # a leitura de compras do mapa passou a ser VISTA pela guarda (e está coberta): sem entrada na lista e sem achado
+    assert "views/metrics/map_metrics.py::_pares_de_compra::DATCompra" not in guarda.leituras_da_arvore(APPS_CORE)
+
+
+def test_a_pendencia_de_compra_segue_pendente_ate_a_decisao_de_matheus():
+    """A compra do par já sai filtrada de `get_queryset`; o evento que o atende segue de qualquer ano (a spec diz "até haver
+    decisão"). Cobrir muda o que a pendência quer dizer: a entrada fica `pendente`, com o motivo escrito."""
+    rotulo, texto = guarda.ALLOWLIST["views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"]
+    assert rotulo == "pendente"
+    assert "Matheus" in texto and "QUALQUER ano" in texto
 
 
 def test_a_trilha_do_painel_de_qualidade_segue_pendente_ate_a_decisao():
@@ -386,6 +423,53 @@ def test_importar_ou_usar_o_filtro_em_outra_instrucao_nao_cobre(corpo):
     assert achar(listar(corpo)) == ["views_x.py::listar::Solicitacao"]
 
 
+COMPRAS_SEM_FILTRO = (
+    "from apps.core.services.compra_elegibilidade import _compras_validas\n\n\n"
+    "def pares(request):\n    return {c.pk for c in _compras_validas().filter(uf='CE')}\n"
+)
+
+
+def test_a_chamada_de_compras_validas_vale_como_leitura_de_compra():
+    """`_compras_validas()` devolve `DATCompra.objects.filter(...)`: sem o filtro de ano a leitura é achada."""
+    assert achar(COMPRAS_SEM_FILTRO) == ["views_x.py::pares::DATCompra"]
+    modulo = (
+        "from apps.core.services import compra_elegibilidade as ce\n\n\ndef f():\n    return ce._compras_validas()\n"
+    )
+    assert achar(modulo) == ["views_x.py::f::DATCompra"]
+
+
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        "return _compras_validas().filter(q_visivel_ano(request.user, 'ano_uso'))",
+        "compras = _compras_validas()\n    compras = compras.filter(q_visivel_ano(request.user, 'ano_uso'))\n    return compras",
+        "return _compras_validas().filter(uf='CE').filter(q_visivel_ano(request.user, 'ano_uso')).count()",
+    ],
+)
+def test_compras_validas_com_o_filtro_de_ano_nao_e_achada(corpo):
+    cabecalho = (
+        "from apps.core.services.compra_elegibilidade import _compras_validas\n"
+        "from apps.core.services.visibilidade_ano import q_visivel_ano\n\n\n"
+    )
+    assert achar(cabecalho + "def listar(request):\n    " + corpo + "\n") == []
+
+
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        "return _compras_validas().exclude(q_visivel_ano(request.user, 'ano_uso'))",
+        "return _compras_validas().filter(ano_uso__gte=ano_vigente())",
+        "return _compras_validas().count()",
+    ],
+)
+def test_compras_validas_sem_o_filtro_de_ano_e_achada(corpo):
+    cabecalho = (
+        "from apps.core.services.compra_elegibilidade import _compras_validas\n"
+        "from apps.core.services.visibilidade_ano import ano_vigente, q_visivel_ano\n\n\n"
+    )
+    assert achar(cabecalho + "def listar(request):\n    " + corpo + "\n") == ["views_x.py::listar::DATCompra"]
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # A trilha de auditoria (`AuditLog`) só é guardada nas VIEWS: as leituras dela nos serviços são regra de aprovação
 # ---------------------------------------------------------------------------------------------------------------
@@ -422,25 +506,37 @@ def test_a_trilha_do_admin_passa_pelo_escopo_vivo():
     assert not [chave for chave in leituras if chave.startswith("views/admin.py::AuditLogViewSet")]
 
 
-# Os modelos cujas linhas `scope_auditoria` filtra: o evento (PR 2, por id) e o bloqueio e o deslocamento (PR 3, pela janela
-# do retrato, em `services/trilha_agenda.py`).
-FILTRADOS_NA_TRILHA = {"Solicitacao", "AvailabilityBlock", "Deslocamento"}
+# Os modelos cujas linhas `scope_auditoria` filtra: o evento (PR 2, por id), o bloqueio e o deslocamento (PR 3, pela janela do
+# retrato) e a compra, o registro, o cadastro, a ação e o plano (PR 5a, pelo ano do retrato e da linha viva), em
+# `services/trilha_agenda.py`.
+FILTRADOS_NA_TRILHA = {
+    "Solicitacao",
+    "AvailabilityBlock",
+    "Deslocamento",
+    "DATCompra",
+    "DATRegistro",
+    "DATCadastro",
+    "DATAcao",
+    "PlanoFormacoes",
+}
 
 
-def test_a_trilha_filtra_o_evento_o_bloqueio_e_o_deslocamento_e_os_outros_modelos_estao_listados_como_pendentes():
+def test_a_trilha_filtra_o_evento_a_agenda_e_o_dat_e_os_outros_modelos_estao_listados_como_pendentes():
     """Cobertura da leitura não é cobertura de cada modelo: `scope_auditoria` tira as linhas de `Solicitacao`, de
-    `AvailabilityBlock` e de `Deslocamento`. As dos demais modelos com ano seguem visíveis ao Controle e estão na lista de
-    pendentes, com o PR que as fecha."""
+    `AvailabilityBlock`, de `Deslocamento` e dos cinco modelos do DAT. As dos demais modelos com ano (ciclo, instância de ação
+    e demanda) seguem visíveis ao Controle e estão na lista de pendentes, com o PR que as fecha."""
     pendentes = guarda.TRILHA_DOS_OUTROS_MODELOS_PENDENTE
     assert (
         set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA
     ), "todo modelo com ano ou é filtrado ou é pendente"
-    assert all(pr.startswith("PR ") for pr in pendentes.values())
+    assert set(pendentes) == {"CicloAcoes", "AcaoInstancia", "Demanda"}
+    assert all(pr == "PR 5b" for pr in pendentes.values())
     funcao = ast.parse(textwrap.dedent(inspect.getsource(scope_auditoria))).body[0]
     assert isinstance(funcao, ast.FunctionDef)
     fonte = "\n".join(ast.unparse(no) for no in funcao.body[1:])  # sem o docstring, que cita os modelos pendentes
     assert "model_name='Solicitacao'" in fonte
     assert "filtrar_linhas_da_agenda" in fonte, "o escopo chama o filtro de bloqueio e de deslocamento"
+    assert "filtrar_linhas_do_dat" in fonte, "o escopo chama o filtro de compra, registro, cadastro, ação e plano"
     filtrados = sorted(modelo for modelo in pendentes if modelo in fonte)
     assert not filtrados, f"o escopo da trilha já filtra {filtrados}: tire o nome de TRILHA_DOS_OUTROS_MODELOS_PENDENTE"
     agenda = ast.parse(textwrap.dedent(inspect.getsource(filtrar_linhas_da_agenda))).body[0]
@@ -450,6 +546,17 @@ def test_a_trilha_filtra_o_evento_o_bloqueio_e_o_deslocamento_e_os_outros_modelo
         "AvailabilityBlock",
         "Deslocamento",
     )
+    assert set(trilha_agenda.MODELOS_DO_DAT_NA_TRILHA) == FILTRADOS_NA_TRILHA - {
+        "Solicitacao",
+        "AvailabilityBlock",
+        "Deslocamento",
+    }
+    for (
+        linha
+    ) in (
+        trilha_agenda.LINHAS_DO_DAT
+    ):  # cada modelo da trilha aponta para um modelo que existe e para o campo do ano dele
+        assert linha.tabela._meta.get_field(linha.campo_do_ano)
 
 
 def test_os_servicos_de_evento_que_chegam_a_diretoria_estao_na_guarda():
@@ -913,6 +1020,70 @@ def test_leitura_da_agenda_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro
     assert filtro in fonte, filtro
     alvo.write_text(fonte.replace(filtro, sem, 1), encoding="utf-8")
     assert set(guarda.verificar(copia_da_arvore).fora_da_lista) == leituras
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "filtro", "sem", "ocorrencia", "leitura"),
+    [
+        (
+            "views/dat_module.py",
+            'return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano_uso"))',
+            "return super().get_queryset()",
+            1,
+            "views/dat_module.py::DATCompraViewSet.get_queryset::DATCompra",
+        ),
+        (
+            "views/dat_module.py",
+            'return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))',
+            "return super().get_queryset()",
+            1,
+            "views/dat_module.py::DATAcaoViewSet.get_queryset::DATAcao",
+        ),
+        (
+            "views/dat_module.py",
+            'return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))',
+            "return super().get_queryset()",
+            2,
+            "views/dat_module.py::DATCadastroViewSet.get_queryset::DATCadastro",
+        ),
+        (
+            "views/dat.py",
+            'return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))',
+            "return super().get_queryset()",
+            1,
+            "views/dat.py::DATRegistroViewSet.get_queryset::DATRegistro",
+        ),
+        (
+            "views/plano_formacoes.py",
+            'return super().get_queryset().filter(q_visivel_ano(self.request.user, "ano"))',
+            "return super().get_queryset()",
+            1,
+            "views/plano_formacoes.py::PlanoFormacoesViewSet.get_queryset::PlanoFormacoes",
+        ),
+        (
+            "views_options.py",
+            'PlanoFormacoes.objects.filter(q_visivel_ano(user, "ano"), projeto=OuterRef("pk"))',
+            'PlanoFormacoes.objects.filter(projeto=OuterRef("pk"))',
+            1,
+            "views_options.py::_projetos_options_data::PlanoFormacoes",
+        ),
+        (
+            "views/metrics/map_metrics.py",
+            '_compras_validas().filter(q_visivel_ano(user, "ano_uso"))',
+            "_compras_validas()",
+            1,
+            "views/metrics/map_metrics.py::_pares_de_compra::DATCompra",
+        ),
+    ],
+)
+def test_leitura_do_dat_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro, sem, ocorrencia, leitura):
+    """Mutante do PR 5a: tirar o filtro de ano de compra, registro, cadastro, ação, plano ou do mapa de compras reprova a leitura."""
+    alvo = copia_da_arvore / arquivo
+    fonte = alvo.read_text(encoding="utf-8")
+    assert fonte.count(filtro) >= ocorrencia, filtro
+    partes = fonte.split(filtro)
+    alvo.write_text(filtro.join(partes[:ocorrencia]) + sem + filtro.join(partes[ocorrencia:]), encoding="utf-8")
+    assert guarda.verificar(copia_da_arvore).fora_da_lista == [leitura]
 
 
 def test_leitura_nova_num_servico_de_leitura_reprova(copia_da_arvore):

@@ -16,6 +16,7 @@ from typing import Any
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATRegistro
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 class DATRegistroListSerializer(serializers.ModelSerializer["DATRegistro"]):
@@ -135,6 +136,10 @@ class DATRegistroCreateSerializer(serializers.ModelSerializer["DATRegistro"]):
         # #2189: a chave de identidade só o importador grava (pelo ORM); pela API ela é ignorada.
         read_only_fields = ["id", "external_hash"]
 
+    def validate_ano(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava o ano de histórico (antes dos validadores de unicidade)."""
+        return ano_gravavel(self, value)
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """
         Validate that projeto belongs to projeto_geral.
@@ -204,6 +209,10 @@ class DATRegistroUpdateSerializer(serializers.ModelSerializer["DATRegistro"]):
             "alunos_importados_datas",
             "obs_avaliar",
         ]
+
+    def validate_ano(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava o ano de histórico (antes dos validadores de unicidade)."""
+        return ano_gravavel(self, value)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Validate professor_qtde for por_professor calculation."""

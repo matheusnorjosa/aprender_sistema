@@ -21,6 +21,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from django_filters import rest_framework as filters
 from django_filters.rest_framework import DjangoFilterBackend
 
 from apps.core.models import AcaoInstancia, AcaoTemplate, AuditLog, CicloAcoes, NotificacaoInterna
@@ -54,6 +55,23 @@ def _visible_actions_queryset_for_user(user: AbstractBaseUser | AnonymousUser) -
         "ciclo__projeto",
         "ciclo__municipio",
     ).filter(q_visivel_ano(user, "ciclo__ano"))
+
+
+def _ciclos_do_filtro(request: Request | None) -> QuerySet[CicloAcoes]:
+    """Os ciclos que o filtro `?ciclo=` aceita: os que a pessoa vê. Sem isto o `django-filter` valida o id contra TODOS os
+    ciclos, e o id de um ciclo de histórico daria 200 vazio enquanto o que não existe dá 400 (achado A1 do #2507). Sem `request`
+    (a geração do schema) não há ninguém para quem filtrar."""
+    if request is None:
+        return CicloAcoes.objects.none()
+    return CicloAcoes.objects.filter(q_visivel_ano(request.user, "ano"))
+
+
+class AcaoInstanciaFilter(filters.FilterSet):
+    ciclo = filters.ModelChoiceFilter(queryset=_ciclos_do_filtro)
+
+    class Meta:
+        model = AcaoInstancia
+        fields = ["ciclo", "estado", "ordem"]
 
 
 class CicloAcoesViewSet(viewsets.ModelViewSet):
@@ -131,7 +149,7 @@ class AcaoInstanciaViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AcaoInstanciaSerializer
     permission_classes = [HasPerm("manage_internal_actions")]
     filter_backends = [DjangoFilterBackend, OrderingFilter]
-    filterset_fields = ["ciclo", "estado", "ordem"]
+    filterset_class = AcaoInstanciaFilter
     ordering_fields = ["ordem", "estado", "data_vencimento", "created_at"]
     ordering = ["ordem"]
 

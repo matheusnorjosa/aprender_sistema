@@ -118,6 +118,7 @@ ROTAS: list[tuple[str, str]] = [
     (f"{URL_CICLOS}{{ciclo}}/", "acoes"),
     (f"{URL_CICLOS}{{ciclo}}/acoes/", "acoes"),
     (URL_ACOES, "acoes"),
+    (f"{URL_ACOES}?ciclo={{ciclo}}", "acoes"),
     (f"{URL_ACOES}{{acao}}/", "acoes"),
     (URL_NOTIFICACOES, "acoes"),
     (f"{URL_NOTIFICACOES}{{notificacao}}/", "acoes"),

@@ -161,13 +161,53 @@ def test_as_acoes_de_um_ciclo_de_historico_dao_o_404_do_id_que_nao_existe(fechad
     assert c.get(f"{URL_CICLOS}{mundo.ciclos[2027].pk}/acoes/").status_code == 200
 
 
-@pytest.mark.parametrize("filtro", ["ciclo", "ordem", "estado"])
+@pytest.mark.parametrize("filtro", ["ordem", "estado"])
 def test_os_filtros_livres_nao_alcancam_o_historico(fechada, gente, mundo, filtro):
     """Ampliar a busca não devolve o que o recorte esconde (o filtro de ano é um AND)."""
-    valores = {"ciclo": mundo.ciclos[2026].pk, "ordem": 901, "estado": "EM_ANDAMENTO"}
+    valores = {"ordem": 901, "estado": "EM_ANDAMENTO"}
     resposta = cliente(gente.superusuario).get(URL_ACOES, {filtro: valores[filtro], "page_size": 100})
-    esperado = mundo.ids(mundo.acoes, CORRENTE) if filtro != "ciclo" else set()
-    assert ids(resposta) == esperado
+    assert ids(resposta) == mundo.ids(mundo.acoes, CORRENTE)
+
+
+def _filtrar_por_ciclo(c, ciclo_id: int):
+    """`GET /api/acoes-instancia/?ciclo=<id>` com a resposta e o número de consultas."""
+    with CaptureQueriesContext(connection) as contexto:
+        resposta = c.get(URL_ACOES, {"ciclo": ciclo_id, "page_size": 100})
+    return resposta, len(contexto.captured_queries)
+
+
+@pytest.mark.parametrize(
+    ("estado", "persona"),
+    [
+        ("fechada", "superusuario"),
+        ("fechada", "acoes_e_dat"),
+        ("fechada", "acoes"),
+        ("ligada", "acoes"),
+    ],
+)
+def test_o_filtro_de_ciclo_de_historico_e_o_de_um_ciclo_que_nao_existe(request, gente, mundo, estado, persona):
+    """Achado A1 do #2507: o filtro `?ciclo=` validava o id contra TODOS os ciclos, e o id de histórico dava 200 vazio enquanto o id
+    que não existe dava 400: dizia se um ciclo escondido existe. Agora quem não vê o histórico leva a MESMA resposta (status,
+    corpo, cabeçalhos e número de consultas) para os dois."""
+    request.getfixturevalue(estado)
+    c = cliente(getattr(gente, persona))
+    inexistente = max(ciclo.pk for ciclo in mundo.ciclos.values()) + 1000
+    _filtrar_por_ciclo(c, inexistente)  # aquece os caches (permissões, `Config`): a comparação tem de ser justa
+    esperado, consultas = _filtrar_por_ciclo(c, inexistente)
+    assert esperado.status_code == 400
+    for ano in HISTORICO_EM_FEVEREIRO:
+        resposta, consultas_do_historico = _filtrar_por_ciclo(c, mundo.ciclos[ano].pk)
+        mesma_resposta(resposta, esperado)
+        assert consultas_do_historico == consultas, ano
+    for ano in CORRENTE_EM_FEVEREIRO:
+        assert ids(_filtrar_por_ciclo(c, mundo.ciclos[ano].pk)[0]) == {mundo.acoes[ano].pk}, ano
+
+
+@pytest.mark.parametrize("persona", ["superusuario", "acoes_e_dat"])
+def test_ligada_quem_e_do_historico_filtra_por_ciclo_de_qualquer_ano(ligada, gente, mundo, persona):
+    c = cliente(getattr(gente, persona))
+    for ano in ANOS_DO_CICLO:
+        assert ids(_filtrar_por_ciclo(c, mundo.ciclos[ano].pk)[0]) == {mundo.acoes[ano].pk}, ano
 
 
 @pytest.mark.parametrize("url", [URL_CICLOS, URL_ACOES])

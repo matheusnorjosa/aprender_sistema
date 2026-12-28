@@ -173,10 +173,10 @@ def scope_auditoria(qs: QuerySet[AuditLog], user: Any) -> QuerySet[AuditLog]:
     `user` o vê (o mesmo `q_visivel_solicitacao`), ou já foi apagado e era do ano corrente (o retrato da exclusão). Linha de
     evento que não se liga a um desses (de histórico, sem id, ou de evento que não se acha) some: a falta de dado nega. As
     linhas de bloqueio e de deslocamento (PR 3) saem pela janela do retrato, comparada no banco (`trilha_agenda`). As de compra,
-    registro, cadastro, ação e plano (PR 5a) saem pelo ano do retrato e da linha viva (`trilha_agenda.filtrar_linhas_do_dat`). As linhas
-    dos outros modelos ficam como sempre, e isso é PENDÊNCIA, não decisão: ciclo, instância de ação e demanda ainda aparecem ao
-    Controle com a data do ano que some (o PR 5b estende este escopo; a lista está em `TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em
-    `scripts/check_visibilidade_ano.py`). Quem é do histórico (o superusuário e o DAT, com a chave de
+    registro, cadastro, ação e plano (PR 5a) e as de ciclo, instância de ação, demanda e encaminhamento (PR 5b) saem pelo ano do retrato e da
+    linha viva (`trilha_agenda.filtrar_linhas_do_dat`). Nenhum modelo com ano fica fora (`TRILHA_DOS_OUTROS_MODELOS_PENDENTE`, em
+    `scripts/check_visibilidade_ano.py`, está vazia); as linhas de modelo sem ano (`CategoriaDemanda`, por exemplo) ficam como sempre.
+    O painel de qualidade (`quality_metrics`) também passa por aqui. Quem é do histórico (o superusuário e o DAT, com a chave de
     reserva ligada) e o interruptor desligado recebem a trilha inteira.
     """
     if ve_historico(user):

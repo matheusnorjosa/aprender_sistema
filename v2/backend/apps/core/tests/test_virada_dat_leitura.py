@@ -5,6 +5,8 @@ leem pelo filtro de ano. Interruptor desligado por padrão.
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico. Regra (decisão de Matheus, 22/12/2026,
 #2458): só o superusuário e o DAT veem o histórico; o Controle e todos os outros veem só o corrente (o ano vigente, os
 seguintes e, até a data de corte, o anterior), e o ano nulo conta como corrente. O número e a lista saem do mesmo recorte.
+Estes testes rodam com a chave de reserva do histórico LIGADA (o padrão de `gravar_config`); com ela desligada, que é o estado de
+produção, vale `test_virada_dat_historico_fechado.py`.
 
 Cada tabela tem uma linha por ano (2025, 2026, 2027, 2028 e sem ano), todas do mesmo município e do mesmo projeto.
 """
@@ -358,6 +360,36 @@ def test_ligado_os_totais_do_coordenador_contam_so_as_acoes_que_a_pessoa_ve(liga
     )
     assert linha["total_municipios"] == esperado
     assert linha["total_projetos"] == esperado
+
+
+def test_o_cartao_do_coordenador_sem_request_conta_todos_os_anos_e_com_request_so_o_que_a_pessoa_ve(
+    ligada, gente, mundo
+):
+    """Sem `request` no contexto (a máquina: tarefa, comando, exportação) o cartão conta todas as ações; com `request`, só as que
+    quem lê vê. É a divergência declarada na spec ("sem `request` a máquina conta todas"): sem este teste, trocar o ramo da máquina
+    pelo filtro (ou o contrário) passava calado (achado A3 da revisão independente do #2505; mutação M57)."""
+    from types import SimpleNamespace
+
+    from apps.core.models import DATAcao
+    from apps.core.serializers import DATCoordenadorListSerializer, DATCoordenadorSerializer
+    from apps.core.tests.factories import MunicipioFactory, ProjetoFactory
+
+    DATAcao.objects.create(
+        municipio=MunicipioFactory(),
+        projeto=ProjetoFactory(),
+        coordenador=mundo.coordenador,
+        ano=2026,
+        created_by=gente.dat,
+    )
+
+    def contagem(serializador, contexto: dict[str, Any]) -> tuple[int, int]:
+        dados = serializador(mundo.coordenador, context=contexto).data
+        return dados["total_municipios"], dados["total_projetos"]
+
+    for serializador in (DATCoordenadorSerializer, DATCoordenadorListSerializer):
+        assert contagem(serializador, {}) == (2, 2), "a máquina (sem request) conta todos os anos"
+        assert contagem(serializador, {"request": SimpleNamespace(user=gente.controle)}) == (1, 1)
+        assert contagem(serializador, {"request": SimpleNamespace(user=gente.dat)}) == (2, 2)
 
 
 # ---------------------------------------------------------------------------------------------------------------

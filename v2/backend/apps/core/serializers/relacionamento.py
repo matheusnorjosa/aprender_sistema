@@ -218,9 +218,7 @@ class DemandaEscritaSerializer(serializers.ModelSerializer):
         # (uma tarefa, um comando) é a máquina: não há recusa.
         request = self.context.get("request")
         if request is not None:
-            exigir_data_do_contato_gravavel(
-                request.user, value, anterior=getattr(self.instance, "data_contato", None)
-            )
+            exigir_data_do_contato_gravavel(request.user, value, anterior=getattr(self.instance, "data_contato", None))
         return value
 
     def validate_descricao(self, value: str) -> str:

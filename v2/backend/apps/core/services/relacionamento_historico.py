@@ -96,7 +96,8 @@ def _linha_do_tempo(
 def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[str, Any]:
     """O que o município viveu, para `user`: com a virada de ano ligada, o que é de histórico fica fora (só o DAT e o superusuário
     o veem, e só com a chave de reserva ligada): o evento (pelo início), a demanda concluída (pelo contato; a aberta fica), a
-    compra (pelo ano de uso) e a formação (pelo ano do plano). A linha do tempo e os totais por ano nascem das listas já filtradas."""
+    compra (pelo ano de uso) e a formação (pelo ano do plano). A linha do tempo e os totais por ano nascem das listas já filtradas.
+    """
     demandas = list(
         Demanda.objects.filter(q_visivel_demanda(user), municipio=municipio).select_related(
             "municipio", "categoria", "colecao", "registrada_por"

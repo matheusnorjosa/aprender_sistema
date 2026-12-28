@@ -145,7 +145,8 @@ class AcaoInstanciaViewSet(viewsets.ReadOnlyModelViewSet):
 
         with transaction.atomic():
             lida = self.get_object()
-            exigir_linha_gravavel(request.user, lida.ciclo.ano)  # virada de ano: 404 da corrida (o ciclo vem do select_related)
+            # virada de ano: 404 da corrida (o ano do ciclo vem do select_related: nenhuma consulta a mais)
+            exigir_linha_gravavel(request.user, lida.ciclo.ano)
             action_instance = AcaoInstancia.objects.select_for_update().get(pk=lida.pk)
 
             try:

@@ -204,4 +204,3 @@ def itens(resposta: Any) -> Any:
 
 def ids(resposta: Any) -> set[int]:
     return {item["id"] for item in itens(resposta)}
-

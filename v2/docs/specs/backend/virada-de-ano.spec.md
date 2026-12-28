@@ -1,7 +1,7 @@
 ---
 title: Virada de ano (visibilidade por ano, núcleo)
 status: draft
-last_verified: 2026-12-24
+last_verified: 2026-12-28
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
   - v2/backend/apps/core/services/solicitacao_historico.py

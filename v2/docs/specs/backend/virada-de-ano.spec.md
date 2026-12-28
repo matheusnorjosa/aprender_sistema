@@ -11,6 +11,8 @@ sources_of_truth:
   - v2/backend/apps/core/services/horas_formacao.py
   - v2/backend/apps/core/services/agenda_historico.py
   - v2/backend/apps/core/services/trilha_agenda.py
+  - v2/backend/apps/core/services/agenda_historico.py
+  - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/dat_historico.py
   - v2/backend/apps/core/serializers/ano_historico.py
   - v2/backend/apps/core/views/dat.py
@@ -52,6 +54,10 @@ sources_of_truth:
   - v2/backend/apps/core/tests/test_virada_dat_desligado.py
   - v2/backend/apps/core/tests/test_virada_dat_historico_fechado.py
   - v2/backend/apps/core/tests/test_virada_chave_do_historico.py
+  - v2/backend/apps/core/tests/test_virada_vigente.py
+  - v2/backend/apps/core/tests/test_virada_vigente_grade_trilha.py
+  - v2/backend/apps/core/tests/test_virada_check_recusa.py
+  - v2/backend/apps/core/tests/test_virada_ativo_torto.py
   - v2/backend/scripts/check_visibilidade_ano.py
 owner: backend
 related:
@@ -124,6 +130,11 @@ usuário, até o anônimo e o nulo) e o sistema se comporta como hoje.
   subida (erro de digitação no kill switch não passa calado). É lida **na hora da chamada** (`settings.VIRADA_DE_ANO_ATIVA`),
   e com o mestre desligado o `Config` nem é consultado. Trocar exige recriar a stack pelo procedimento de produção
   (Environment da stack no Portainer, **Update the stack**; nunca `docker restart`), como o `RBAC_FONTE`.
+- **`ativo` torto (F3 do #2504, ajustes A):** só o booleano `True` liga. `ativo` presente e de outro tipo (`"true"` entre aspas, `1`, lista,
+  nulo) falha ABERTO, como a falta da linha (o mecanismo fica desligado e o histórico aparece a todos, a chave de reserva nem é lida),
+  e agora deixa um **aviso no log**: um por tipo e por processo, só o TIPO do valor, nunca o que foi digitado (como `ano_fixado` e
+  `corte`). `ativo` ausente não avisa (é o padrão). O padrão não mudou. **Limite declarado:** o `Config` que não é um objeto (`[]`, texto,
+  número) segue sem aviso.
 - **Nota do `Config`:** `get_cfg` ordena por `-effective_at` e, no Postgres, o NULL vem primeiro no decrescente. Gravar
   **sempre uma linha só** para esta chave (`update_or_create`), com `effective_at` preenchido, sem agendar por ele nem
   duplicar a linha (o `PUT /api/config/` grava assim, com `update_or_create`). Com uma linha a ordem não importa; com duas,
@@ -226,8 +237,9 @@ não filtra.
 
 | Função | Dado | Ano de referência | Observação |
 |---|---|---|---|
-| `q_visivel_datado(user, inicio, fim=None)` | `DateTimeField`: evento (`Solicitacao`), bloqueio | o dia do **início**, em Fortaleza | intervalo sobre o início (`inicio >= 01/01/N 00:00 -03:00`), nunca `__year` |
-| `q_visivel_data(user, inicio, fim=None)` | `DateField`: deslocamento, demanda | a data de início | comparação por data simples, sem fuso |
+| `q_visivel_datado(user, inicio, fim=None)` | `DateTimeField`: evento (`Solicitacao`) | o dia do **início**, em Fortaleza | intervalo sobre o início (`inicio >= 01/01/N 00:00 -03:00`), nunca `__year` |
+| `q_visivel_data(user, inicio, fim=None)` | `DateField`: demanda | a data de início | comparação por data simples, sem fuso |
+| `q_visivel_vigente(user, inicio, fim, *, com_hora)` | bloqueio (`DateTimeField`, `com_hora=True`) e deslocamento (`DateField`, `com_hora=False`) | o **fim** (e o início) | visível se o início **ou** o fim é de 01/01 do primeiro ano visível em diante (meia-noite de Fortaleza, inclusive): o que ainda vale fica; ver "Ajustes antes de ligar (A)" |
 | `q_visivel_ano(user, campo)` | compra (`ano_uso`), registro, cadastro, ação, plano, ciclo | o campo `ano` | **ano nulo é sempre visível** (o DAT classifica) |
 | `q_visivel_demanda(user)` | demanda do Relacionamento | `data_contato` | a demanda **aberta** (não concluída) continua visível até ser concluída |
 | `q_visivel_solicitacao(user)` | evento | `inicio` e `fim` | **sem exceção para o pendente**: o pendente do ano anterior vira histórico a partir da data de corte |
@@ -396,25 +408,31 @@ registros, cadastros, plano e Relacionamento (PR 5).
 ## Grade, bloqueios e deslocamentos (PR 3 de 7)
 
 O bloqueio (`AvailabilityBlock`, `DateTimeField`) e o deslocamento (`Deslocamento`, `DateField`) passam pelo mesmo desenho do
-evento: leitura por um `Q` de visibilidade no `get_queryset`, escrita sob a recusa de `historico_so_leitura`. A regra segue a data
+evento: leitura por um `Q` de visibilidade no `get_queryset`, escrita sob a recusa de `historico_so_leitura`. A regra seguia a data
 de **INÍCIO** (decisão de Matheus de 22/12/2026: o bloqueio ou deslocamento que começa antes de 31/12 e segue em 2027 "não
-existe", sem tratamento especial), com a cláusula de quem começa em 31/12 e termina em 01/01 ou depois. Com a chave de reserva ligada, só o superusuário e o DAT
+existe"), com a cláusula de quem começa em 31/12 e termina em 01/01 ou depois. **Desde 28/12/2026 (opção B de Matheus) a regra do bloqueio e
+do deslocamento é a do que ainda VALE: visível enquanto o FIM for do primeiro ano visível em diante** (`q_visivel_vigente`; ver "Ajustes antes
+de ligar (A)"); a cláusula da virada cabe nela. Onde esta seção diz "começa em 31/12" para bloqueio e deslocamento, leia a regra nova; o EVENTO
+segue pelo início. Com a chave de reserva ligada, só o superusuário e o DAT
 veem e escrevem o registro de histórico (desligada, ninguém); todos os outros, o Controle inclusive, veem só o corrente e levam, para o id de um
 registro de histórico, o mesmo 404 de um id que não existe (a resposta inteira, corpo e cabeçalhos).
 
 | Superfície | Onde o filtro entra |
 |---|---|
-| Lista, detalhe, `?owner=me`, `?usuario_id=` de bloqueio (`/api/availability-blocks/`) | `AvailabilityBlockViewSet.get_queryset`: `q_visivel_datado(user, "inicio", "fim")` depois do escopo do papel (AND: só tira, nunca dá alcance), em todos os ramos e nas ações de escrita |
-| Lista, detalhe e filtros de deslocamento (`/api/deslocamentos/`) | `DeslocamentoViewSet.get_queryset`: `q_visivel_data(user, "start_date", "end_date")` depois do escopo do papel |
-| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_data_gravavel` (`services/solicitacao_historico.py`, com `campo`): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
+| Lista, detalhe, `?owner=me`, `?usuario_id=` de bloqueio (`/api/availability-blocks/`) | `AvailabilityBlockViewSet.get_queryset`: `q_visivel_vigente(user, "inicio", "fim", com_hora=True)` depois do escopo do papel (AND: só tira, nunca dá alcance), em todos os ramos e nas ações de escrita |
+| Lista, detalhe e filtros de deslocamento (`/api/deslocamentos/`) | `DeslocamentoViewSet.get_queryset`: `q_visivel_vigente(user, "start_date", "end_date", com_hora=False)` depois do escopo do papel |
+| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_janela_gravavel` (`services/agenda_historico.py`; o mesmo erro, código e mensagem de `exigir_data_gravavel`, a do evento): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Só a janela que TERMINOU antes do primeiro ano visível é recusada. Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
 | Editar e excluir o registro de histórico | `get_object` dá o 404 do id inexistente; a **corrida** (o corte passa entre a leitura e a gravação) cai em `exigir_registro_gravavel` (`services/agenda_historico.py`) sobre a linha lida, também 404, **antes** do 403 de quem não delega, e nada é gravado |
-| Grade Mensal (`/api/availability/monthly/`) | trava do **mês** (`mes_visivel`) antes de qualquer consulta e do cache; linha a linha (`build_monthly_grid(..., para=user)`): `q_visivel_solicitacao`, `q_visivel_datado` e `q_visivel_data`; as pessoas listadas por participação e a CH também só contam o que quem lê vê. A chave do cache leva `impressao_visibilidade` e `mes_visivel` |
-| Conflitos `T` e `P` (bloqueio) do choque de agenda (`check`, `check-many`, 400 e 409 de criar, editar, aprovar e criar em lote) | `ocultar_historico` e `_guarda_para`: o bloqueio de histórico que a pessoa não vê continua barrando, mas sai sem `ref_id` e sem o horário ("Já há um bloqueio nesse horário"). O `ref_id` de `T`/`P` é de outra tabela que o de `X`/`D`/`C`: o que se esconde é o par (origem, id) |
-| Trilha de auditoria (`/api/audit-logs/`) | `scope_auditoria` → `filtrar_linhas_da_agenda` (`services/trilha_agenda.py`): a linha de `AvailabilityBlock` ou de `Deslocamento` cuja janela é de histórico some para quem não é do histórico (o detalhe por id dá o 404 do id inexistente) |
+| Grade Mensal (`/api/availability/monthly/`) | `mes_visivel` (só a data do mês) e linha a linha (`build_monthly_grid(..., para=user)`, `para` obrigatório): `q_visivel_solicitacao` (evento), `q_visivel_vigente` (bloqueio e deslocamento); as pessoas listadas por participação e a CH também só contam o que quem lê vê. O mês de histórico é montado só com o que a pessoa vê e vira a grade vazia com o aviso se não sobrar marca (`com_o_aviso_do_historico`; ajustes A). A chave do cache leva `impressao_visibilidade` e `mes_visivel` |
+| Conflitos `T` e `P` (bloqueio) do choque de agenda (`check`, `check-many`, 400 e 409 de criar, editar, aprovar e criar em lote) | `ocultar_historico` e `_guarda_para`: o bloqueio de histórico que a pessoa não vê continua barrando, mas sai sem `ref_id` e sem o horário ("Já há um bloqueio nesse horário"). O bloqueio que ainda vale (fim do primeiro ano visível em diante) **não** é histórico e não é mascarado (`ids_de_historico`, `q_visivel_vigente`). O `ref_id` de `T`/`P` é de outra tabela que o de `X`/`D`/`C`: o que se esconde é o par (origem, id) |
+| Trilha de auditoria (`/api/audit-logs/`) | `scope_auditoria` → `filtrar_linhas_da_agenda` (`services/trilha_agenda.py`): a linha de `AvailabilityBlock` ou de `Deslocamento` cuja janela é de histórico (terminou antes do primeiro ano visível) some para quem não é do histórico (o detalhe por id dá o 404 do id inexistente) |
 
 **A Grade (decisão de leitura, ver "Perguntas abertas").** Quem não é do histórico, em um mês que acaba antes do primeiro dia visível
-(por exemplo dezembro de 2026 a partir de 01/02/2027), recebe **200** com a grade vazia (`days` e `legend`, sem pessoas, células,
-detalhes nem pendentes) e `aviso: "Mês do histórico"`, sem montar a grade e sem tocar o cache. Com a chave de reserva ligada o DAT e o superusuário abrem qualquer mês (desligada, abrem o que qualquer um abre), e o
+(por exemplo novembro de 2026 a partir de 01/02/2027), recebe **200** com a grade vazia (`days` e `legend`, sem pessoas, células,
+detalhes nem pendentes) e `aviso: "Mês do histórico"`. **Ajustes A (R3 e R2):** esse mês é montado como qualquer outro, só com o que a pessoa vê, e a
+resposta só vira a grade vazia se nenhuma marca sobrar (dezembro de 2026 abre com a licença de 15/12 a 31/03 e com o bloqueio de 31/12 a 01/01, e
+leva o `aviso` junto; novembro, sem nada que ainda valha, segue vazio). A decisão é do que a própria grade devolveu (`details_index`), nunca de
+registro de outro escopo. Antes dos ajustes o mês de histórico respondia sem montar a grade e sem tocar o cache. Com a chave de reserva ligada o DAT e o superusuário abrem qualquer mês (desligada, abrem o que qualquer um abre), e o
 interruptor desligado não trava nenhum. Em um mês aberto, cada linha passa pelo `Q` dela: o evento de 28/12 a 05/01 é histórico e
 **não marca janeiro** para o Controle (marca para o DAT), a pessoa que só aparecia pela participação nele sai da lista da Grade sem
 gerência e dos Coordenadores da Superintendência, e o que cruza a virada (começa em 31/12 e termina em 01/01 ou depois) aparece. A CH
@@ -615,6 +633,80 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
   e a cobertura do dashboard (`MunicipioReferencia`) não dependem do ano.
 - **A tela de Compras e os cadastros no frontend** não mudam neste PR: o seletor de ano oferece 2026 depois do corte e a recusa volta como 400.
 
+## Ajustes antes de ligar (A) (28/12/2026)
+
+Um PR só de ajustes de leitura e de aviso, em cima do PR 3 (#2501) e da chave de reserva (#2504), do que as revisões independentes deixaram
+"antes de ligar" (R1 a R6 e N1 do #2501, F3 do #2504). **Desligado (variável mestra desligada, ou ligada com `ativo` falso) o sistema é o da
+`main`**: mesmas respostas, mesmo SQL, nenhuma leitura de `Config` com a variável desligada. Frontend, migração, cache (F4 e F5) e o formato do
+`errors` do 400 (A1) ficam de fora.
+
+**R2: bloqueio e deslocamento que ainda valem (decisão de Matheus, 28/12/2026, opção B).** A licença de 15/12/2026 a 31/03/2027, que a decisão de
+22/12 chamava de "caso que não existe", existe. Bloqueio e deslocamento que COMEÇAM em ano de histórico mas AINDA VALEM no primeiro ano visível
+seguem **visíveis e graváveis** (encurtar, editar, excluir) enquanto o **fim** for de 01/01 do primeiro ano visível em diante (meia-noite de
+Fortaleza, inclusive; no deslocamento, a data); só o que terminou antes é histórico. O **evento segue pelo dia do início**: um evento de 15/12 a
+31/03 continua sendo histórico (some das listas e é recusado ao criar).
+
+- **A regra num lugar só:** `q_visivel_vigente(user, inicio, fim, *, com_hora)` (`visibilidade_ano.py`): `inicio >= primeiro OU fim >= primeiro`.
+  É sempre um **superconjunto** do `q_visivel_datado` e do `q_visivel_data` (nada que era visível some; a cláusula da virada cabe no fim). O ramo
+  do início só pesa no deslocamento torto (`end_date < start_date`, que a API recusa mas um importador pode gravar): o bloqueio tem a trava
+  `fim > inicio` no banco. Em Python: `historico_so_leitura(user, inicio, fim, vigente=True)` (sem `fim`, vale o início). Um teste de paridade
+  compara o `Q`, o predicado e a conta de texto da trilha em instantes de borda (31/12 23:59:59, 01/01 00:00, UTC com `Z` e `+00:00`, carência,
+  corte configurado e ano fixado).
+- **Onde vale:** lista, detalhe e filtros de bloqueio e de deslocamento; criar (`exigir_janela_gravavel`), editar e excluir (`exigir_registro_gravavel`);
+  as duas leituras da Grade; a trilha de auditoria (`_janela_do_corrente`: a janela é do corrente se o início **ou** o fim é do primeiro ano visível em
+  diante, a de depois e a de antes); a máscara de `T` e `P` do choque (`ids_de_historico`: um bloqueio que ainda vale não é histórico e não se
+  esconde). **Não mudou** (começa por início): o evento (`q_visivel_solicitacao`), as pessoas por participação na Grade e a CH.
+- **Consequências aceitas, para Matheus conferir:** (1) criar uma licença que começa no histórico e termina no corrente (20/12/2026 a 10/01/2027,
+  depois do corte) é permitido, porque é o que a leitura mostraria; (2) levar o início de uma licença que ainda vale mais para dentro do histórico
+  (mantendo o fim no corrente) também; (3) na trilha, a linha com o início ilegível e o fim do corrente abre (antes o início torto sempre fechava; o fim
+  torto com o início do corrente já abria); (4) a Grade de novembro de 2026 e dos meses anteriores segue fechada: a parte de novembro de uma licença
+  que começa em novembro não aparece na Grade (aparece na lista).
+
+**R3: a Grade de dezembro.** `mes_visivel` não mudou (só a data do mês). O mês que `mes_visivel` conta como histórico é **montado** com `para=quem
+pede` (só o que a pessoa vê) e `com_o_aviso_do_historico` decide: sem nenhuma marca (`details_index` vazio), a grade vazia com o aviso, como antes;
+com marca (a licença, o bloqueio de 31/12 a 01/01, o evento da cláusula), a grade montada **com o `aviso`**, que diz que o resto do mês é histórico.
+A decisão sai só do que a própria grade devolveu, nunca de uma consulta global (não revela registro de outro escopo). Dezembro de 2026 abre depois
+do corte; novembro, sem nada que ainda valha, segue vazio. Desligado, `mes_visivel` é verdadeiro e o caminho é o de antes.
+
+**R1 e N1: `check` e `check-many`.** Quem não é do histórico reconstruía o calendário de 2025 e 2026 pelo `check` (a resposta trazia `ok: false`,
+o código e o título do conflito, e o `pendentes` do `check-many` o intervalo exato do pendente escondido; sem teto de janela, 50 pessoas por
+chamada). Agora a janela que `historico_so_leitura(user, inicio, fim)` já considera histórica (a regra do EVENTO: criar e editar um evento para ela
+dão 400) recebe, em `check` e em `check-many`, a **mesma recusa fixa da escrita**: 400, `code: "historico_so_o_dat_grava"`, `detail: "O histórico
+está fechado."`, `errors: {"field": "inicio"}` (o formato dos outros pontos; o formato do `errors` é do PR de ajustes B). A recusa vem **depois** de
+levar `inicio` e `fim` para o fuso e **antes** de qualquer consulta de agenda, e é a mesma com ou sem ocupação (um teste prova a resposta idêntica);
+**nunca** `ok: true` com lista vazia. Com a chave desligada nem o DAT e o superusuário consultam o histórico; com ela ligada eles recebem a resposta de
+hoje. O choque segue **inteiro** para as janelas que a pessoa pode gravar (o corrente e a cláusula de 31/12), com a máscara de sempre.
+- **`pendentes`:** `pendentes_sobrepostos(..., visiveis, no_ano, ...)`, com `no_ano` obrigatório (o `q_visivel_solicitacao` de quem consulta, lido uma
+  vez por pedido): o pendente que o ANO esconde (o de histórico que ocupa o corrente, 28/12 a 05/01) não sai nem como `oculto`. O que o escopo esconde
+  segue como `oculto`.
+- **O que a varredura ainda alcança (declarado):** só janelas que a pessoa pode gravar. (a) A cláusula de 31/12: a janela que começa em 31/12 e termina
+  em 01/01 ou depois é a que o criar aceita, então o choque conta o que ocupa 31/12 (código e título, sem `#id`, projeto, cidade, horário nem `caso`).
+  (b) A folga D: o evento de histórico em outra cidade que acaba logo antes de uma janela de 01/01 aparece como `D`, mascarado (sem `ref_id`, sem
+  minutos). (c) O evento de histórico que ocupa o corrente (28/12 a 05/01) aparece como `X`, `D` ou `C` mascarado numa janela de janeiro. Sem teto
+  de janela e 50 pessoas por chamada seguem; o que muda é que a varredura só alcança o corrente e a cláusula.
+- **Frontend:** só o `check-many` é chamado (`api/availability.ts`, pelo `useAvailabilityPreview`); o 400 cai no ramo de erro que não é 429 e vira
+  `indisponivel` com `motivo: 'erro'`, que **não** bloqueia o botão. Nenhum formulário de bloqueio ou de deslocamento chama a checagem.
+
+**R5 (decisão): o título e o código do conflito `T`/`P` mascarado ficam.** Dizem que o que barra é um bloqueio, total ou parcial, e não o dia, a hora
+nem o dono. Depois do R2 só a cláusula de 31/12 chega à máscara (o bloqueio que ainda vale não é mascarado), então o que vaza é "total ou parcial" de
+um bloqueio de 31/12. A mensagem de `_build_message` ("tem bloqueio parcial de agenda no período") do 400 de criar o evento segue lendo o guarda sem
+máscara pelo mesmo motivo. Um teste fixa a decisão; esconder o tipo exigiria trocar `title`, o texto de `_MOTIVO_TEXTO` e o `code` (que o frontend pode
+ler): pergunta a Matheus.
+
+**R6: `build_monthly_grid` exige `para`.** Sem valor padrão. `para=None` escrito de propósito é a máquina (o `bench_monthly_grid`, que agora o passa):
+nada é filtrado, como hoje. Um chamador novo que esqueça o `para` leva `TypeError` (e o pyright reprova) em vez de entregar o histórico. Quem tem teste
+em andamento que chama `build_monthly_grid` sem `para` precisa acrescentar `para=None`.
+
+**F3: `ativo` torto.** Ver "Interruptor em dois níveis".
+
+**Conflitos prováveis com o PR 5b:** `services/trilha_agenda.py` (aqui só `_janela_do_corrente` e a docstring), `tests/test_visibilidade_ano_guarda.py` (as quatro
+linhas dos mutantes da agenda, que citam o filtro novo) e esta spec. O `scripts/check_visibilidade_ano.py` não foi tocado (`q_visivel_vigente` casa
+o prefixo `q_visivel_`).
+
+**Perguntas para Matheus.** (1) Criar uma licença que começa no histórico e termina no corrente depois do corte é permitido (a mesma regra da
+leitura): é isso? (2) A Grade de novembro e dos meses anteriores segue fechada mesmo quando uma licença que ainda vale começa neles: tudo bem? (3) O
+tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas?
+
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 
 - D1: o evento pendente do ano anterior vira histórico a partir da data de corte, sem exceção (também nos lotes).
@@ -641,7 +733,9 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
   ligada); os demais veem o ano corrente em diante. Saíram a tabela de liberação, a migração `0152`, a tela de liberar meses e o código `historico_somente_leitura`.
 - **Bloqueio ou deslocamento que começa antes de 31/12 e segue em 2027: o caso não existe.** Não há tratamento especial. A
   regra segue a data de início, como nas demais leituras (a única cláusula é a de quem começa em 31/12 e termina em 01/01 ou
-  depois, que já existia). Se aparecer um caso desses, a decisão é reaberta.
+  depois, que já existia). Se aparecer um caso desses, a decisão é reaberta. **SUBSTITUÍDA em 28/12/2026 (opção B de Matheus, a decisão foi
+  reaberta pelo caso da licença de 15/12/2026 a 31/03/2027): bloqueio e deslocamento que ainda valem seguem visíveis e encurtáveis; só o
+  EVENTO segue pelo início. Ver "Ajustes antes de ligar (A)".**
 
 ## Decisões de Matheus de 23/12/2026 (#2458)
 
@@ -661,6 +755,9 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
   Controle, embora o choque de agenda (que lê todos os anos) recuse um evento novo nesses dias. Se Matheus quiser a Grade como
   "quem está ocupado neste mês", a mudança é tirar o filtro das três leituras da Grade (e a guarda volta a listá-las).
 
+- **A Grade filtra linha a linha, e não pelo mês consultado** (acima): desde 28/12/2026 isso vale para o EVENTO; o bloqueio e o deslocamento que
+  ainda valem marcam a Grade (ajustes A).
+
 - **Cláusula da virada na carência.** Antes da data de corte o "ano novo" da cláusula é o do primeiro ano visível (o ano
   anterior ao vigente), então em janeiro de 2027 aparece também o que passou de 2025 para 2026. Fica como está; o desenho
   não decide esse recorte.
@@ -670,7 +767,7 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py apps/core/tests/test_virada_vigente.py apps/core/tests/test_virada_vigente_grade_trilha.py apps/core/tests/test_virada_check_recusa.py apps/core/tests/test_virada_ativo_torto.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```

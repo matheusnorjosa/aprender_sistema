@@ -23,9 +23,9 @@ Rótulos:
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
             telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10; o PR 5a, das compras,
-            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa: restam os `pendente` do
-            PR 5b (Relacionamento e ciclo de ações), a taxa de retrabalho do painel de qualidade (decidida em 23/12: a Diretoria vê
-            só o que enxerga; a implementação é do PR 5b) e a pendência de compra, que espera a decisão de Matheus.)
+            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa; o PR 5b, do ciclo e da
+            ação internos, do Relacionamento, da taxa de retrabalho e da pendência de compra, cobriu 10 e reclassificou 1 como
+            `regra`. Desde o PR 5b NÃO sobra `pendente`: a lista só tem `regra` e `maquina`.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -162,12 +162,6 @@ _TRILHA_DE_REGRA = (
     "o evento já passou pelo filtro de ano (`get_object`)"
 )
 _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), não a de evento: nada de evento sai daqui"
-_PENDENCIA_DE_COMPRA = (
-    'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '
-    'decisão"); as compras do par já saem de `get_queryset`, só as que a pessoa vê (PR 5a). Cobrir o evento muda o que a '
-    "pendência quer dizer (o par só com evento de histórico passaria a pendente para o Controle e não para o DAT): espera a "
-    "decisão de Matheus"
-)
 _RELEITURA_DA_ACAO = (
     "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
     "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
@@ -183,7 +177,6 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),

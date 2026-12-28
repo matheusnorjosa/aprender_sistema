@@ -64,7 +64,7 @@ from apps.core.services.compra_elegibilidade import COMBOS
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
-from apps.core.services.visibilidade_ano import q_visivel_ano
+from apps.core.services.visibilidade_ano import q_visivel_ano, q_visivel_solicitacao
 from apps.core.views.mixins import LockOnWriteMixin
 
 if TYPE_CHECKING:
@@ -798,10 +798,12 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         """
         compras_qs = self.filter_queryset(self.get_queryset()).filter(ativo=True, quantidade__gt=0)
 
-        # As COMPRAS saem de `get_queryset` (só as que a pessoa vê). O evento que atende o par segue de qualquer ano: é a decisão
-        # em aberto com Matheus (spec da virada, "Pendência de compra"), então a leitura de `Solicitacao` daqui fica `pendente` na guarda.
+        # As COMPRAS saem de `get_queryset` (só as que a pessoa vê) e o EVENTO que atende o par também (`q_visivel_solicitacao`):
+        # o evento de histórico não atende a compra do corrente para quem não o vê (decisão de Matheus de 28/12/2026; spec da virada,
+        # "Pendência de compra"). A linha veio num commit à parte, fácil de reverter se a decisão mudar.
         # O cancelado na agenda (CON-08 B) não vai acontecer: não atende a compra (decisão do dono, 24/11/2026).
         solicitacoes_ativas = Solicitacao.objects.filter(
+            q_visivel_solicitacao(request.user),
             municipio_id=OuterRef("municipio_id"),
             status__in=["pendente", "aprovado"],
         ).exclude(cancelado_confirmado_q())

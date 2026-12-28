@@ -165,14 +165,15 @@ REGRAS_DO_PR_2: tuple[str, ...] = (
 
 def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
     """As leituras de evento que o PR 2 cobriu não estão mais na lista (a guarda as acha cobertas), e as que ele
-    reclassificou estão como `regra` com o porquê escrito. Sobram `pendente` só nos PRs 3, 4 e 5."""
+    reclassificou estão como `regra` com o porquê escrito."""
     for chave in COBERTAS_PELO_PR_2:
         assert chave not in guarda.ALLOWLIST, chave
     for chave in REGRAS_DO_PR_2:
         rotulo, texto = guarda.ALLOWLIST[chave]
         assert rotulo == "regra", chave
         assert "filtro de ano" in texto or "filtrou por ano" in texto, chave
-    assert {guarda.ALLOWLIST[c][0] for c in guarda.ALLOWLIST if c.endswith("::Solicitacao")} >= {"pendente", "regra"}
+    # desde o PR 5b nenhuma leitura de evento é `pendente`: só as que releem uma linha já filtrada (`regra`)
+    assert {guarda.ALLOWLIST[c][0] for c in guarda.ALLOWLIST if c.endswith("::Solicitacao")} == {"regra"}
     assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
 
 
@@ -188,11 +189,13 @@ COBERTAS_PELO_PR_5B: tuple[str, ...] = (
     "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
     "services/relacionamento_historico.py::historico_do_municipio::Demanda",
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
+    # a pendência de compra (decisão de Matheus de 28/12/2026, commit à parte): o evento passa por `q_visivel_solicitacao`
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao",
 )
 
 
 def test_o_pr_5b_cobriu_as_acoes_o_relacionamento_e_a_taxa_de_retrabalho_e_tirou_as_entradas():
-    assert len(set(COBERTAS_PELO_PR_5B)) == 9
+    assert len(set(COBERTAS_PELO_PR_5B)) == 10
     for chave in COBERTAS_PELO_PR_5B:
         assert chave not in guarda.ALLOWLIST, chave
     assert guarda.verificar(APPS_CORE).vazio()
@@ -203,15 +206,11 @@ def test_o_pr_5b_cobriu_as_acoes_o_relacionamento_e_a_taxa_de_retrabalho_e_tirou
     assert "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog" not in guarda.leituras_da_arvore(APPS_CORE)
 
 
-def test_a_lista_so_tem_o_que_ainda_espera_decisao():
-    """Todo rótulo é conhecido; o que ainda é `pendente` mora aqui, com o motivo escrito (nenhuma é de ciclo, ação ou demanda)."""
+def test_nenhuma_leitura_fica_pendente_depois_do_pr_5b():
+    """Todo rótulo é conhecido, e a lista só tem `regra` e `maquina`: o PR 7 não herda nenhuma leitura sem filtro."""
     assert guarda.ALLOWLIST
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    pendentes = {c for c, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"}
-    for chave in pendentes:
-        modelo = chave.rsplit("::", 1)[1].split("#")[0]
-        assert modelo not in {"CicloAcoes", "AcaoInstancia", "Demanda"}, chave
-        assert not chave.startswith(("views/relacionamento.py", "services/relacionamento_historico.py")), chave
+    assert [chave for chave, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"] == []
 
 
 # As 10 leituras da Grade, de bloqueio e de deslocamento que o PR 3 COBRIU com o filtro: saíram da lista, e a guarda
@@ -295,14 +294,6 @@ def test_o_pr_5a_cobriu_o_dat_o_plano_e_o_mapa_de_compras_e_tirou_as_entradas():
     assert guarda.verificar(APPS_CORE).vazio()
     # a leitura de compras do mapa passou a ser VISTA pela guarda (e está coberta): sem entrada na lista e sem achado
     assert "views/metrics/map_metrics.py::_pares_de_compra::DATCompra" not in guarda.leituras_da_arvore(APPS_CORE)
-
-
-def test_a_pendencia_de_compra_segue_pendente_ate_a_decisao_de_matheus():
-    """A compra do par já sai filtrada de `get_queryset`; o evento que o atende segue de qualquer ano (a spec diz "até haver
-    decisão"). Cobrir muda o que a pendência quer dizer: a entrada fica `pendente`, com o motivo escrito."""
-    rotulo, texto = guarda.ALLOWLIST["views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"]
-    assert rotulo == "pendente"
-    assert "Matheus" in texto and "QUALQUER ano" in texto
 
 
 def test_os_escopos_dos_paineis_existem_e_aplicam_o_filtro_na_arvore_real():

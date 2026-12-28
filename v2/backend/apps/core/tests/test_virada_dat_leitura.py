@@ -260,8 +260,10 @@ def test_ligado_o_par_so_com_compra_de_historico_some_das_pendencias(ligada, gen
     assert por_persona == {"dat": 2, "controle": 1}
 
 
-def test_a_pendencia_continua_casando_evento_de_qualquer_ano(ligada, gente, mundo):
-    """Decisão em aberto com Matheus (a spec manda manter): o evento de 2026 do par ainda o dá como "com evento"."""
+def test_a_pendencia_nao_casa_o_evento_de_historico_para_quem_nao_o_ve(ligada, gente, mundo):
+    """Decisão de Matheus de 28/12/2026 (PR 5b): o evento de 2026 do par o dá como "com evento" só a quem vê o histórico (o DAT);
+    o Controle lê o par como pendente (`test_virada_pendencias.py` tem o contrato inteiro, nos dois estados da chave de reserva).
+    """
     from apps.core.tests.factories import SolicitacaoFactory
     from apps.core.tests.virada_apoio import em
 
@@ -272,8 +274,10 @@ def test_a_pendencia_continua_casando_evento_de_qualquer_ano(ligada, gente, mund
         inicio=em(2026, 11, 5, 9),
         fim=em(2026, 11, 5, 11),
     )
-    corpo = cliente(gente.controle).get(f"{URL_COMPRAS}pendencias/").json()
-    assert corpo["total_com_evento"] == 1 and corpo["total_pendentes"] == 0
+    controle = cliente(gente.controle).get(f"{URL_COMPRAS}pendencias/").json()
+    assert (controle["total_com_evento"], controle["total_pendentes"]) == (0, 1)
+    dat = cliente(gente.dat).get(f"{URL_COMPRAS}pendencias/").json()
+    assert (dat["total_com_evento"], dat["total_pendentes"]) == (1, 0)
 
 
 @pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])

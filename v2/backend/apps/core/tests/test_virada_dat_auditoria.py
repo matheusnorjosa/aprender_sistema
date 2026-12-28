@@ -1,6 +1,7 @@
 """
 Virada de ano, PR 5a de 7: a trilha de auditoria (`/api/audit-logs/`, Controle e DAT) esconde as linhas de compra, registro,
-cadastro, ação e plano cujo ano é de histórico para quem não é do histórico. Interruptor desligado por padrão.
+cadastro, ação e plano cujo ano é de histórico para quem não é do histórico (o superusuário e o DAT, só com a chave de reserva LIGADA, o
+padrão de `gravar_config`; a trilha com a chave desligada está em `test_virada_dat_historico_fechado.py`). Interruptor desligado por padrão.
 
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico.
 

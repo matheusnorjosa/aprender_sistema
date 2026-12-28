@@ -154,7 +154,8 @@ Notas: a composition OR do #1220 vale só para Coordenador/Ação. Em Compras, a
 ## Virada de ano (desligada; PR 5a de 7)
 
 Compra, registro, cadastro, ação e plano de formações leem e escrevem pelo filtro de ano (`q_visivel_ano`: a compra pelo `ano_uso`, os demais pelo `ano`;
-ano nulo sempre visível). Só o superusuário e o DAT veem e escrevem o ano de histórico; o Controle e os demais veem o corrente e levam, para o id de
+ano nulo sempre visível). Com a chave de reserva do histórico ligada só o superusuário e o DAT veem e escrevem o ano de histórico; desligada (o
+padrão, #2504) nem eles, e todos recebem o que o Controle recebe. O Controle e os demais veem só o corrente e levam, para o id de
 histórico, o mesmo 404 de um id que não existe; criar ou levar o ano para o histórico é recusado no validador do campo do ano
 (`historico_so_o_dat_grava`). Interruptor desligado, tudo como hoje. O contrato inteiro (tabela de superfícies, trilha de auditoria, mapa de compras,
 pendência de compra em aberto, limites) está em [`virada-de-ano.spec.md`](./virada-de-ano.spec.md), seção "DAT"; o código, em

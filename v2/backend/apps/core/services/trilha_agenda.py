@@ -190,7 +190,7 @@ def filtrar_linhas_do_dat(qs: QuerySet[AuditLog], user: UsuarioOuNulo) -> QueryS
     O ano de uma linha vem do retrato (`details`), quando o traz, e da linha viva da tabela (achada pelo id do retrato); a linha só
     fica se NENHUMA das duas fontes é de histórico. Sem nenhuma (a compra ou o plano apagados, cujo retrato não leva o ano) a
     linha fecha: a falta de dado nega. O retrato torto (texto, lista, número sem forma de ano) não derruba a trilha: nada é
-    convertido para número no banco, a forma que a conta não lê só não casa. Quem vê tudo (o superusuário, o DAT) e o
+    convertido para número no banco, a forma que a conta não lê só não casa. Quem vê tudo (o superusuário e o DAT, com a chave de reserva ligada) e o
     interruptor desligado recebem `qs` como veio, sem condição nova. SQL de tamanho fixo (subconsultas, nenhum `IN` por linha).
     """
     janela = janela_visivel(user)

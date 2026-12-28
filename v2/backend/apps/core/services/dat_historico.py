@@ -3,9 +3,10 @@ AS v2 — Virada de ano (PR 5a de 7): a recusa de escrita sobre compra, registro
 (desenho §4.3, D4), e a leitura das ações de um coordenador.
 
 Estes cinco dados têm só o ANO como referência (a compra, o `ano_uso`; os demais, o `ano`), e `ano` nulo nunca é histórico.
-A visibilidade em si mora em `visibilidade_ano.q_visivel_ano`, aplicada pelo `get_queryset` de cada view. Só o superusuário e o
-DAT (a classe HISTÓRICO) veem e escrevem o dado de histórico; os demais, o Controle inclusive, não o veem (decisão de
-22/12/2026, depois das 17h: não há liberação).
+A visibilidade em si mora em `visibilidade_ano.q_visivel_ano`, aplicada pelo `get_queryset` de cada view. Com a chave de reserva
+ligada (`ve_historico`, decisão de 23/12/2026) só o superusuário e o DAT (a classe HISTÓRICO) veem e escrevem o dado de histórico;
+com a chave desligada, o padrão, NINGUÉM o vê nem o escreve, nem o superusuário nem o DAT. Os demais, o Controle inclusive, nunca o
+veem (decisão de 22/12/2026, depois das 17h: não há liberação).
 
 - Quem NÃO é do histórico não chega à escrita: o `get_queryset` esconde a linha, e o `get_object` devolve o 404 de um id que
   não existe (a mesma resposta, sem 403 que revele que o id existe).
@@ -16,7 +17,8 @@ DAT (a classe HISTÓRICO) veem e escrevem o dado de histórico; os demais, o Con
   (`serializers/ano_historico.py`), que roda antes dos validadores de unicidade do DRF: com a recusa só no `perform_create`, a
   mesma chave natural (município, projeto, ano) de uma linha de histórico que existe daria o erro de duplicata, e a diferença
   entre os dois erros diria que a linha existe.
-- O superusuário e o DAT escrevem, e o interruptor desligado não recusa ninguém.
+- Com a chave de reserva ligada o superusuário e o DAT escrevem; desligada, nem eles (a recusa vale para todos). O interruptor
+  desligado não recusa ninguém.
 
 O predicado é um só (`visibilidade_ano.historico_so_leitura`, em Python, para valer também para o que ainda não foi salvo).
 

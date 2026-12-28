@@ -14,9 +14,8 @@ Uso, a partir de `v2/backend` (só biblioteca padrão, sem Django):
 Saída 0 = limpo; 1 = achados (cada um numa linha). O teste `tests/test_visibilidade_ano_guarda.py` roda a mesma
 verificação no pytest e prova o mecanismo, mas NÃO basta como trava: a CI só roda os testes que o testmon liga ao
 código alterado, e um teste que lê as views com `ast` não executa linha nenhuma delas. Um PR que só acrescenta uma
-leitura numa view não seleciona o teste e fica verde. Por isso o script existe: ele roda sem testmon. A ligação dele
-ao job de lint da CI (o mesmo que roda `scripts/rbac_lint.py`) é de um PR de CI à parte, com as quatro provas de
-mudança de gate (`ci.yaml` não é editado aqui).
+leitura numa view não seleciona o teste e fica verde. Por isso o script existe: ele roda sem testmon. Ele é o job
+`[backend] backend visibilidade por ano` do `ci.yaml`, em todo PR (#2506), e o `[required] backend` exige `success` dele.
 
 Rótulos:
   maquina:  rota de máquina (sincronização, payload e `conferir_agenda` do Google, ponte, Celery, importador). Fica.
@@ -58,6 +57,19 @@ sufixo `#2`, `#3`, que é POSICIONAL (a ordem no arquivo): ao reclassificar as e
 acompanha a posição da leitura e não a leitura em si. Uma função de escopo vale pelo NOME, na árvore inteira: com o
 arquivo declarado em `ESCOPOS_FORA_DO_ARQUIVO` vivo (filtro na definição), um homônimo SEM filtro em outro arquivo seria
 tomado como coberto.
+
+PONTOS CEGOS (declarados na revisão independente do #2505; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
+  - `Formacao` não está em `MODELOS_COM_ANO`: uma view que a leia de qualquer ano passa (o filtro dela vem do plano; só o teste de
+    comportamento do plano a protege). O histórico do município do Relacionamento a lê assim (PR 5b).
+  - Função que chama `_compras_validas()` POR DENTRO (`municipios_liberados()`, `par_liberado()`, `projetos_liberados()` em
+    `services/compra_elegibilidade.py`): o arquivo da regra não é varrido, e a view que chama uma delas não é acusada. A lista de
+    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí (PR 5b).
+  - O apelido de import de um leitor indireto (`from ... import _compras_validas as cv; cv()`): só o nome solto e `modulo.nome` valem.
+  - Serializer novo lendo `Modelo.objects` (serializers não são varridos) e serviço novo fora de `SERVICOS_DE_LEITURA`.
+  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`).
+  - Tabela fora de `MODELOS_COM_ANO`: o `AcaoDAT` legado (`views_controle_dat.py`, rota `dat/acoes/`, só quem tem
+    `manage_admin_registries`) lê todos os anos pela coluna `data_registro`; sem tela e sem coluna `ano`, não é um dos cinco modelos do
+    PR 5a, e a decisão de cobri-lo (ou não) é de Matheus.
 """
 
 from __future__ import annotations

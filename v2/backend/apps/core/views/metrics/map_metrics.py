@@ -205,7 +205,8 @@ def _pares_de_compra(filters: MapFilterValues, user: UsuarioOuNulo) -> set[tuple
     `data_compra`; a compra sem data fica de fora só quando há filtro de datas.
 
     Virada de ano (PR 5a, decisão de Matheus de 23/12/2026): quem não é do histórico conta só as compras do corrente
-    (`q_visivel_ano` sobre o `ano_uso`, o mesmo recorte da lista de compras); o DAT e o superusuário contam todas. A REGRA da
+    (`q_visivel_ano` sobre o `ano_uso`, o mesmo recorte da lista de compras); o DAT e o superusuário contam todas, só com a chave de
+    reserva do histórico ligada (desligada, contam o mesmo que qualquer um). A REGRA da
     compra (`_compras_validas` em `compra_elegibilidade`, que libera criar evento) segue lendo todos os anos: o filtro entra
     aqui, na leitura para pessoas, e nunca lá.
     """
@@ -268,7 +269,8 @@ def metrics_map(request: Request) -> Response:
         "top_projetos": [{"nome": "Projeto A", "count": 5}, ...]
     }
 
-    Permissions: HasPerm("view_map_metrics") (Controle, DAT, Superintendência, Gerência, Diretoria)
+    Permissions: HasPerm("view_map_metrics"): abrem a Diretoria, o DAT e o superusuário; o Controle, a gerência da
+    Superintendência e as demais gerências levam 403 (medido na revisão de 28/12/2026, com o RBAC real).
     """
     filters, filters_applied = _parse_map_filter_values(request)
     limit = _parse_map_limit(request)
@@ -435,7 +437,8 @@ def metrics_map_coordinators(request: Request) -> Response:
         ]
     }
 
-    Permissions: HasPerm("view_map_metrics") (Controle, DAT, Superintendência, Gerência, Diretoria)
+    Permissions: HasPerm("view_map_metrics"): abrem a Diretoria, o DAT e o superusuário; o Controle, a gerência da
+    Superintendência e as demais gerências levam 403 (medido na revisão de 28/12/2026, com o RBAC real).
     """
     filters, filters_applied = _parse_map_filter_values(request, require_uf=True)
     solicitacoes_filtradas = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)

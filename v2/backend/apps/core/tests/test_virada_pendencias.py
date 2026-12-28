@@ -153,7 +153,11 @@ def compras_sem_ano() -> dict[str, Municipio]:
     """Três municípios, cada um com UMA compra SEM ano de uso (sempre visível: o DAT classifica) do mesmo projeto: um só com o evento
     de novembro de 2026, um com o evento de 2027 e um sem evento nenhum."""
     projeto = ProjetoFactory()
-    municipios = {"so_de_historico": MunicipioFactory(), "do_corrente": MunicipioFactory(), "sem_evento": MunicipioFactory()}
+    municipios: dict[str, Municipio] = {
+        "so_de_historico": MunicipioFactory(),
+        "do_corrente": MunicipioFactory(),
+        "sem_evento": MunicipioFactory(),
+    }
     for municipio in municipios.values():
         liberar_par(municipio, projeto, ano_uso=None)
     SolicitacaoFactory(

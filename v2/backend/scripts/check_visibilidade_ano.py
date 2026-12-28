@@ -191,7 +191,10 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("regra", _EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO),
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": (
+        "regra",
+        _EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO,
+    ),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.calendario::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
     "views/plano_formacoes.py::PlanoFormacoesViewSet.resumo_projeto::Formacao": (
         "regra",

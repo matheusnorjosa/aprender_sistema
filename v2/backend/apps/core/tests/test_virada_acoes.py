@@ -411,7 +411,8 @@ def _avisos_do_ciclo(mundo, gente, ano: int):
 def test_ligada_apagar_o_ciclo_de_historico_apaga_os_avisos_dele_e_a_caixa_nao_cresce(ligada, gente, mundo):
     """Achado A5 do #2507: `NotificacaoInterna.acao_instancia` é `SET_NULL` e a notificação sem ação nunca some da caixa. Apagar o
     ciclo de histórico devolvia os avisos dele à caixa de quem não vê o histórico, sem ação e com o texto (município e projeto de um
-    ciclo que a pessoa já não abre). Agora os avisos do ciclo de histórico saem junto com ele; os dos outros ciclos ficam."""
+    ciclo que a pessoa já não abre). Agora os avisos do ciclo de histórico saem junto com ele; os dos outros ciclos ficam.
+    """
     caixa_antes = ids(cliente(gente.acoes).get(URL_NOTIFICACOES, {"page_size": 100}))
     assert cliente(gente.acoes_e_dat).delete(f"{URL_CICLOS}{mundo.ciclos[2025].pk}/").status_code == 204
     assert not CicloAcoes.objects.filter(pk=mundo.ciclos[2025].pk).exists()

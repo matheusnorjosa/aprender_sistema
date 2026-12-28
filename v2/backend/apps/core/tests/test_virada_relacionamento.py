@@ -597,6 +597,8 @@ def test_quem_ve_tudo_e_o_interruptor_desligado_recebem_o_sql_de_sempre_nas_cate
 def test_ligada_quem_nao_ve_tudo_leva_a_contagem_com_o_recorte_nas_categorias(ligada, gente, demandas):
     """O controle do teste acima: para quem NÃO é do histórico o SQL é outro (a subconsulta de visibilidade)."""
     selects = [
-        sql for sql in _sql_da_lista_de_categorias(gente.relacionamento) if sql.startswith("SELECT") and "COUNT(*)" not in sql
+        sql
+        for sql in _sql_da_lista_de_categorias(gente.relacionamento)
+        if sql.startswith("SELECT") and "COUNT(*)" not in sql
     ]
     assert selects and selects != [_sql_do_total_de_sempre()]

@@ -290,7 +290,7 @@ relatórios, exportações, lotes por lista de ids) aplica o `Q` explicitamente.
 
 A guarda tem duas partes, e o scanner mora num script que roda sozinho:
 
-- `tests/test_visibilidade_ano_guarda.py`: o `Manager` dos 11 modelos com ano é o
+- `tests/test_visibilidade_ano_guarda.py`: o `Manager` dos 12 modelos com ano é o
   `models.Manager` padrão, sem `WHERE`, e nenhum arquivo de `models/` importa `visibilidade_ano`; e a prova do scanner.
 - `scripts/check_visibilidade_ano.py` (a partir de `v2/backend`: `python scripts/check_visibilidade_ano.py`; só biblioteca
   padrão, sem Django): um scanner por AST acha toda leitura `Modelo.objects` de view ou de serviço de leitura que não está
@@ -325,7 +325,7 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
     leitura correspondente (cobriu a leitura e esqueceu de tirar a entrada) também. O **PR 5a cobriu 6** (compra, registro, cadastro, ação, plano e as opções do Plano Anual) e a guarda passou a **ver** a leitura de
     compras do mapa (ver "Leitores indiretos" abaixo); a lista tinha **21** leituras: 11 `pendente` e 10 `regra`. O **PR 5b cobriu as 10 do ciclo e da ação internos, do Relacionamento e do histórico do município,
     a taxa de retrabalho (pelo escopo da trilha) e a pendência de compra (decisão de Matheus de 28/12/2026, em commit à parte), e reclassificou 1 como `regra` (a
-    releitura sob trava da âncora): a lista tem **11** leituras, todas `regra` (ou `maquina`), e `TRILHA_DOS_OUTROS_MODELOS_PENDENTE` ficou vazia.** Nenhuma `pendente` chega ao PR 7;
+    releitura sob trava da âncora): a lista tem **15** leituras, todas `regra` (ou `maquina`: as 11 de antes, mais as 4 de `Formacao` no plano, que a guarda passou a ver), e `TRILHA_DOS_OUTROS_MODELOS_PENDENTE` ficou vazia.** Nenhuma `pendente` chega ao PR 7;
     se uma voltar, só liga se virar `vaza_aceito` (tela, motivo e data do aceite, a "lista escrita das telas que vazam").
   - Só os `q_visivel_*` cobrem (por nome, com apelido ou pelo módulo): `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os
     demais nomes do módulo não filtram nada e não cobrem.
@@ -543,7 +543,7 @@ o Controle inclusive, veem só o corrente e levam, para o id de histórico, o me
 | Registros: lista, detalhe, `stats`, `export` CSV (`/api/dat/registros/`) | `DATRegistroViewSet.get_queryset` (`ano`). Quase toda ação exige a capacidade do DAT (que vê tudo): o filtro vale na exclusão (`execute_restricted_operations`) e para quem um dia tiver só uma das duas |
 | Cadastros: lista, detalhe, `stats`, `etapa` (`/api/dat/cadastros/`) | `DATCadastroViewSet.get_queryset` (`ano`) |
 | Ações: lista, detalhe, `stats` (`/api/dat/acoes-ciclo/`) | `DATAcaoViewSet.get_queryset` (`ano`) |
-| Plano de formações: lista, detalhe, `stats`, `calendario`, `resumo-projeto` e as edições inline de formação, acompanhamento e prova | `PlanoFormacoesViewSet.get_queryset` (`ano`). `Formacao` não passa pela guarda: o total de formações, as realizadas e o calendário saem dos planos que a pessoa vê (teste de comportamento) |
+| Plano de formações: lista, detalhe, `stats`, `calendario`, `resumo-projeto` e as edições inline de formação, acompanhamento e prova | `PlanoFormacoesViewSet.get_queryset` (`ano`). `Formacao` entrou na guarda no PR 5b: o total de formações, as realizadas e o calendário saem dos planos que a pessoa vê (`plano__in=qs`, 4 leituras `regra`) |
 | Coordenadores: alocações e os totais do cartão (`total_municipios`, `total_projetos`) | `acoes_do_coordenador` (`services/dat_historico.py`) filtra o manager reverso `coordenador.dat_acoes` por `ano`; a guarda não o enxerga (teste de comportamento). Sem `request` (a máquina) conta todas |
 | Opções de projeto do Plano Anual (`/api/options/projetos/?exclude_kits=true`) | a série que "já tem plano" só fica se tem plano **visível** a quem pede; a chave do cache leva `impressao_visibilidade` (com a chave de reserva ligada o DAT e o Controle não dividem o cache; desligada a impressão é a mesma, e a lista também). Sem `exclude_kits` a lista não depende de quem pede e a chave não muda |
 | Mapa de compras (`/api/metrics/map/`: `totals.compras`, `compras` por estado e por município) | `_pares_de_compra(filters, user)` (`views/metrics/map_metrics.py`): `_compras_validas().filter(q_visivel_ano(user, "ano_uso"))`. A regra da compra (`compra_elegibilidade`) **não muda** e segue aceitando compra de qualquer ano |
@@ -611,9 +611,9 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
 **Limites declarados.**
 
 - **`historico_do_municipio`** (`services/relacionamento_historico.py`, Diretoria e Relacionamento) lia as compras e as formações do município de
-  qualquer ano: o PR 5b o cobriu (seção abaixo). A leitura de `Formacao` continua fora da guarda (limite declarado: o teste de comportamento a protege).
+  qualquer ano: o PR 5b o cobriu (seção abaixo). `Formacao` passou a ser vista pela guarda no PR 5b (o ano dela é o do plano: `plano__ano`).
 - **Pontos cegos da guarda** (a guarda varre `Modelo.objects` de view e de serviço de leitura; ver a docstring de `scripts/check_visibilidade_ano.py`):
-  `Formacao` não está em `MODELOS_COM_ANO` (o filtro dela vem do plano, e só o teste de comportamento a protege); uma view que chame uma função de
+  uma view que chame uma função de
   `compra_elegibilidade.py` que use `_compras_validas()` por dentro (`municipios_liberados()`, `par_liberado()`, `projetos_liberados()`) não é acusada,
   porque o arquivo da regra não é varrido; o apelido de import da função (`from ... import _compras_validas as cv`) não é visto (só o nome solto e
   `modulo.nome`); um serializer novo lendo `DATCompra.objects` e um serviço novo fora de `SERVICOS_DE_LEITURA` também não; e o manager reverso
@@ -647,7 +647,7 @@ Relacionamento: nos dois casos a comparação útil, com a chave desligada, é "
 | Demandas: lista, detalhe, filtros `mes` e `q`, `count` da paginação, `encaminhamentos` | `DemandaViewSet.get_queryset` (`views/relacionamento.py`): `q_visivel_demanda(user)`. O PATCH trava a linha e o filtro entra na mesma consulta travada |
 | Resumo (`/api/relacionamento/demandas/resumo/`) e relatório mensal (`/relatorio/?mes=`, o mês e o mês anterior) | `q_visivel_demanda(request.user)` na consulta-base de cada um. A demanda aberta segue contada, então `em_aberto`, `prazo_vencido` e `insatisfacoes_em_aberto` não mudam; muda o que é concluído de ano de histórico (as `concluidas_30_dias` e o relatório de um mês de histórico) |
 | Total de demandas por categoria (`/api/relacionamento/categorias/`) | `CategoriaDemandaViewSet.get_queryset`: quem não vê tudo conta só as demandas visíveis (subconsulta); quem vê tudo, e o interruptor desligado, recebem a contagem de sempre (mesmo SQL) |
-| Busca de municípios (`/api/relacionamento/municipios/`) | a parte "tem alguma demanda" conta só a demanda visível (`Exists` com o filtro). **A parte "tem compra válida" segue de qualquer ano** (ver "Limites declarados") |
+| Busca de municípios (`/api/relacionamento/municipios/`) | a parte "tem alguma demanda" conta só a demanda visível (`Exists` com o filtro). **A parte "tem compra válida" segue de qualquer ano**, decisão da #2458 mantida (ver "Decisão mantida") |
 | Histórico do município (`/api/relacionamento/municipios/{id}/`) | `historico_do_municipio`: as demandas por `q_visivel_demanda`, as compras por `q_visivel_ano(user, "ano_uso")` e as formações por `q_visivel_ano(user, "plano__ano")` (a formação segue o plano). `compras_por_ano`, `formacoes_por_ano` e a linha do tempo nascem das listas já filtradas |
 | Taxa de retrabalho (`/api/metrics/team/quality/`) | o numerador passa por `scope_auditoria` (o mesmo escopo da trilha): conta só os eventos que a pessoa vê, como o denominador. 8 de 4 (200%) vira 3 de 4 (75%) para a Diretoria; o DAT e o superusuário seguem em 200% com a chave ligada |
 | Trilha de auditoria (`/api/audit-logs/`) | `scope_auditoria` → `filtrar_linhas_do_dat` (`services/trilha_agenda.py`), tabela abaixo |
@@ -697,14 +697,15 @@ O detalhe por id da linha escondida dá o 404 de um id inexistente.
    ligada, o filtro do evento passa a ser fixo no corrente (uma linha), em vez de `q_visivel_solicitacao`.
 3. **Resumo diário das notificações na trilha:** vale pelo dia da execução (acima); a alternativa é fechar sempre (a falta de id nega) ou deixar sempre
    visível (só tem contagens).
-4. **Busca de municípios por compra.** "Tem compra válida" (a regra da compra, que lê todos os anos de propósito: D2) pode listar um município só com compra
-   de 2025. Ele aparece na busca (nome e UF), e a página dele traz só o corrente. Não revela dado de histórico além de o município ter comprado alguma vez. Se
-   Matheus quiser esconder, é filtrar o ramo da compra por `q_visivel_ano(user, "ano_uso")`.
+
+**Decisão mantida (#2458).** A LISTA de municípios do Relacionamento segue "compra de qualquer ano libera o município" (a regra da compra, que lê todos os anos
+de propósito: D2): um município só com compra de 2025 aparece na busca (nome e UF). Só o CONTEÚDO do histórico do município é filtrado por ano (demandas,
+compras, formações e eventos). Um teste trava as duas pontas (`test_a_busca_segue_listando_o_municipio_so_com_compra_de_historico`). Não é pergunta.
 
 **Limites declarados.**
 
-- **`Formacao` e `NotificacaoInterna` não passam pela guarda** (`MODELOS_COM_ANO` não os lista, como o `Formacao` do PR 5a): o teste de comportamento os
-  protege (`test_virada_relacionamento.py` e `test_virada_notificacoes.py`). O mesmo vale para `Count("demandas")` (manager reverso).
+- **`NotificacaoInterna` não passa pela guarda** (`MODELOS_COM_ANO` não a lista): o teste de comportamento a protege (`test_virada_notificacoes.py`). O mesmo
+  vale para `Count("demandas")` (manager reverso). `Formacao` passou a ser vista pela guarda no PR 5b (achado A2 da revisão do #2505).
 - **A guarda não vê `CategoriaDemanda`:** a contagem por categoria é coberta por teste, não pelo scanner.
 - **As linhas de `CategoriaDemanda` na trilha** (só ids e nome de campo) seguem visíveis: não têm ano.
 - **O `DATCompra` do histórico do município** vem do `ano_uso` (a compra de dezembro de 2026 para uso em 2027 é do corrente).

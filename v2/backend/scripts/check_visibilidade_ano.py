@@ -2,7 +2,7 @@
 """
 Guarda estrutural da visibilidade por ano (virada de ano; desenho §4.1): contra o "leitor esquecido".
 
-Toda leitura direta (`Modelo.objects`) de um dos 11 modelos com ano, nas views e nos serviços de leitura para pessoas,
+Toda leitura direta (`Modelo.objects`) de um dos 12 modelos com ano, nas views e nos serviços de leitura para pessoas,
 precisa estar COBERTA pelo filtro de `services/visibilidade_ano.py` ou constar na `ALLOWLIST` com rótulo e comentário.
 Uma leitura nova fora da lista reprova. Uma entrada da lista sem leitura correspondente também reprova (quem cobre uma
 leitura tira a entrada dela), então a lista nunca guarda lixo.
@@ -92,6 +92,9 @@ MODELOS_COM_ANO: tuple[str, ...] = (
     "CicloAcoes",
     "AcaoInstancia",
     "Demanda",
+    # A formação não tem ano: vale o do plano dela (`plano__ano`). Entrou na guarda no PR 5b (achado A2 da revisão do #2505): sem
+    # ela, uma leitura de `Formacao` sem o filtro (o histórico do município) passava despercebida.
+    "Formacao",
 )
 # A trilha de auditoria traz a justificativa e o retrato do evento: lida para pessoas, só nas views (nos serviços, as leituras
 # dela são regra de aprovação, PA-02).
@@ -162,6 +165,10 @@ _TRILHA_DE_REGRA = (
     "o evento já passou pelo filtro de ano (`get_object`)"
 )
 _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), não a de evento: nada de evento sai daqui"
+_FORMACAO_DOS_PLANOS_VISIVEIS = (
+    "lê as formações dos planos que a pessoa vê (`plano__in=qs`, em que `qs` sai do `get_queryset` do plano, filtrado por `ano`; PR 5a): "
+    "o ano da formação é o do plano, e o filtro já entrou no plano"
+)
 _RELEITURA_DA_ACAO = (
     "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
     "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
@@ -177,6 +184,13 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.calendario::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.resumo_projeto::Formacao": (
+        "regra",
+        _FORMACAO_DOS_PLANOS_VISIVEIS,
+    ),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.stats::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.stats::Formacao#2": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),

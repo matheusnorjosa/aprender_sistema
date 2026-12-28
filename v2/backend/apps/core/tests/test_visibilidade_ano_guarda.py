@@ -72,7 +72,7 @@ def test_o_manager_do_banco_e_o_padrao_do_django(nome):
 
 
 # Referência permanente (decisão de 21/12/2026, #2458): nunca some com a virada. Nenhum deles tem ano de referência nem
-# entra no filtro; a guarda só vigia os 11 modelos com ano.
+# entra no filtro; a guarda só vigia os 12 modelos com ano.
 REFERENCIA_PERMANENTE: tuple[str, ...] = (
     "Usuario",
     "Produto",
@@ -188,6 +188,7 @@ COBERTAS_PELO_PR_5B: tuple[str, ...] = (
     "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
     "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
     "services/relacionamento_historico.py::historico_do_municipio::Demanda",
+    "services/relacionamento_historico.py::historico_do_municipio::Formacao",
     "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
     # a pendência de compra (decisão de Matheus de 28/12/2026, commit à parte): o evento passa por `q_visivel_solicitacao`
     "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao",
@@ -195,7 +196,7 @@ COBERTAS_PELO_PR_5B: tuple[str, ...] = (
 
 
 def test_o_pr_5b_cobriu_as_acoes_o_relacionamento_e_a_taxa_de_retrabalho_e_tirou_as_entradas():
-    assert len(set(COBERTAS_PELO_PR_5B)) == 10
+    assert len(set(COBERTAS_PELO_PR_5B)) == 11
     for chave in COBERTAS_PELO_PR_5B:
         assert chave not in guarda.ALLOWLIST, chave
     assert guarda.verificar(APPS_CORE).vazio()
@@ -515,6 +516,16 @@ FILTRADOS_NA_TRILHA = {
     "AcaoInstancia",
     "Demanda",
 }
+# `Formacao` (o ano é o do plano) não grava linha na trilha: nenhum código escreve `model_name="Formacao"` (a exclusão do plano audita o
+# `PlanoFormacoes`, e a trilha dele já é filtrada). O teste abaixo trava isso: se um dia gravar, entra na trilha ou na lista de pendentes.
+SEM_LINHA_NA_TRILHA = {"Formacao"}
+
+
+def test_a_formacao_nao_grava_linha_na_trilha():
+    for arquivo in APPS_CORE.rglob("*.py"):
+        if {"tests", "migrations"} & set(arquivo.parts):
+            continue
+        assert 'model_name="Formacao"' not in arquivo.read_text(encoding="utf-8"), arquivo
 
 
 def test_a_trilha_filtra_todo_modelo_com_ano_e_nenhum_esta_pendente():
@@ -524,8 +535,8 @@ def test_a_trilha_filtra_todo_modelo_com_ano_e_nenhum_esta_pendente():
     """
     pendentes = guarda.TRILHA_DOS_OUTROS_MODELOS_PENDENTE
     assert (
-        set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA
-    ), "todo modelo com ano ou é filtrado ou é pendente"
+        set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA - SEM_LINHA_NA_TRILHA
+    ), "todo modelo com ano ou é filtrado, ou não grava linha, ou é pendente"
     assert pendentes == {}
     funcao = ast.parse(textwrap.dedent(inspect.getsource(scope_auditoria))).body[0]
     assert isinstance(funcao, ast.FunctionDef)
@@ -1133,6 +1144,12 @@ def test_leitura_do_dat_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro, s
             'DATCompra.objects.filter(q_visivel_ano(user, "ano_uso"), municipio=municipio, ativo=True)',
             "DATCompra.objects.filter(municipio=municipio, ativo=True)",
             "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
+        ),
+        (
+            "services/relacionamento_historico.py",
+            'Formacao.objects.filter(q_visivel_ano(user, "plano__ano"), plano__municipio=municipio, plano__ativo=True)',
+            "Formacao.objects.filter(plano__municipio=municipio, plano__ativo=True)",
+            "services/relacionamento_historico.py::historico_do_municipio::Formacao",
         ),
         (
             "views/metrics/dashboard_metrics.py",

@@ -24,7 +24,7 @@ from django.test.utils import CaptureQueriesContext
 import pytest
 
 from apps.core.models import Demanda, EncaminhamentoDemanda
-from apps.core.tests.factories import MunicipioFactory
+from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, liberar_par
 from apps.core.tests.virada_5b_apoio import (
     CODIGO_SO_O_DAT_GRAVA,
     URL_CATEGORIAS,
@@ -271,6 +271,18 @@ def test_ligada_o_municipio_so_com_demanda_de_historico_some_da_busca_de_quem_na
 def test_fechada_a_busca_do_superusuario_e_a_do_usuario_comum(fechada, gente, demandas):
     demandas.demanda(date(2025, 8, 1), "CONCLUIDA", municipio=MunicipioFactory(uf="PE"))
     assert _municipios(gente.superusuario) == _municipios(gente.relacionamento)
+
+
+@pytest.mark.parametrize("estado", ["ligada", "fechada"])
+def test_a_busca_segue_listando_o_municipio_so_com_compra_de_historico(request, gente, estado):
+    """Decisão da #2458, mantida: compra de QUALQUER ano libera o município na busca (a regra da compra lê todos os anos). Só o CONTEÚDO
+    do histórico do município é filtrado por ano: a página dele não traz a compra de 2025."""
+    request.getfixturevalue(estado)
+    municipio = MunicipioFactory(uf="PE")
+    liberar_par(municipio, ProjetoFactory(), ano_uso=2025)
+    for persona in ("relacionamento", "diretoria"):
+        assert municipio.pk in _municipios(getattr(gente, persona))
+    assert _historico_do_municipio(gente.relacionamento, municipio)["compras"] == []
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 AS v2 — Virada de ano (PR 3 de 7): a recusa de escrita sobre BLOQUEIO e DESLOCAMENTO de histórico (desenho §4.3, D4).
 
 A visibilidade em si mora em `visibilidade_ano` (`q_visivel_datado` no bloqueio, `q_visivel_data` no deslocamento),
-aplicada pelo `get_queryset` de cada view. Só o superusuário e o DAT (a classe HISTÓRICO) veem e escrevem o registro de
+aplicada pelo `get_queryset` de cada view. Com a chave de reserva ligada, só o superusuário e o DAT (a classe HISTÓRICO) veem e escrevem o registro de
 histórico; os demais, o Controle inclusive, não o veem (decisão de 22/12/2026, depois das 17h: não há liberação). A regra
 segue a data de INÍCIO (decisão de 22/12/2026: o bloqueio ou deslocamento que começa antes de 31/12 e segue em 2027 não
 tem tratamento especial; a única cláusula é a de quem começa em 31/12 e termina em 01/01 ou depois).
@@ -13,7 +13,8 @@ tem tratamento especial; a única cláusula é a de quem começa em 31/12 e term
   `exigir_registro_gravavel` devolve o mesmo 404. Nada é gravado.
 - Criar um registro (ou mover a data de um) para dentro do histórico é recusado a quem não é do histórico: não há objeto a
   achar, então o erro é de validação (`historico_so_o_dat_grava`), no campo da data (`solicitacao_historico.exigir_data_gravavel`).
-- O superusuário e o DAT escrevem, e o interruptor desligado não recusa ninguém.
+- Com a chave de reserva ligada o superusuário e o DAT escrevem (desligada, nem eles); o interruptor desligado não
+  recusa ninguém.
 
 O predicado é um só (`visibilidade_ano.historico_so_leitura`, em Python, para valer também para o que ainda não foi salvo).
 

@@ -306,7 +306,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         """
         request_user = self.request.user
         target = serializer.validated_data.get("usuario")
-        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam, com a chave de reserva ligada).
         exigir_data_gravavel(
             request_user,
             serializer.validated_data["start_date"],

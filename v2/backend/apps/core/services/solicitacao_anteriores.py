@@ -87,7 +87,7 @@ def eventos_anteriores(
     participacoes = (
         Participation.objects.filter(role__in=("FORMADOR", "COORD_ACOMPANHA")).select_related("usuario").order_by("id")
     )
-    # Virada de ano: só o que a pessoa vê. Copiar um evento prepara uma ESCRITA, e o histórico é só do DAT e do superusuário.
+    # Virada de ano: só o que a pessoa vê. Copiar um evento prepara uma ESCRITA, e o histórico é só do DAT e do superusuário (com a chave de reserva ligada).
     do_par = Solicitacao.objects.filter(
         q_visivel_solicitacao(user),
         q_tem_projeto(pk__in=ids),

@@ -27,7 +27,7 @@ from apps.core.tests.factories import (
     com_pacote_do_dat,
     com_papel,
 )
-from apps.core.tests.virada_apoio import em, gravar_config
+from apps.core.tests.virada_apoio import em, fechar_o_historico, gravar_config
 
 # A data do "hoje" da maioria dos testes: depois do corte padrão (01/02), com 2027 como ano vigente.
 HOJE = (2027, 2, 15)
@@ -172,9 +172,16 @@ def corrente(eventos: dict[str, Solicitacao]) -> set[int]:
 
 
 def ligar(settings: Any) -> None:
-    """Os dois níveis do interruptor ligados (variável de ambiente e `ativo` no Config)."""
+    """Os dois níveis do interruptor ligados (variável de ambiente e `ativo` no Config), com a chave de reserva do
+    histórico LIGADA (a regra de antes: o superusuário e o DAT leem e escrevem o histórico)."""
     settings.VIRADA_DE_ANO_ATIVA = True
     gravar_config(ativo=True)
+
+
+def ligar_com_o_historico_fechado(settings: Any) -> None:
+    """Os dois níveis ligados e a chave de reserva DESLIGADA: o estado de produção (histórico escondido de todos)."""
+    settings.VIRADA_DE_ANO_ATIVA = True
+    fechar_o_historico()
 
 
 def desligar(settings: Any) -> None:

@@ -356,7 +356,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         from apps.core.models import AuditLog, Usuario
 
         request_user = self.request.user
-        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam).
+        # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam, com a chave de reserva ligada).
         exigir_data_gravavel(request_user, serializer.validated_data["inicio"], serializer.validated_data["fim"])
         target_id = serializer.validated_data.pop("usuario_id", None)
 

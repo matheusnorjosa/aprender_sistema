@@ -27,7 +27,8 @@ agregadores. Mecanismos (coluna **Enforcement**):
 - **via agregador** — o job entra no `needs` + assert de um agregador; o agregador só passa
   quando cada job deu o resultado esperado.
   - `[required] backend` exige `[backend] backend impact`, `[backend] lint`, `[backend] backend
-    rbac-lint` e `prod compose contract` em todo PR, e os jobs **condicionais** de backend (rodam só
+    rbac-lint`, `[backend] backend visibilidade por ano` e `prod compose contract` em todo PR (só
+    `success` vale: pulado ou cancelado reprova), e os jobs **condicionais** de backend (rodam só
     com `backend_changed`; fora disso o assert exige `skipped`). Até 15/12/2026 os condicionais
     passavam por um agregador intermediário, `[backend] tests`, fundido no `[required] backend`.
   - `[required] frontend` exige `frontend lint e build`, o Vitest (dos testes afetados ou, quando
@@ -48,6 +49,7 @@ agregadores. Mecanismos (coluna **Enforcement**):
 | `[required] backend` | `ci.yaml` (agregador do backend) | ruleset (direto) |
 | `[backend] lint` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend rbac-lint` | `ci.yaml` | via agregador `[required] backend` |
+| `[backend] backend visibilidade por ano` | `ci.yaml` | via agregador `[required] backend` (em todo PR, sem `paths` nem `if:`; é a guarda estrutural da virada de ano, #2458) |
 | `prod compose contract` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend impact` | `ci.yaml` | via agregador `[required] backend` |
 | `[backend] backend tests core (parte N/2)` | `ci.yaml` | via agregador `[required] backend` (só no modo `completo`) |

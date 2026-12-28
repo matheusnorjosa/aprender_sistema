@@ -248,9 +248,9 @@ A guarda tem duas partes, e o scanner mora num script que roda sozinho:
   em si. Escrita não passa pela guarda: tem um teste por ação (PRs 2 a 5).
 - **Por que o script e não só o teste do pytest:** a CI de PR roda só os testes que o testmon liga ao código alterado, e o
   teste da guarda lê as views com `ast` sem executar linha nenhuma delas. Um PR que só acrescenta uma leitura numa view não
-  seleciona o teste, e o PR fica verde. O script roda sem testmon. **A ligação dele ao job de lint da CI** (o mesmo do
-  `scripts/rbac_lint.py`) **fica para um PR de CI separado**, com as quatro provas de mudança de gate (o `ci.yaml` não é
-  editado neste PR).
+  seleciona o teste, e o PR fica verde. O script roda sem testmon. **Ele é o job `[backend] backend visibilidade por ano`
+  do `ci.yaml`**, em todo PR, e o `[required] backend` exige `success` dele (pulado ou cancelado reprova). Ver
+  [`ci.spec.md`](../infra/ci.spec.md).
 
 ## Eventos (PR 2 de 7)
 

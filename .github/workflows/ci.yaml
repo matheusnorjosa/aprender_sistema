@@ -356,6 +356,33 @@ jobs:
           python scripts/rbac_lint.py apps/
 
   # ----------------------------------------------------------------
+  # Job 1c: Guarda estrutural da visibilidade por ano (virada de ano; #2458, FER-82)
+  # ----------------------------------------------------------------
+  # Reprova leitura nova de modelo com ano (`Modelo.objects` em view ou serviço de leitura) que não
+  # está coberta pelo filtro nem listada em `ALLOWLIST` (maquina, regra ou pendente). Vale em TODO PR,
+  # sem `paths` nem `if:`. O teste `test_visibilidade_ano_guarda.py` roda o mesmo script, mas não
+  # basta: o testmon só liga a um teste as linhas que ele executa, e o teste lê as views com `ast`,
+  # sem executar nenhuma. Um PR que só acrescenta uma leitura numa view não o seleciona e ficava verde.
+  # Só biblioteca padrão (sem Django, sem pip). Script ausente, Python ausente ou achado = job vermelho.
+  # Ver: v2/backend/scripts/check_visibilidade_ano.py + v2/docs/specs/backend/virada-de-ano.spec.md
+  visibilidade-ano:
+    name: "[backend] backend visibilidade por ano"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v5
+        with:
+          python-version-file: .python-version
+
+      - name: Guarda da visibilidade por ano (AST)
+        run: |
+          cd v2/backend
+          python scripts/check_visibilidade_ano.py
+
+  # ----------------------------------------------------------------
   # Job 2a: Backend tests - core suite (paralelo, xdist -n logical)
   # ----------------------------------------------------------------
   backend-tests-core:
@@ -621,8 +648,9 @@ jobs:
 
   # Check único do backend no ruleset (Plano 25; o agregador `[backend] tests` foi fundido aqui em
   # 15/12/2026). `always()`: para o GitHub, job pulado conta como sucesso, então este job precisa
-  # rodar sempre, até com o run cancelado. lint, rbac-lint e o contrato do compose de produção valem
-  # em todo PR; os jobs pesados, só quando o `backend-impact` diz que o backend mudou, e senão têm de
+  # rodar sempre, até com o run cancelado. lint, rbac-lint, a guarda da visibilidade por ano e o
+  # contrato do compose de produção valem em todo PR, e só `success` serve (pulado ou cancelado
+  # reprova); os jobs pesados, só quando o `backend-impact` diz que o backend mudou, e senão têm de
   # vir pulados.
   backend:
     name: "[required] backend"
@@ -632,6 +660,7 @@ jobs:
       - backend-impact
       - lint
       - rbac-lint
+      - visibilidade-ano
       - prod-compose-contract
       - backend-tests
       - backend-tests-core
@@ -650,6 +679,7 @@ jobs:
         AFETADOS: ${{ needs.backend-tests-afetados.result }}
         LINT: ${{ needs.lint.result }}
         RBAC_LINT: ${{ needs.rbac-lint.result }}
+        VISIBILIDADE: ${{ needs.visibilidade-ano.result }}
         COMPOSE: ${{ needs.prod-compose-contract.result }}
         TESTS: ${{ needs.backend-tests.result }}
         CORE: ${{ needs.backend-tests-core.result }}
@@ -659,10 +689,10 @@ jobs:
         MIGRATE: ${{ needs.backend-migrate-integrity.result }}
       run: |
         echo "backend-impact: $IMPACT (backend_changed=$CHANGED)"
-        echo "lint: $LINT | rbac-lint: $RBAC_LINT | prod compose contract: $COMPOSE"
+        echo "lint: $LINT | rbac-lint: $RBAC_LINT | visibilidade por ano: $VISIBILIDADE | prod compose contract: $COMPOSE"
         echo "modo dos testes: $MODO | afetados: $AFETADOS | tests (runner): $TESTS | núcleo: $CORE | dev_tools: $DEVTOOLS | latência: $PERF | pyright: $TYPECHECK | migrate-integrity: $MIGRATE"
         falha=0
-        for par in "backend-impact=$IMPACT" "lint=$LINT" "rbac-lint=$RBAC_LINT" "prod compose contract=$COMPOSE"; do
+        for par in "backend-impact=$IMPACT" "lint=$LINT" "rbac-lint=$RBAC_LINT" "visibilidade por ano=$VISIBILIDADE" "prod compose contract=$COMPOSE"; do
           if [ "${par#*=}" != "success" ]; then echo "::error::${par%%=*} precisa de success (veio ${par#*=})."; falha=1; fi
         done
         [ "$falha" = 0 ] || exit 1

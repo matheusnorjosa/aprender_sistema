@@ -3,7 +3,7 @@
  * correção (adendo de 16/12/2026) e só leitura. API simulada (MSW) pelo contrato de `/api/relacionamento/`.
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
-import { MemoryRouter, RouterProvider, Route, Routes, createMemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from 'antd';
@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import DemandasPage from '../DemandasPage';
 import { ComAcesso } from '../../../test/comAcesso';
+import { renderNoRoteador } from '../../../test/comRoteador';
 import { definirLarguraTela } from '../../../test/larguraTela';
 import { server } from '../../../test/mocks/server';
 import { URL_CATEGORIAS, URL_DEMANDAS, demanda, subirServidor } from './cenario';
@@ -30,17 +31,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function montar(policies: readonly string[] = ESCRITA): void {
-  render(
-    <MemoryRouter initialEntries={['/relacionamento/demandas']}>
-      <ComAcesso policies={policies}>
-        <Routes>
-          <Route path="/relacionamento/demandas" element={<DemandasPage />} />
-          <Route path="*" element={<p>Outra página</p>} />
-        </Routes>
-      </ComAcesso>
-    </MemoryRouter>,
+function montar(policies: readonly string[] = ESCRITA): ReturnType<typeof renderNoRoteador>['router'] {
+  // Data router, como o App monta: o aviso de saída da correção (`useBlocker`) só funciona nele.
+  const tela = (
+    <ComAcesso policies={policies}>
+      <DemandasPage />
+    </ComAcesso>
   );
+  return renderNoRoteador(tela, { em: '/relacionamento/demandas' }).router;
 }
 
 /** Espera a lista e devolve o botão que abre o detalhe da 1ª linha. */
@@ -60,7 +58,7 @@ describe('DemandasPage — lista', () => {
   test('o detalhe da demanda leva ao histórico do município', async () => {
     const user = userEvent.setup();
     subirServidor();
-    montar(LEITURA);
+    const router = montar(LEITURA);
 
     const gaveta = await abrirDetalhe(user);
 
@@ -68,6 +66,11 @@ describe('DemandasPage — lista', () => {
       'href',
       '/relacionamento/municipios/10',
     );
+    // O histórico recebe de onde a pessoa veio, para o Voltar trazer de novo às demandas.
+    await user.click(within(gaveta).getByRole('link', { name: 'Ver histórico do município' }));
+    expect(router.state.location.state).toEqual({
+      voltar: { para: '/relacionamento/demandas', texto: 'Voltar às demandas' },
+    });
   });
 
   test('pede 10 por página e mostra indicadores, contagem e linhas', async () => {
@@ -231,6 +234,19 @@ describe('DemandasPage — lista', () => {
 
     expect(await linha()).toBeInTheDocument();
     expect(servidor.feitos('GET', /\/demandas\/$/).at(-1)!.url.searchParams.has('situacao')).toBe(false);
+  });
+
+  test('"Só com prazo vencido" pede ao servidor, e desmarcar tira o filtro', async () => {
+    const user = userEvent.setup();
+    const servidor = subirServidor();
+    montar();
+    await linha();
+    const ultimo = (): URLSearchParams => servidor.feitos('GET', /\/demandas\/$/).at(-1)!.url.searchParams;
+
+    await user.click(screen.getByRole('checkbox', { name: 'Só com prazo vencido' }));
+    await waitFor(() => expect(ultimo().get('vencida')).toBe('true'));
+    await user.click(screen.getByRole('checkbox', { name: 'Só com prazo vencido' }));
+    await waitFor(() => expect(ultimo().has('vencida')).toBe(false));
   });
 
   test('cada filtro vai no seu parâmetro, e o mês oferece os últimos 12', async () => {

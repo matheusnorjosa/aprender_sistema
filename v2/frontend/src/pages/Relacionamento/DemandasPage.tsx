@@ -6,7 +6,20 @@
  * corrigir são de `manage_demandas_municipio`.
  */
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { Button, Card, Grid, Input, Select, Tag, Typography, message, theme, type InputRef, type RefSelectProps } from 'antd';
+import {
+  Button,
+  Card,
+  Checkbox,
+  Grid,
+  Input,
+  Select,
+  Tag,
+  Typography,
+  message,
+  theme,
+  type InputRef,
+  type RefSelectProps,
+} from 'antd';
 import { CheckOutlined, EyeOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router';
 
@@ -409,6 +422,13 @@ export default function DemandasPage(): JSX.Element {
               options={ultimos12Meses()}
             />
           </div>
+          <Checkbox
+            className="min-h-8 items-center self-end"
+            checked={filtros.vencida === true}
+            onChange={(evento) => filtrar({ vencida: evento.target.checked || undefined })}
+          >
+            Só com prazo vencido
+          </Checkbox>
         </div>
 
         {/* Fora da grade: na coluna de um filtro a mensagem quebrava uma letra por linha. */}

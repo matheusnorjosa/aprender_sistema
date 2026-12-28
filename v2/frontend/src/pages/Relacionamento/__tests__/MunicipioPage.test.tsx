@@ -65,6 +65,20 @@ describe('MunicipioPage', () => {
       '10/03/2026CompraCompra de Kit do Professor',
     ]);
     expect(screen.getByRole('link', { name: 'Outro município' })).toHaveAttribute('href', '/relacionamento/municipios');
+    // Sem tela de origem, a volta é para a busca.
+    expect(screen.getByRole('link', { name: 'Voltar aos municípios' })).toHaveAttribute('href', '/relacionamento/municipios');
+  });
+
+  test('na linha do tempo, a demanda abre o detalhe e a visita leva à página dela', async () => {
+    const user = userEvent.setup();
+    const base = historico();
+    const visita = { id: 7, data: '2026-12-11', tipo: 'visita', titulo: 'Visita à Aprender com Parceiro A' } as const;
+    subirServidor({ historicos: { 10: { ...base, linha_do_tempo: [visita, ...base.linha_do_tempo] } } });
+    montar();
+
+    expect(await screen.findByRole('link', { name: visita.titulo })).toHaveAttribute('href', '/relacionamento/expedicoes/7');
+    await user.click(screen.getByRole('button', { name: /^Demanda nº 5:/ }));
+    expect(await within(await screen.findByRole('dialog')).findByText('Demanda registrada por Ator Teste (Telefone).')).toBeInTheDocument();
   });
 
   test('as abas levam os números de cada seção no nome', async () => {

@@ -4,11 +4,10 @@
  * O prazo é sugerido (1 dia depois do contato; 7 com Logística ou Galpão) só na demanda nova e só
  * enquanto a pessoa não mexe nele. Quem valida é o servidor: o erro dele aparece no campo.
  */
-import { useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { Alert, Button, Checkbox, DatePicker, Form, Input, Radio, Select, message, type RefSelectProps } from 'antd';
 import type { RadioRef } from 'antd/es/radio';
 import dayjs, { type Dayjs } from 'dayjs';
-import { Link } from 'react-router';
 
 import {
   AREAS,
@@ -30,6 +29,7 @@ import { FalhaAoCarregar } from '../../components/FalhaAoCarregar';
 import type { ID, MunicipioOption } from '../../types';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { filtrarOpcao, hojeFortaleza, useCarga } from './comum';
+import { AvisoDeSaida } from './pecas';
 
 interface Valores {
   municipio?: ID;
@@ -121,6 +121,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   const [form] = Form.useForm<Valores>();
   const [valores] = useState(() => valoresIniciais(inicial));
   const [salvando, setSalvando] = useState(false);
+  const [mexeu, setMexeu] = useState(false);
   const prazoTocado = useRef(inicial !== undefined);
   const detalhes = useRef<HTMLDetailsElement>(null);
   const primeiroTipo = useRef<RadioRef>(null);
@@ -150,6 +151,24 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   const hoje = hojeFortaleza();
   const semCategoria = !categorias.carregando && !categorias.erro && opcoesDeCategoria.length === 0;
 
+  // Em outra aba, para não perder o que já foi escrito; a cada volta, a lista já traz a categoria criada lá.
+  const { recarregar } = categorias;
+  useEffect(() => {
+    const aoVoltar = (): void => void recarregar();
+    window.addEventListener('focus', aoVoltar);
+    return () => window.removeEventListener('focus', aoVoltar);
+  }, [recarregar]);
+  const gerenciarCategorias = (
+    <a
+      href="/relacionamento/categorias"
+      target="_blank"
+      rel="noreferrer"
+      className="underline"
+    >
+      Gerenciar categorias (abre em outra aba)
+    </a>
+  );
+
   // O calendário aberto fecha no Esc, mas deixa o evento subir: sem segurar, o mesmo Esc cancelaria a correção.
   // O Enter confirma a data: sem o `preventDefault`, ele também enviava (e gravava) o formulário.
   const calendarioAberto = useRef(false);
@@ -164,6 +183,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
   };
 
   const aoMudar = (mudou: Partial<Valores>, todos: Valores): void => {
+    setMexeu(true);
     // O erro do servidor em campo sem regra não sai sozinho: o que a pessoa mexeu fica sem erro (com regra, revalida).
     form.setFields((Object.keys(mudou) as (keyof Valores)[]).map((name) => ({ name, errors: [] })));
     if ('prazo' in mudou) {
@@ -223,6 +243,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
       onFinish={(v) => void enviar(v)}
       onFinishFailed={({ errorFields }) => focar(String(errorFields[0]?.name[0]))}
     >
+      <AvisoDeSaida quando={mexeu} />
       <div className={COLUNAS}>
         <Form.Item
           label="Município"
@@ -324,11 +345,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
                   campo={campoCategoria}
                 />
               )}
-              {!semCategoria && (
-                <Link to="/relacionamento/categorias" className="underline">
-                  Gerenciar categorias
-                </Link>
-              )}
+              {!semCategoria && gerenciarCategorias}
             </>
           }
         >
@@ -336,7 +353,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
             ref={campoCategoria}
             placeholder="Selecione"
             loading={categorias.carregando}
-            disabled={categorias.carregando || categorias.erro !== null || semCategoria}
+            disabled={(categorias.carregando && ativas.length === 0) || categorias.erro !== null || semCategoria}
             options={opcoesDeCategoria}
           />
         </Form.Item>
@@ -359,11 +376,7 @@ export default function FormularioDemanda({ inicial, textoSalvar, onSalvar, onCa
           className="mb-4"
           message={
             <>
-              Ainda não há categoria ativa. Crie uma em{' '}
-              <Link to="/relacionamento/categorias" className="underline">
-                Gerenciar categorias
-              </Link>
-              .
+              Ainda não há categoria ativa. Crie uma em {gerenciarCategorias}.
             </>
           }
         />

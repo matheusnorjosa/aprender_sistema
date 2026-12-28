@@ -173,10 +173,10 @@ export function historico(parcial: Partial<HistoricoMunicipio> = {}): HistoricoM
       },
     ],
     linha_do_tempo: [
-      { data: '2026-12-20', tipo: 'evento', titulo: 'Formação · Novo Lendo 1' },
-      { data: '2026-12-10', tipo: 'demanda', titulo: 'Demanda nº 5: Insatisfação, Material e entrega' },
-      { data: '2026-04-05', tipo: 'formacao', titulo: 'Formação 1 · Novo Lendo 1 · Realizada' },
-      { data: '2026-03-10', tipo: 'compra', titulo: 'Compra de Kit do Professor' },
+      { id: 101, data: '2026-12-20', tipo: 'evento', titulo: 'Formação · Novo Lendo 1' },
+      { id: 5, data: '2026-12-10', tipo: 'demanda', titulo: 'Demanda nº 5: Insatisfação, Material e entrega' },
+      { id: 103, data: '2026-04-05', tipo: 'formacao', titulo: 'Formação 1 · Novo Lendo 1 · Realizada' },
+      { id: 104, data: '2026-03-10', tipo: 'compra', titulo: 'Compra de Kit do Professor' },
     ],
     ...parcial,
   };

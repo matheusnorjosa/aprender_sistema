@@ -15,7 +15,7 @@ import {
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { errosDosCampos, mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import { useCarga } from './comum';
-import { BotaoLink, Cabecalho, Confirmacao } from './pecas';
+import { Cabecalho, Confirmacao, Etiqueta } from './pecas';
 
 const SEM_CATEGORIAS: CategoriaDemanda[] = [];
 const SEM_NOME = 'Escreva o nome da categoria.';
@@ -142,18 +142,18 @@ export default function CategoriasPage(): JSX.Element {
     {
       title: 'Situação',
       key: 'situacao',
-      width: compacto ? 96 : 140,
+      width: compacto ? 112 : 200,
       render: (_, categoria) => (
-        <Button
-          size="large"
-          aria-pressed={categoria.ativa}
-          aria-label={`${categoria.nome}: ${categoria.ativa ? 'ativa. Desativar' : 'inativa. Ativar'}`}
-          type={categoria.ativa ? 'primary' : 'default'}
-          loading={alternando === categoria.id}
-          onClick={() => void alternar(categoria)}
-        >
-          {categoria.ativa ? 'Ativa' : 'Inativa'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-y-1">
+          <Etiqueta cor={categoria.ativa ? 'green' : 'default'}>{categoria.ativa ? 'Ativa' : 'Inativa'}</Etiqueta>
+          <Button
+            aria-label={`${categoria.ativa ? 'Desativar' : 'Ativar'} a categoria ${categoria.nome}`}
+            loading={alternando === categoria.id}
+            onClick={() => void alternar(categoria)}
+          >
+            {categoria.ativa ? 'Desativar' : 'Ativar'}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -165,11 +165,8 @@ export default function CategoriasPage(): JSX.Element {
           id="categorias-titulo"
           titulo="Categorias de demanda"
           subtitulo="As categorias organizam as demandas e alimentam o relatório mensal."
-        >
-          <BotaoLink para="/relacionamento/demandas" size="large">
-            Voltar às demandas
-          </BotaoLink>
-        </Cabecalho>
+          voltar={{ para: '/relacionamento/demandas', texto: 'Voltar às demandas' }}
+        />
 
         <ResponsiveTable<CategoriaDemanda>
           columns={colunas}

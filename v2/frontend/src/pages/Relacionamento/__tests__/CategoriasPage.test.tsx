@@ -1,5 +1,5 @@
 /**
- * Categorias de demanda: adicionar, renomear, ativar e desativar (`aria-pressed`). API simulada (MSW).
+ * Categorias de demanda: adicionar, renomear, ativar e desativar. API simulada (MSW).
  */
 import '@ant-design/v5-patch-for-react-19'; // como o main.tsx: sem ele, os avisos do AntD não aparecem
 import { MemoryRouter } from 'react-router';
@@ -32,8 +32,11 @@ describe('CategoriasPage', () => {
     montar();
 
     expect(await nomeDe('Material e entrega')).toHaveValue('Material e entrega');
-    expect(screen.getByRole('button', { name: 'Material e entrega: ativa. Desativar' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Categoria antiga: inativa. Ativar' })).toHaveAttribute('aria-pressed', 'false');
+    // A situação é etiqueta; o botão diz o que ele faz.
+    const ativa = screen.getByRole('button', { name: 'Desativar a categoria Material e entrega' });
+    expect(ativa).toHaveTextContent('Desativar');
+    expect(ativa.closest('tr')).toHaveTextContent('AtivaDesativar');
+    expect(screen.getByRole('button', { name: 'Ativar a categoria Categoria antiga' }).closest('tr')).toHaveTextContent('InativaAtivar');
     expect((await nomeDe('Material e entrega')).closest('tr')).toHaveTextContent('2');
     expect(screen.getByRole('link', { name: 'Voltar às demandas' })).toHaveAttribute('href', '/relacionamento/demandas');
   });
@@ -197,16 +200,16 @@ describe('CategoriasPage', () => {
     await waitFor(() => expect(campo).toHaveValue('Material e entrega'));
   });
 
-  test('desativar manda só `ativa` e o botão passa a não pressionado, com o foco nele', async () => {
+  test('desativar manda só `ativa` e o botão passa a Ativar, com o foco nele', async () => {
     const user = userEvent.setup();
     const servidor = subirServidor();
     montar();
     await nomeDe('Material e entrega');
 
-    await user.click(screen.getByRole('button', { name: 'Material e entrega: ativa. Desativar' }));
+    await user.click(screen.getByRole('button', { name: 'Desativar a categoria Material e entrega' }));
 
-    const botao = await screen.findByRole('button', { name: 'Material e entrega: inativa. Ativar' });
-    expect(botao).toHaveAttribute('aria-pressed', 'false');
+    const botao = await screen.findByRole('button', { name: 'Ativar a categoria Material e entrega' });
+    expect(botao.closest('tr')).toHaveTextContent('InativaAtivar');
     expect(botao).toHaveFocus();
     expect(servidor.feitos('PATCH', /categorias\/1\/$/).map((p) => p.corpo)).toEqual([{ ativa: false }]);
     expect(await screen.findByText('Categoria “Material e entrega” desativada.')).toBeInTheDocument();

@@ -35,10 +35,12 @@ from apps.core.models import (
     Demanda,
     Deslocamento,
     EquipeGerencia,
+    EtapaVisita,
     Formacao,
     FuncoesSetorVersao,
     Gerencia,
     Municipio,
+    MunicipioDaVisita,
     NotificacaoInterna,
     Participation,
     PlanoFormacoes,
@@ -48,6 +50,8 @@ from apps.core.models import (
     Solicitacao,
     TipoEvento,
     Usuario,
+    VisitaExpedicao,
+    VisitanteExpedicao,
 )
 from apps.core.rbac.helpers import GERENCIA_APROVADORA_NOME
 from apps.core.services.funcoes_setor import criar_funcoes_padrao, gravar_versao_se_mudou
@@ -106,6 +110,7 @@ NOTIFICACAO_LONGA = (
     "Prazo da ação se aproxima: enviar o ofício de confirmação da formação à secretaria municipal "
     "com a lista de escolas"
 )
+PARCEIRO_LONGO = "Aaa Distribuidora de Livros e Materiais Pedagógicos do Nordeste e Representações Comerciais"
 CATEGORIA_DEMANDA_LONGA = "Aaa Material Pedagógico, Entrega nas Escolas e Reposição de Kits"
 ANO_TEXTOS_LONGOS = 2026
 ORDEM_ACAO_TEMPLATE_LONGA = 900
@@ -400,6 +405,25 @@ class Command(BaseCommand):
                 "contato_cargo": CARGO_LONGO,
                 "data_contato": hoje,
             },
+        )
+        # Expedição Aprender (21/12/2026): uma visita que já aconteceu, com resultado e visitante, textos longos.
+        visita, _ = VisitaExpedicao.objects.update_or_create(
+            parceiro=PARCEIRO_LONGO, defaults={"data": hoje - timedelta(days=3), "relatorio": TEXTO_OBSERVACAO_LONGO}
+        )
+        visita.colecoes.set([projeto_geral])
+        MunicipioDaVisita.objects.update_or_create(
+            visita=visita,
+            municipio=municipio,
+            defaults={"resultado": "FECHADO", "resultado_em": hoje - timedelta(days=1)},
+        )
+        for numero in range(1, 10):
+            EtapaVisita.objects.update_or_create(
+                visita=visita, numero=numero, defaults={"concluida_em": hoje - timedelta(days=3)}
+            )
+        VisitanteExpedicao.objects.update_or_create(
+            visita=visita,
+            nome=NOME_LONGO,
+            defaults={"cargo": CARGO_LONGO, "funcao": CARGO_LONGO, "municipio": municipio, "transporte": "AEREO"},
         )
         DATCadastro.objects.update_or_create(
             municipio=municipio,

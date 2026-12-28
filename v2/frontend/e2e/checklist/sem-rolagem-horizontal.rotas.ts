@@ -51,6 +51,7 @@ export const TEXTOS_DO_SEED = {
   produto: 'Aaa Kit Pedagógico de Alfabetização',
   tipoEvento: 'Aaa Formação Presencial com Oficina',
   categoriaDemanda: 'Aaa Material Pedagógico',
+  parceiro: 'Aaa Distribuidora de Livros',
   gerencia: 'Aaa Gerência de Formação Continuada',
   grupo: 'Aaa Grupo de Teste de Largura',
   coordenadorDat: 'Aaa Coordenadora Regional Josefa',
@@ -94,7 +95,7 @@ export interface RotaMedida {
    */
   outrosPerfis?: readonly Perfil[];
   /** Rota com parâmetro: o spec descobre o id pela API antes de navegar. */
-  parametro?: 'solicitacaoEditavel' | 'municipioDoSeed';
+  parametro?: 'solicitacaoEditavel' | 'municipioDoSeed' | 'visitaDoSeed';
   /** Título próprio da tela (h1-h5, heading ou título de Card dentro de `main`). */
   marco: string;
   /** Nas telas com tabela ou lista: a linha com o texto do seed. */
@@ -460,6 +461,11 @@ export const ROTAS_MEDIDAS: readonly RotaMedida[] = [
       { nome: 'eventos', clicar: '.ant-tabs-tab:has-text("Eventos")', dados: { em: '.ant-tabs-tabpane-active', texto: T.tipoEvento } },
     ],
   },
+  // Expedição Aprender (21/12/2026): o seed cria uma visita que já aconteceu, com nomes longos.
+  { path: '/relacionamento/expedicoes', perfil: 'superusuario', marco: 'Expedição Aprender', dados: { em: LINHA, texto: T.parceiro } },
+  { path: '/relacionamento/expedicoes/nova', perfil: 'superusuario', marco: 'Nova visita' },
+  { path: '/relacionamento/expedicoes/boletim', perfil: 'superusuario', marco: 'Boletim de eficiência' },
+  { path: '/relacionamento/expedicoes/:id', perfil: 'superusuario', parametro: 'visitaDoSeed', marco: 'Visita com' },
   // Feedback de uso (11/11/2026): o seed não cria feedback; mede os filtros e a tabela vazia.
   { path: '/dat/admin/feedbacks', perfil: 'dat', marco: 'Feedbacks' },
   // Importação pela tela: só superusuário (decisão do dono, 02/10/2026).

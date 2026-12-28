@@ -323,6 +323,21 @@ def test_filtros(api, municipio, categoria):
     assert ids(mes="2026-11", tipo="INSATISFACAO") == []
 
 
+def test_filtro_vencida_conta_o_mesmo_que_o_indicador(api, municipio, categoria):
+    hoje = timezone.localdate()
+    ontem = hoje - timedelta(days=1)
+    vencida = _demanda(municipio, categoria, prazo=ontem)
+    outras = {
+        _demanda(municipio, categoria, prazo=hoje).pk,
+        _demanda(municipio, categoria, prazo=None).pk,
+        _demanda(municipio, categoria, prazo=ontem, situacao="CONCLUIDA").pk,
+    }
+
+    assert [d["id"] for d in api.get(DEMANDAS, {"vencida": "true"}).data["results"]] == [vencida.pk]
+    assert {d["id"] for d in api.get(DEMANDAS, {"vencida": "false"}).data["results"]} == outras
+    assert api.get(f"{DEMANDAS}resumo/").data["prazo_vencido"] == 1
+
+
 @pytest.mark.parametrize(
     ("parametro", "valor"),
     [("mes", "11/2026"), ("mes", "2026-13"), ("tipo", "OUTRO"), ("situacao", "X"), ("categoria", "999999")],

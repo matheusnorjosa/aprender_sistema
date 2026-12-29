@@ -2,7 +2,7 @@
 """
 Guarda estrutural da visibilidade por ano (virada de ano; desenho §4.1): contra o "leitor esquecido".
 
-Toda leitura direta (`Modelo.objects`) de um dos 11 modelos com ano, nas views e nos serviços de leitura para pessoas,
+Toda leitura direta (`Modelo.objects`) de um dos 12 modelos com ano, nas views e nos serviços de leitura para pessoas,
 precisa estar COBERTA pelo filtro de `services/visibilidade_ano.py` ou constar na `ALLOWLIST` com rótulo e comentário.
 Uma leitura nova fora da lista reprova. Uma entrada da lista sem leitura correspondente também reprova (quem cobre uma
 leitura tira a entrada dela), então a lista nunca guarda lixo.
@@ -23,9 +23,9 @@ Rótulos:
   pendente: leitura para pessoas ainda sem o filtro. Cada PR de leitura (2 a 5) cobre as suas e tira a entrada.
             (O PR 2, dos eventos, cobriu 16 e reclassificou 7 como `regra`; o PR 4, dos painéis, relatórios, mapa e
             telas do Google, cobriu 19; o PR 3, da Grade, dos bloqueios e do deslocamento, cobriu 10; o PR 5a, das compras,
-            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa: restam os `pendente` do
-            PR 5b (Relacionamento e ciclo de ações), a taxa de retrabalho do painel de qualidade (decidida em 23/12: a Diretoria vê
-            só o que enxerga; a implementação é do PR 5b) e a pendência de compra, que espera a decisão de Matheus.)
+            registros, cadastros, ações e do plano, cobriu 6 e passou a ver a leitura de compras do mapa; o PR 5b, do ciclo e da
+            ação internos, do Relacionamento, da taxa de retrabalho e da pendência de compra, cobriu 10 e reclassificou 1 como
+            `regra`. Desde o PR 5b NÃO sobra `pendente`: a lista só tem `regra` e `maquina`.)
   (`vaza_aceito` só nasce no PR 7: tela, motivo e data do aceite de Matheus, a "lista escrita das telas que vazam".)
 
 O que conta como COBERTA (por instrução, não por import): a cadeia de queryset da própria leitura recebe uma chamada
@@ -58,15 +58,17 @@ acompanha a posição da leitura e não a leitura em si. Uma função de escopo 
 arquivo declarado em `ESCOPOS_FORA_DO_ARQUIVO` vivo (filtro na definição), um homônimo SEM filtro em outro arquivo seria
 tomado como coberto.
 
-PONTOS CEGOS (declarados na revisão independente do #2505; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
-  - `Formacao` não está em `MODELOS_COM_ANO`: uma view que a leia de qualquer ano passa (o filtro dela vem do plano; só o teste de
-    comportamento do plano a protege). O histórico do município do Relacionamento a lê assim (PR 5b).
+PONTOS CEGOS (declarados na revisão independente do #2505 e do #2507; a guarda NÃO acusa nenhum destes, e a revisão humana é quem os pega):
+  - `Formacao` ENTROU em `MODELOS_COM_ANO` no PR 5b (o ano dela é o do plano: `plano__ano`), e as 4 leituras dela no plano são `regra`.
   - Função que chama `_compras_validas()` POR DENTRO (`municipios_liberados()`, `par_liberado()`, `projetos_liberados()` em
     `services/compra_elegibilidade.py`): o arquivo da regra não é varrido, e a view que chama uma delas não é acusada. A lista de
-    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí (PR 5b).
+    municípios do Relacionamento (`views/relacionamento.py`) lê compras de qualquer ano por aí, de propósito (decisão da #2458).
   - O apelido de import de um leitor indireto (`from ... import _compras_validas as cv; cv()`): só o nome solto e `modulo.nome` valem.
   - Serializer novo lendo `Modelo.objects` (serializers não são varridos) e serviço novo fora de `SERVICOS_DE_LEITURA`.
-  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`).
+  - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`, `Count("demandas")`).
+  - `EncaminhamentoDemanda` (o texto da linha do tempo de uma demanda) e `NotificacaoInterna` NÃO estão em `MODELOS_COM_ANO`: uma view que as
+    leia por `.objects`, sem filtro, passa. O teste de comportamento do Relacionamento e o das notificações as protegem.
+  - A cobertura vale pelo NOME do `q_visivel_*`, não pelo campo: `q_visivel_ano(user, "id")` (o filtro certo no campo errado) cobre a leitura.
   - Tabela fora de `MODELOS_COM_ANO`: o `AcaoDAT` legado (`views_controle_dat.py`, rota `dat/acoes/`, só quem tem
     `manage_admin_registries`) lê todos os anos pela coluna `data_registro`; sem tela e sem coluna `ano`, não é um dos cinco modelos do
     PR 5a, e a decisão de cobri-lo (ou não) é de Matheus.
@@ -92,20 +94,19 @@ MODELOS_COM_ANO: tuple[str, ...] = (
     "CicloAcoes",
     "AcaoInstancia",
     "Demanda",
+    # A formação não tem ano: vale o do plano dela (`plano__ano`). Entrou na guarda no PR 5b (achado A2 da revisão do #2505): sem
+    # ela, uma leitura de `Formacao` sem o filtro (o histórico do município) passava despercebida.
+    "Formacao",
 )
 # A trilha de auditoria traz a justificativa e o retrato do evento: lida para pessoas, só nas views (nos serviços, as leituras
 # dela são regra de aprovação, PA-02).
 MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
-# `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas filtra só as linhas de
-# evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3) e de compra, registro, cadastro, ação e plano (PR 5a).
-# As linhas de auditoria dos demais modelos com ano seguem visíveis a quem lê a trilha (o Controle) com a data e os dados do
-# ano que some. Esta é a parte que a cobertura NÃO alcança, com o PR que a fecha; quem estender o escopo a um modelo tira o
-# nome daqui (o teste reprova a lista e o escopo discordando).
-TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {
-    "CicloAcoes": "PR 5b",
-    "AcaoInstancia": "PR 5b",
-    "Demanda": "PR 5b",
-}
+# `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas cada modelo com ano precisa
+# ter as suas linhas filtradas lá dentro: as de evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3), de
+# compra, registro, cadastro, ação e plano (PR 5a) e de ciclo, instância de ação e demanda (PR 5b). Quem acrescentar um modelo com
+# ano à lista e esquecer a trilha põe o nome aqui, com o PR que a fecha (o teste reprova a lista e o escopo discordando). Desde o
+# PR 5b a lista está VAZIA: todo modelo com ano é filtrado na trilha.
+TRILHA_DOS_OUTROS_MODELOS_PENDENTE: dict[str, str] = {}
 ROTULOS: frozenset[str] = frozenset({"maquina", "regra", "pendente"})
 # Os serviços de leitura para pessoas, além de `views*.py`, `views/**` e `views_gcal/**` (map_metrics,
 # dashboard_metrics e formador_metrics moram em `views/metrics/`). Os demais serviços são de máquina ou de regra.
@@ -142,11 +143,6 @@ ESCRITAS: frozenset[str] = frozenset(
     {"create", "bulk_create", "bulk_update", "update", "delete", "get_or_create", "update_or_create"}
 )
 
-_SEMENTE = "semeada em 18/12/2026 (PR 1); o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
-_SEMENTE_RELACIONAMENTO = (
-    "entrou na main depois da semeadura de 18/12/2026 (relatório e histórico do Relacionamento, #2455); "
-    "o PR de leitura cobre com o filtro ou reclassifica como maquina ou regra"
-)
 
 # Leituras do PR 2 (eventos) que são REGRA e não leitura para pessoas: relêem uma linha, ou um conjunto de ids, que o
 # ator JÁ passou pelo filtro de ano (o `get_object` da view; a consulta travada do lote), e o veredito sobre a escrita vem
@@ -171,21 +167,18 @@ _TRILHA_DE_REGRA = (
     "o evento já passou pelo filtro de ano (`get_object`)"
 )
 _TRILHA_DE_OUTRO_MODELO = "lê a trilha de `Usuario` (redefinição de senha), não a de evento: nada de evento sai daqui"
-_TRILHA_DE_PAINEL = (
-    "a taxa de retrabalho conta os ids de evento das linhas UPDATE da trilha (`details.solicitacao_id`) sem o filtro de ano, "
-    "enquanto o denominador (`total`) já sai filtrado (PR 4): ligado, a taxa pode passar de 100% e o numerador conta edições de "
-    "evento de histórico. Decidido por Matheus em 23/12/2026 (a Diretoria vê só o que enxerga: 3 de 4 = 75%, não 8 de 4 = 200%); "
-    "a implementação é do PR 5b"
+_FORMACAO_DOS_PLANOS_VISIVEIS = (
+    "lê as formações dos planos que a pessoa vê (`plano__in=qs`, em que `qs` sai do `get_queryset` do plano, filtrado por `ano`; PR 5a): "
+    "o ano da formação é o do plano, e o filtro já entrou no plano"
 )
-_PENDENCIA_DE_COMPRA = (
-    'o evento que atende o par (município, projeto) da pendência de compra segue de QUALQUER ano (a spec diz "até haver '
-    'decisão"); as compras do par já saem de `get_queryset`, só as que a pessoa vê (PR 5a). Cobrir o evento muda o que a '
-    "pendência quer dizer (o par só com evento de histórico passaria a pendente para o Controle e não para o DAT): espera a "
-    "decisão de Matheus"
+_RELEITURA_DA_ACAO = (
+    "relê, sob a trava, a ação que a view já achou pelo filtro de ano (`get_object`, que filtra pelo ano do ciclo); o ano da linha "
+    "lida passa por `exigir_linha_gravavel` (PR 5b): filtrar de novo daria DoesNotExist numa corrida e trancaria o ciclo junto"
 )
-_SEMENTE_DA_DIRETORIA = (
-    "histórico do município (#2455): as demandas e as compras seguem o filtro de ano nos PRs 4 e 5; o evento já passa pelo "
-    "filtro desde o PR 2"
+_EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO = (
+    "o evento de QUALQUER ano atende a compra de histórico (a que só o DAT e o superusuário veem, com a chave de reserva ligada): a compra do "
+    "corrente só é atendida pelo evento que uma pessoa comum vê (`q_visivel_solicitacao(None)`, a primeira leitura da função; decisão de "
+    "Matheus de 28/12/2026). Só roda com o interruptor ligado, e o resultado entra na conta do par, nunca numa lista de eventos"
 )
 
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
@@ -197,17 +190,18 @@ ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::batch_approve_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::batch_reject_solicitacoes::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::reject_solicitacao::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
-    "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("pendente", _SEMENTE),
-    "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia": ("pendente", _SEMENTE),
-    "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes": ("pendente", _SEMENTE),
-    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": ("pendente", _PENDENCIA_DE_COMPRA),
-    "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda": ("pendente", _SEMENTE),
-    "views/relacionamento.py::DemandaViewSet.relatorio::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
-    "views/relacionamento.py::DemandaViewSet.resumo::Demanda": ("pendente", _SEMENTE),
-    "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda": ("pendente", _SEMENTE_RELACIONAMENTO),
-    "services/relacionamento_historico.py::historico_do_municipio::DATCompra": ("pendente", _SEMENTE_DA_DIRETORIA),
-    "services/relacionamento_historico.py::historico_do_municipio::Demanda": ("pendente", _SEMENTE_DA_DIRETORIA),
-    "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog": ("pendente", _TRILHA_DE_PAINEL),
+    "views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia": ("regra", _RELEITURA_DA_ACAO),
+    "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao": (
+        "regra",
+        _EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO,
+    ),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.calendario::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.resumo_projeto::Formacao": (
+        "regra",
+        _FORMACAO_DOS_PLANOS_VISIVEIS,
+    ),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.stats::Formacao": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
+    "views/plano_formacoes.py::PlanoFormacoesViewSet.stats::Formacao#2": ("regra", _FORMACAO_DOS_PLANOS_VISIVEIS),
     "views_basic.py::_redefinicoes_senha::AuditLog": ("regra", _TRILHA_DE_OUTRO_MODELO),
     "views_solicitacao.py::SolicitacaoViewSet.perform_destroy::Solicitacao": ("regra", _RELEITURA_SOB_TRAVA),
     "views_solicitacao.py::_projeto_saiu_do_super_depois_da_aprovacao::AuditLog": ("regra", _TRILHA_DE_REGRA),

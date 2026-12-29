@@ -1,22 +1,25 @@
 ---
 title: Relacionamento (demandas dos municípios e categorias)
 status: canonical
-last_verified: 2026-12-21
+last_verified: 2026-12-28
 sources_of_truth:
   - v2/backend/apps/core/models/relacionamento.py
   - v2/backend/apps/core/serializers/relacionamento.py
   - v2/backend/apps/core/views/relacionamento.py
   - v2/backend/apps/core/services/relacionamento_historico.py
+  - v2/backend/apps/core/services/demanda_historico.py
   - v2/backend/apps/core/rbac/policies.py
   - v2/backend/apps/core/migrations/0147_seed_create_demanda_municipio_capability.py
   - v2/backend/apps/core/tests/test_relacionamento_api.py
   - v2/backend/apps/core/tests/test_relacionamento_rbac.py
   - v2/backend/apps/core/tests/test_relacionamento_municipio.py
+  - v2/backend/apps/core/tests/test_virada_relacionamento.py
 owner: backend
 related:
   - ../INDEX_SDD.md
   - ./README.md
   - ./rbac.spec.md
+  - ./virada-de-ano.spec.md
 ---
 
 # Relacionamento: demandas dos municípios
@@ -175,6 +178,16 @@ formadores), qualquer que seja o número de linhas.
   O da formação só diz "Agendada" até o dia dela.
 - **Nunca sai**: `observacoes` (da compra, do plano e do evento), `local`, e-mail, convidados, quem gravou
   (`created_by`) e login. Os testes procuram esses textos no JSON inteiro.
+
+## Virada de ano (desligada; PR 5b de 7)
+
+Com o interruptor da virada ligado, a demanda de **histórico** (concluída, de contato antes do primeiro ano visível) só aparece a quem é do histórico (o
+superusuário e o DAT, só com a chave de reserva ligada); a **aberta** nunca some (D6). Vale para a lista, o detalhe, os filtros `mes` e `q`, o `resumo`, o
+`relatorio` (o mês e o mês anterior), o total de demandas por categoria, a busca de municípios (a parte "tem demanda") e o histórico do município (demandas,
+compras e formações). O id de histórico dá o 404 de um id que não existe. **Criar** a demanda com `data_contato` de histórico, ou **mudar** a data dela para o
+histórico, é recusado (400 em `data_contato`); repetir a data que a demanda já tem, ao corrigir ou concluir a aberta de 2026, é aceito. Desligado, tudo
+como antes. O contrato inteiro está em [`virada-de-ano.spec.md`](./virada-de-ano.spec.md), seção "Ciclos e ações internas, Relacionamento e taxa de
+retrabalho"; o código, em [`services/demanda_historico.py`](../../../backend/apps/core/services/demanda_historico.py).
 
 ## Pontos de atenção
 

@@ -112,7 +112,11 @@ def test_ligado_a_linha_da_trilha_segue_o_ano_da_linha_viva(ligada, gente, mundo
 
 
 def test_ligado_a_linha_de_um_modelo_sem_ano_segue_visivel_ao_controle(ligada, gente, mundo):
-    outras = {_linha("Usuario", usuario_id=1).pk, _linha("Gerencia", id=1).pk, _linha("AcaoInstancia", id=1).pk}
+    outras = {
+        _linha("Usuario", usuario_id=1).pk,
+        _linha("Gerencia", id=1).pk,
+        _linha("CategoriaDemanda", categoria_id=1).pk,
+    }
     assert outras <= _ids(cliente(gente.controle))
 
 

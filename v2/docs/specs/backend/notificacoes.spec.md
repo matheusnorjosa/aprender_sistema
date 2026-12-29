@@ -1,7 +1,7 @@
 ---
 title: Notificações (32 Passos)
 status: canonical
-last_verified: 2026-10-19
+last_verified: 2026-12-28
 sources_of_truth:
   - v2/backend/apps/core/models/acoes_notificacao.py
   - v2/backend/apps/core/services/prazo_engine_service.py
@@ -17,6 +17,8 @@ sources_of_truth:
   - v2/backend/apps/core/rbac/matrix.py
   - v2/backend/apps/core/migrations/0060_seed_acoes_notificacao_templates.py
   - v2/backend/apps/core/migrations/0079_add_manage_internal_actions.py
+  - v2/backend/apps/core/tests/test_virada_acoes.py
+  - v2/backend/apps/core/tests/test_virada_notificacoes.py
 owner: backend
 supersedes:
   - v2/docs/_archive/PLANO_NOTIFICACOES_TIMING.md
@@ -24,6 +26,7 @@ related:
   - ../INDEX_SDD.md
   - ./README.md
   - ./rbac.spec.md
+  - ./virada-de-ano.spec.md
   - ../../RBAC_NAMING.md
 ---
 
@@ -99,6 +102,17 @@ Toda mutação relevante grava `AuditLog`: `CICLO_ACOES_CREATE`, `ACAO_REGISTRAR
 - [`tests/test_api_acoes_notificacao.py`](../../../backend/apps/core/tests/test_api_acoes_notificacao.py) — endpoints (ciclos/ações/inbox) + RBAC superuser-only.
 - [`tests/test_seed_acoes_notificacao.py`](../../../backend/apps/core/tests/test_seed_acoes_notificacao.py) — idempotência do seed e validação 1..32.
 - [`tests/test_celery_notificacoes_schedule.py`](../../../backend/apps/core/tests/test_celery_notificacoes_schedule.py) e `test_celery_task_suite.py` — agendamento e execução da task.
+
+## Virada de ano (desligada; PR 5b de 7)
+
+Com o interruptor da virada ligado, o **ciclo** de ano de histórico e a **ação** dele (o ano da ação é o do ciclo) só aparecem a quem é do histórico (o
+superusuário e quem tem a capacidade do DAT, só com a chave de reserva ligada); a **caixa de notificações** não mostra as notificações dessas ações (a
+notificação sem ação nunca some), e `unread-count` e `marcar-todas-lidas` seguem o mesmo recorte. O id de histórico dá o 404 de um id que não existe. Criar o
+ciclo de ano de histórico, ou levar o ano dele para lá, é recusado (400 em `ano`); âncora, conclusão, edição e exclusão sobre o que virou histórico dão o
+mesmo 404. Apagar o ciclo de histórico (só o DAT e o superusuário, com a chave ligada) apaga também os avisos dele: a notificação sem ação nunca some, e eles
+voltariam à caixa de quem não vê o histórico (achado A5 do #2507). A tarefa diária (`processar_notificacoes_acoes_diarias`) segue lendo todos os anos. **A decisão 10 de 18/12/2026 dizia que a caixa ficava fora
+do mecanismo; o PR 5b esconde, e a pergunta está com Matheus** ([`virada-de-ano.spec.md`](./virada-de-ano.spec.md)). Desligado, tudo
+como antes.
 
 ## Pontos de atenção / dívidas conhecidas
 

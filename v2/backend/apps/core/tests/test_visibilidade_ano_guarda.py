@@ -72,7 +72,7 @@ def test_o_manager_do_banco_e_o_padrao_do_django(nome):
 
 
 # Referência permanente (decisão de 21/12/2026, #2458): nunca some com a virada. Nenhum deles tem ano de referência nem
-# entra no filtro; a guarda só vigia os 11 modelos com ano.
+# entra no filtro; a guarda só vigia os 12 modelos com ano.
 REFERENCIA_PERMANENTE: tuple[str, ...] = (
     "Usuario",
     "Produto",
@@ -165,42 +165,55 @@ REGRAS_DO_PR_2: tuple[str, ...] = (
 
 def test_o_pr_2_cobriu_os_eventos_e_tirou_as_entradas():
     """As leituras de evento que o PR 2 cobriu não estão mais na lista (a guarda as acha cobertas), e as que ele
-    reclassificou estão como `regra` com o porquê escrito. Sobram `pendente` só nos PRs 3, 4 e 5."""
+    reclassificou estão como `regra` com o porquê escrito."""
     for chave in COBERTAS_PELO_PR_2:
         assert chave not in guarda.ALLOWLIST, chave
     for chave in REGRAS_DO_PR_2:
         rotulo, texto = guarda.ALLOWLIST[chave]
         assert rotulo == "regra", chave
         assert "filtro de ano" in texto or "filtrou por ano" in texto, chave
-    assert {guarda.ALLOWLIST[c][0] for c in guarda.ALLOWLIST if c.endswith("::Solicitacao")} >= {"pendente", "regra"}
+    # desde o PR 5b nenhuma leitura de evento é `pendente`: só as que releem uma linha já filtrada (`regra`)
+    assert {guarda.ALLOWLIST[c][0] for c in guarda.ALLOWLIST if c.endswith("::Solicitacao")} == {"regra"}
     assert guarda.escopos_que_aplicam_o_filtro(APPS_CORE) == guarda.ESCOPOS, "as duas funções de escopo estão vivas"
 
 
-def test_a_lista_tem_so_as_leituras_que_ficam_para_o_pr_5b_e_para_a_decisao_de_matheus():
-    """Cada leitura que aparece é `pendente` até o PR de leitura dela cobrir ou reclassificar. Depois do PR 5a sobram as do
-    Relacionamento (PR 5b) e as duas que esperam decisão de Matheus: a taxa de retrabalho e a pendência de compra."""
-    assert guarda.ALLOWLIST  # encolhe a cada PR de leitura (2 a 5); o PR 7 fecha o que sobrar
+# As leituras que o PR 5b COBRIU com o filtro (ciclo e ação internos, demandas, histórico do município e a trilha da taxa de
+# retrabalho): saíram da lista, e a guarda reprova se alguma voltar a ficar sem ele.
+COBERTAS_PELO_PR_5B: tuple[str, ...] = (
+    "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia",
+    "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes",
+    "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
+    "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
+    "views/relacionamento.py::DemandaViewSet.resumo::Demanda",
+    "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
+    "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
+    "services/relacionamento_historico.py::historico_do_municipio::Demanda",
+    "services/relacionamento_historico.py::historico_do_municipio::Formacao",
+    "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
+)
+
+
+def test_o_pr_5b_cobriu_as_acoes_o_relacionamento_e_a_taxa_de_retrabalho_e_tirou_as_entradas():
+    assert len(set(COBERTAS_PELO_PR_5B)) == 10
+    for chave in COBERTAS_PELO_PR_5B:
+        assert chave not in guarda.ALLOWLIST, chave
+    assert guarda.verificar(APPS_CORE).vazio()
+    # a releitura sob trava da âncora é regra (a view já filtrou pelo `get_object`), com o porquê escrito
+    rotulo, texto = guarda.ALLOWLIST["views/acoes_notificacao.py::AcaoInstanciaViewSet.registrar_ancora::AcaoInstancia"]
+    assert rotulo == "regra" and "exigir_linha_gravavel" in texto
+    # a pendência de compra (decisão de Matheus de 28/12/2026): a leitura do evento do CORRENTE passa por `q_visivel_solicitacao(None)` e a
+    # do evento de QUALQUER ano (que só atende a compra de histórico) é `regra`, com o porquê escrito
+    rotulo, texto = guarda.ALLOWLIST["views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"]
+    assert rotulo == "regra" and "compra de histórico" in texto and "q_visivel_solicitacao(None)" in texto
+    # o escopo da trilha cobre a leitura de `AuditLog` da taxa de retrabalho: a guarda nem a vê como achado
+    assert "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog" not in guarda.leituras_da_arvore(APPS_CORE)
+
+
+def test_nenhuma_leitura_fica_pendente_depois_do_pr_5b():
+    """Todo rótulo é conhecido, e a lista só tem `regra` e `maquina`: o PR 7 não herda nenhuma leitura sem filtro."""
+    assert guarda.ALLOWLIST
     assert {rotulo for rotulo, _ in guarda.ALLOWLIST.values()} <= guarda.ROTULOS
-    for chave in (
-        "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
-        "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao",
-        "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
-        "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
-        "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
-        "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
-    ):
-        assert chave in guarda.ALLOWLIST, chave
-    pendentes = {c for c, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"}
-    assert pendentes
-    do_pr_5b = {"Demanda", "CicloAcoes", "AcaoInstancia"}  # Relacionamento e ações do ciclo
-    em_decisao = {"views/metrics/dashboard_metrics.py::quality_metrics::AuditLog"} | {
-        "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"
-    }
-    for chave in pendentes:  # nenhuma `pendente` é do DAT, do plano, da agenda, dos painéis ou do Google
-        modelo = chave.rsplit("::", 1)[1].split("#")[0]
-        assert (
-            modelo in do_pr_5b or chave in em_decisao or chave.startswith("services/relacionamento_historico.py")
-        ), chave
+    assert [chave for chave, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"] == []
 
 
 # As 10 leituras da Grade, de bloqueio e de deslocamento que o PR 3 COBRIU com o filtro: saíram da lista, e a guarda
@@ -224,9 +237,8 @@ def test_o_pr_3_cobriu_a_grade_os_bloqueios_e_os_deslocamentos_e_tirou_as_entrad
     for chave in COBERTAS_PELO_PR_3:
         assert chave not in guarda.ALLOWLIST, chave
     assert guarda.verificar(APPS_CORE).vazio()
-    # o que sobra de `pendente` é do PR 5, mais a trilha do painel de qualidade, que espera a decisão de Matheus
+    # o que sobra de `pendente` não é da Grade, dos bloqueios nem do deslocamento
     pendentes = {c for c, (rotulo, _) in guarda.ALLOWLIST.items() if rotulo == "pendente"}
-    assert pendentes
     for chave in pendentes:
         assert not chave.startswith(
             ("services/monthly_grid_service.py", "views_availability.py", "views_deslocamento.py")
@@ -285,22 +297,6 @@ def test_o_pr_5a_cobriu_o_dat_o_plano_e_o_mapa_de_compras_e_tirou_as_entradas():
     assert guarda.verificar(APPS_CORE).vazio()
     # a leitura de compras do mapa passou a ser VISTA pela guarda (e está coberta): sem entrada na lista e sem achado
     assert "views/metrics/map_metrics.py::_pares_de_compra::DATCompra" not in guarda.leituras_da_arvore(APPS_CORE)
-
-
-def test_a_pendencia_de_compra_segue_pendente_ate_a_decisao_de_matheus():
-    """A compra do par já sai filtrada de `get_queryset`; o evento que o atende segue de qualquer ano (a spec diz "até haver
-    decisão"). Cobrir muda o que a pendência quer dizer: a entrada fica `pendente`, com o motivo escrito."""
-    rotulo, texto = guarda.ALLOWLIST["views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao"]
-    assert rotulo == "pendente"
-    assert "Matheus" in texto and "QUALQUER ano" in texto
-
-
-def test_a_trilha_do_painel_de_qualidade_segue_pendente_ate_a_decisao():
-    """A taxa de retrabalho conta ids de evento da trilha sem o filtro de ano. Cobrir muda o que o número quer dizer, e
-    quem decide é Matheus (pergunta no PR 4): a entrada fica `pendente`, com o motivo escrito."""
-    rotulo, texto = guarda.ALLOWLIST["views/metrics/dashboard_metrics.py::quality_metrics::AuditLog"]
-    assert rotulo == "pendente"
-    assert "Matheus" in texto
 
 
 def test_os_escopos_dos_paineis_existem_e_aplicam_o_filtro_na_arvore_real():
@@ -507,8 +503,8 @@ def test_a_trilha_do_admin_passa_pelo_escopo_vivo():
 
 
 # Os modelos cujas linhas `scope_auditoria` filtra: o evento (PR 2, por id), o bloqueio e o deslocamento (PR 3, pela janela do
-# retrato) e a compra, o registro, o cadastro, a ação e o plano (PR 5a, pelo ano do retrato e da linha viva), em
-# `services/trilha_agenda.py`.
+# retrato), a compra, o registro, o cadastro, a ação e o plano (PR 5a, pelo ano do retrato e da linha viva) e o ciclo, a instância de
+# ação e a demanda (PR 5b, pela linha viva e, no ciclo, pelo ano do retrato), em `services/trilha_agenda.py`.
 FILTRADOS_NA_TRILHA = {
     "Solicitacao",
     "AvailabilityBlock",
@@ -518,19 +514,32 @@ FILTRADOS_NA_TRILHA = {
     "DATCadastro",
     "DATAcao",
     "PlanoFormacoes",
+    "CicloAcoes",
+    "AcaoInstancia",
+    "Demanda",
 }
+# `Formacao` (o ano é o do plano) não grava linha na trilha: nenhum código escreve `model_name="Formacao"` (a exclusão do plano audita o
+# `PlanoFormacoes`, e a trilha dele já é filtrada). O teste abaixo trava isso: se um dia gravar, entra na trilha ou na lista de pendentes.
+SEM_LINHA_NA_TRILHA = {"Formacao"}
 
 
-def test_a_trilha_filtra_o_evento_a_agenda_e_o_dat_e_os_outros_modelos_estao_listados_como_pendentes():
+def test_a_formacao_nao_grava_linha_na_trilha():
+    for arquivo in APPS_CORE.rglob("*.py"):
+        if {"tests", "migrations"} & set(arquivo.parts):
+            continue
+        assert 'model_name="Formacao"' not in arquivo.read_text(encoding="utf-8"), arquivo
+
+
+def test_a_trilha_filtra_todo_modelo_com_ano_e_nenhum_esta_pendente():
     """Cobertura da leitura não é cobertura de cada modelo: `scope_auditoria` tira as linhas de `Solicitacao`, de
-    `AvailabilityBlock`, de `Deslocamento` e dos cinco modelos do DAT. As dos demais modelos com ano (ciclo, instância de ação
-    e demanda) seguem visíveis ao Controle e estão na lista de pendentes, com o PR que as fecha."""
+    `AvailabilityBlock`, de `Deslocamento`, dos cinco modelos do DAT e (PR 5b) de ciclo, instância de ação e demanda. Todo modelo
+    com ano é filtrado: a lista de pendentes está vazia (um modelo novo com ano que esqueça a trilha entra nela com o PR que a fecha).
+    """
     pendentes = guarda.TRILHA_DOS_OUTROS_MODELOS_PENDENTE
     assert (
-        set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA
-    ), "todo modelo com ano ou é filtrado ou é pendente"
-    assert set(pendentes) == {"CicloAcoes", "AcaoInstancia", "Demanda"}
-    assert all(pr == "PR 5b" for pr in pendentes.values())
+        set(pendentes) == set(guarda.MODELOS_COM_ANO) - FILTRADOS_NA_TRILHA - SEM_LINHA_NA_TRILHA
+    ), "todo modelo com ano ou é filtrado, ou não grava linha, ou é pendente"
+    assert pendentes == {}
     funcao = ast.parse(textwrap.dedent(inspect.getsource(scope_auditoria))).body[0]
     assert isinstance(funcao, ast.FunctionDef)
     fonte = "\n".join(ast.unparse(no) for no in funcao.body[1:])  # sem o docstring, que cita os modelos pendentes
@@ -546,7 +555,8 @@ def test_a_trilha_filtra_o_evento_a_agenda_e_o_dat_e_os_outros_modelos_estao_lis
         "AvailabilityBlock",
         "Deslocamento",
     )
-    assert set(trilha_agenda.MODELOS_DO_DAT_NA_TRILHA) == FILTRADOS_NA_TRILHA - {
+    # `EncaminhamentoDemanda` não é um modelo com ano: a linha dele segue a demanda
+    assert set(trilha_agenda.MODELOS_DO_DAT_NA_TRILHA) - {"EncaminhamentoDemanda"} == FILTRADOS_NA_TRILHA - {
         "Solicitacao",
         "AvailabilityBlock",
         "Deslocamento",
@@ -556,7 +566,7 @@ def test_a_trilha_filtra_o_evento_a_agenda_e_o_dat_e_os_outros_modelos_estao_lis
     ) in (
         trilha_agenda.LINHAS_DO_DAT
     ):  # cada modelo da trilha aponta para um modelo que existe e para o campo do ano dele
-        assert linha.tabela._meta.get_field(linha.campo_do_ano)
+        assert linha.tabela._meta.get_field(linha.campo_do_ano.split("__")[0])
 
 
 def test_os_servicos_de_evento_que_chegam_a_diretoria_estao_na_guarda():
@@ -1083,6 +1093,81 @@ def test_leitura_do_dat_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro, s
     assert fonte.count(filtro) >= ocorrencia, filtro
     partes = fonte.split(filtro)
     alvo.write_text(filtro.join(partes[:ocorrencia]) + sem + filtro.join(partes[ocorrencia:]), encoding="utf-8")
+    assert guarda.verificar(copia_da_arvore).fora_da_lista == [leitura]
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "filtro", "sem", "leitura"),
+    [
+        (
+            "views/acoes_notificacao.py",
+            '.filter(q_visivel_ano(user, "ano"))',
+            "",
+            "views/acoes_notificacao.py::_visible_cycles_queryset_for_user::CicloAcoes",
+        ),
+        (
+            "views/acoes_notificacao.py",
+            '.filter(q_visivel_ano(user, "ciclo__ano"))',
+            "",
+            "views/acoes_notificacao.py::_visible_actions_queryset_for_user::AcaoInstancia",
+        ),
+        (
+            "views/relacionamento.py",
+            "super().get_queryset().filter(q_visivel_demanda(self.request.user))",
+            "super().get_queryset()",
+            "views/relacionamento.py::DemandaViewSet.get_queryset::Demanda",
+        ),
+        (
+            "views/relacionamento.py",
+            "Demanda.objects.filter(q_visivel_demanda(request.user)).aggregate(",
+            "Demanda.objects.aggregate(",
+            "views/relacionamento.py::DemandaViewSet.resumo::Demanda",
+        ),
+        (
+            "views/relacionamento.py",
+            "q_visivel_demanda(request.user), data_contato__gte=anterior",
+            "data_contato__gte=anterior",
+            "views/relacionamento.py::DemandaViewSet.relatorio::Demanda",
+        ),
+        (
+            "views/relacionamento.py",
+            'Demanda.objects.filter(q_visivel_demanda(request.user), municipio_id=OuterRef("pk"))',
+            'Demanda.objects.filter(municipio_id=OuterRef("pk"))',
+            "views/relacionamento.py::MunicipioHistoricoViewSet.list::Demanda",
+        ),
+        (
+            "services/relacionamento_historico.py",
+            "Demanda.objects.filter(q_visivel_demanda(user), municipio=municipio)",
+            "Demanda.objects.filter(municipio=municipio)",
+            "services/relacionamento_historico.py::historico_do_municipio::Demanda",
+        ),
+        (
+            "services/relacionamento_historico.py",
+            'DATCompra.objects.filter(q_visivel_ano(user, "ano_uso"), municipio=municipio, ativo=True)',
+            "DATCompra.objects.filter(municipio=municipio, ativo=True)",
+            "services/relacionamento_historico.py::historico_do_municipio::DATCompra",
+        ),
+        (
+            "services/relacionamento_historico.py",
+            'Formacao.objects.filter(q_visivel_ano(user, "plano__ano"), plano__municipio=municipio, plano__ativo=True)',
+            "Formacao.objects.filter(plano__municipio=municipio, plano__ativo=True)",
+            "services/relacionamento_historico.py::historico_do_municipio::Formacao",
+        ),
+        (
+            "views/metrics/dashboard_metrics.py",
+            "        scope_auditoria(\n",
+            "        tuple(\n",
+            "views/metrics/dashboard_metrics.py::quality_metrics::AuditLog",
+        ),
+    ],
+)
+def test_leitura_do_pr_5b_sem_o_filtro_reprova(copia_da_arvore, arquivo, filtro, sem, leitura):
+    """Mutante do PR 5b: tirar o filtro de ano do ciclo, da ação, da demanda, do histórico do município ou o escopo da trilha da
+    taxa de retrabalho reprova a leitura."""
+    alvo = copia_da_arvore / arquivo
+    fonte = alvo.read_text(encoding="utf-8")
+    assert fonte.count(filtro) == 1, filtro
+    alvo.write_text(fonte.replace(filtro, sem, 1), encoding="utf-8")
     assert guarda.verificar(copia_da_arvore).fora_da_lista == [leitura]
 
 

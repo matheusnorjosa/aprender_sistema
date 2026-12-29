@@ -36,6 +36,7 @@ from .models import (
     Usuario,
 )
 from .rbac.helpers import MSG_FLUXO_SUPER_SO_NA_SUPERINTENDENCIA, fluxo_super_fora_da_superintendencia
+from .services.acoes_internas_exclusao import apagar_acao, apagar_ciclo
 from .services.evento_sem_projeto import (
     MSG_CRIAR_SEM_PROJETO_NO_ADMIN,
     MSG_EVENTO_SEM_PROJETO_NO_ADMIN,
@@ -501,6 +502,16 @@ class CicloAcoesAdmin(admin.ModelAdmin):
     autocomplete_fields = ("projeto", "municipio", "created_by")
     list_select_related = ("projeto", "municipio", "created_by")
 
+    # Virada de ano (ajustes B): a exclusão pelo admin passa pelo mesmo serviço da API, que apaga os avisos do ciclo de histórico (sem
+    # eles a caixa guardaria avisos sem ação, para sempre) e grava a linha de auditoria.
+    def delete_model(self, request: HttpRequest, obj: CicloAcoes) -> None:
+        apagar_ciclo(obj, ator=request.user, origem="django_admin")
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[CicloAcoes]) -> None:
+        with transaction.atomic():
+            for ciclo in queryset:
+                apagar_ciclo(ciclo, ator=request.user, origem="django_admin")
+
 
 class AcaoInstanciaAdmin(admin.ModelAdmin):
     list_display = ("ciclo", "ordem", "estado", "data_ancora", "data_vencimento", "data_realizacao")
@@ -508,6 +519,14 @@ class AcaoInstanciaAdmin(admin.ModelAdmin):
     search_fields = ("ciclo__projeto__nome", "ciclo__municipio__nome", "template__nome")
     autocomplete_fields = ("ciclo", "template", "concluida_por")
     list_select_related = ("ciclo", "template", "concluida_por")
+
+    def delete_model(self, request: HttpRequest, obj: AcaoInstancia) -> None:
+        apagar_acao(obj)
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[AcaoInstancia]) -> None:
+        with transaction.atomic():
+            for acao in queryset.select_related("ciclo"):
+                apagar_acao(acao)
 
 
 class RegistroAncoraAdmin(admin.ModelAdmin):

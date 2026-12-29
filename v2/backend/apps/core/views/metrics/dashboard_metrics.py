@@ -21,6 +21,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.core.models import AuditLog, Solicitacao
 from apps.core.rbac.policies import CanViewTeamDashboard
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 
 @api_view(["GET"])
@@ -59,8 +60,8 @@ def productivity_metrics(request: Request) -> Response:
     days = int(request.GET.get("days", 7))
     cutoff = timezone.now() - timedelta(days=days)
 
-    # Query all solicitações in the period
-    qs = Solicitacao.objects.filter(created_at__gte=cutoff)
+    # Query all solicitações in the period. Virada de ano: só as que a pessoa vê pelo ano do evento.
+    qs = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), created_at__gte=cutoff)
 
     # Aggregate counts by status
     stats = qs.aggregate(
@@ -152,8 +153,8 @@ def quality_metrics(request: Request) -> Response:
     days = int(request.GET.get("days", 30))
     cutoff = timezone.now() - timedelta(days=days)
 
-    # Query all solicitações in the period
-    qs = Solicitacao.objects.filter(created_at__gte=cutoff)
+    # Query all solicitações in the period. Virada de ano: só as que a pessoa vê pelo ano do evento.
+    qs = Solicitacao.objects.filter(q_visivel_solicitacao(request.user), created_at__gte=cutoff)
 
     # Aggregate counts
     stats = qs.aggregate(

@@ -14,6 +14,9 @@ Retorna: [{id, label, kind, alias?}]
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from itertools import islice
 from typing import Any
 
 from django.db.models import Q, QuerySet
@@ -55,6 +58,24 @@ _PAPEL_DO_ROLE: dict[str, str] = {
 }
 
 
+def _chave_de_busca(texto: str) -> str:
+    """O texto sem caixa nem acento, só letras e números, um espaço entre as palavras.
+
+    "São Lourenço - MG", "São Lourenço-MG" e "SAO LOURENCO MG" dão "sao lourenco mg". O `icontains` do PostgreSQL não
+    ignora acento e a extensão `unaccent` não está instalada: a busca dos lookups casa em Python, com esta chave nos dois lados.
+    Todo caractere que não é letra nem número separa as palavras, inclusive os que não são ASCII (meia-risca, travessão,
+    hífen não separável, apóstrofo tipográfico): por isso a chave não passa pelo `norm_text`, que os descartaria e juntaria
+    "Lourenço–MG" em "lourencomg". Só as marcas de acento saem (NFKD), então o texto composto e o decomposto dão a mesma chave.
+    """
+    sem_marcas = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", sem_marcas.lower()))
+
+
+def _casa(busca: str, *textos: str) -> bool:
+    """`busca` (já passada por `_chave_de_busca`) está em algum dos textos. Busca sem letra nem número não casa ninguém."""
+    return bool(busca) and any(busca in _chave_de_busca(texto) for texto in textos)
+
+
 def _projeto_do_parametro(valor: str) -> Projeto | None:
     """`projeto_id` da query (P9-5: o seletor de pessoas do evento é o da gerência do projeto). Inválido → None."""
     try:
@@ -62,6 +83,23 @@ def _projeto_do_parametro(valor: str) -> Projeto | None:
     except ValueError:
         return None
     return Projeto.objects.filter(pk=projeto_id).first()
+
+
+# Quantos projetos o lookup devolve com `incluir_inativos`: o catálogo todo, e não os 200 primeiros (o teto de sempre vale
+# sem o parâmetro). O cadastro inteiro, ativo ou não, tem centenas de projetos.
+_TETO_DE_PROJETOS = 200
+_TETO_DE_PROJETOS_COM_INATIVOS = 1000
+
+
+def _pede_inativos(request: Request) -> bool:
+    """`incluir_inativos=true`: o projeto inativo e a pessoa desligada também vêm (tela "Todos os Eventos", 22/12/2026).
+
+    Só vale para quem administra cadastros (`manage_admin_registries`, o DAT) e para o superusuário; para os demais é
+    ignorado, sem erro e sem mudar a resposta. Mesma regra que já deixa o DAT achar a conta pelo CPF exato.
+    """
+    pedido = request.GET.get("incluir_inativos", "false").lower() in {"1", "true", "t", "yes", "y"}
+    user = request.user
+    return pedido and bool(user.is_superuser or user_has_any_perm(user, "manage_admin_registries"))
 
 
 def dedup_by_id(items):
@@ -78,6 +116,8 @@ def dedup_by_id(items):
 class MunicipioLookup(APIView):
     """
     GET /api/lookup/municipios/?q=fortaleza
+
+    `q` casa o nome e a UF juntos, sem caixa nem acento ("são lourenço - mg" acha São Lourenço-MG), antes do teto de 50.
 
     Query params adicionais:
     - com_compra=true|false: só municípios com alguma compra válida (regra única em
@@ -158,11 +198,12 @@ class MunicipioLookup(APIView):
             # Retornar municípios (max 100)
             qs = qs.order_by(*ordem)[:100]
         else:
-            # Normalizar query
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-
-            # Buscar por nome ou UF
-            qs = qs.filter(Q(nome__icontains=q) | Q(uf__icontains=q)).order_by(*ordem)[:50]
+            # Nome e UF juntos ("São Lourenço MG"), sem caixa nem acento, ANTES do teto de 50: casa em Python sobre os
+            # candidatos, na ordem de sempre, e uma consulta a mais traz os escolhidos (com a marca `sem_compra`).
+            busca = _chave_de_busca(q)
+            linhas = qs.order_by(*ordem).values_list("pk", "nome", "uf")
+            achados = list(islice((pk for pk, nome, uf in linhas if _casa(busca, f"{nome} {uf}")), 50))
+            qs = qs.filter(pk__in=achados).order_by(*ordem)
 
         results = []
         for mun in qs:
@@ -181,6 +222,8 @@ class ProjetoLookup(APIView):
     """
     GET /api/lookup/projetos/?q=acerta
 
+    `q` casa o nome ou o código (e o rótulo dos combos), sem caixa nem acento.
+
     Query params adicionais:
     - com_compra=true|false: esconde o projeto "em espera" (sem compra que o libere em município
       nenhum; regra única em `services/compra_elegibilidade`)
@@ -192,6 +235,10 @@ class ProjetoLookup(APIView):
     - para_criacao=true: o campo Projeto da Nova Solicitação (14/12/2026). Os combos entram, no começo, como
       `{id: "a+b", label: "A + B", kind: "combo", projetos: [item A, item B]}`, só quando os dois projetos
       passam pelos filtros (`combos_entre`); os cadastros antigos de `COMBINADOS_ANTIGOS` saem
+
+    - incluir_inativos=true (tela "Todos os Eventos"): o projeto inativo também vem, com "(inativo)" no rótulo, e o teto
+      sobe para `_TETO_DE_PROJETOS_COM_INATIVOS`. Só vale para `manage_admin_registries` e superusuário; para os demais é
+      ignorado. A série (`eh_serie`) segue fora, ativa ou não.
 
     Os filtros de compra não valem para quem é isento da regra (superuser ou a capacidade).
 
@@ -223,7 +270,10 @@ class ProjetoLookup(APIView):
         except ValueError:
             municipio_id = None
 
-        qs: QuerySet[Projeto] = Projeto.objects.filter(ativo=True).select_related("gerencia")
+        incluir_inativos = _pede_inativos(request)
+        qs: QuerySet[Projeto] = Projeto.objects.select_related("gerencia")
+        if not incluir_inativos:
+            qs = qs.filter(ativo=True)
         mesmo_grupo_raw = request.GET.get("mesmo_grupo_de", "").strip()
         if mesmo_grupo_raw:
             try:  # um id só: o evento tem no máximo dois projetos
@@ -249,19 +299,18 @@ class ProjetoLookup(APIView):
         qs = scope_projetos_por_gerencia(qs, request.user)
         qs = qs.distinct()
 
+        busca = _chave_de_busca(q)
         combos: list[tuple[Projeto, Projeto]] = []
         if request.GET.get("para_criacao", "false").lower() in {"1", "true", "t", "yes", "y"}:
             # Antes da busca `q` e do teto: o combo só existe quando os dois passaram pelos filtros acima.
             qs = qs.exclude(pk__in=[pk for pk, nome in qs.values_list("pk", "nome") if eh_combinado_antigo(nome)])
             combos = combos_entre(qs)
             if q:
-                combos = [(a, b) for a, b in combos if q.casefold() in f"{a.nome} + {b.nome}".casefold()]
+                combos = [(a, b) for a, b in combos if _casa(busca, f"{a.nome} + {b.nome}")]
 
-        # A busca `q` filtra ao digitar. Ordem e teto de 200 ficam abaixo, em Python: com os kits fora, o catálogo
-        # de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
-        if q:
-            _q_norm = norm_text(q)  # noqa: F841 - reserved for future normalized search
-            qs = qs.filter(Q(nome__icontains=q) | Q(codigo__icontains=q))
+        # A busca `q` filtra ao digitar (nome ou código, sem caixa nem acento). Ordem e teto de 200 ficam abaixo, em
+        # Python: com os kits fora, o catálogo de projetos-evento cabe na lista, e o banco não ordena como o dicionário.
+        projetos = [proj for proj in qs if _casa(busca, proj.nome, proj.codigo)] if q else list(qs)
 
         coordena = EquipeGerencia.gerencias_com_papel(request.user, {"COORDENADOR"})
         coordena_em_qualquer = bool(coordena) and user_is_solicitacao_global(request.user)
@@ -271,7 +320,7 @@ class ProjetoLookup(APIView):
             # "A_COR_DA_GENTE - A COR DA GENTE" era ruído redundante — não desambigua nada.
             return {
                 "id": proj.id,
-                "label": proj.nome,
+                "label": proj.nome if proj.ativo else f"{proj.nome} (inativo)",
                 "kind": "projeto",
                 "fluxo": proj.fluxo,
                 "pergunta_avaliar_formador": proj.gerencia is None or proj.gerencia.pergunta_avaliar_formador,
@@ -289,7 +338,8 @@ class ProjetoLookup(APIView):
                 combos, key=lambda par: (norm_text(f"{par[0].nome} + {par[1].nome}"), par[0].pk, par[1].pk)
             )
         ]
-        results += [item(proj) for proj in sorted(qs, key=lambda p: (norm_text(p.nome), p.pk))[:200]]
+        teto = _TETO_DE_PROJETOS_COM_INATIVOS if incluir_inativos else _TETO_DE_PROJETOS
+        results += [item(proj) for proj in sorted(projetos, key=lambda p: (norm_text(p.nome), p.pk))[:teto]]
 
         return Response(dedup_by_id(results))
 
@@ -311,13 +361,13 @@ class TipoEventoLookup(APIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         q = request.GET.get("q", "").strip()
 
-        if not q:
-            qs = TipoEvento.objects.all().order_by("nome")[:50]
-        else:
-            qs = TipoEvento.objects.filter(nome__icontains=q)[:50]
+        tipos = TipoEvento.objects.order_by("nome")
+        if q:  # sem caixa nem acento, antes do teto de 50 (são poucos tipos)
+            busca = _chave_de_busca(q)
+            tipos = [tipo for tipo in tipos if _casa(busca, tipo.nome)]
 
         results = []
-        for tipo in qs:
+        for tipo in tipos[:50]:
             results.append(
                 {
                     "id": tipo.id,
@@ -344,6 +394,10 @@ class UsuarioLookup(APIView):
     formadores da Nova Solicitação oferece também os coordenadores do setor (decisão do dono,
     05/10/2026: coordenador que atua no evento entra como formador) e os gerentes (11/11/2026). `avaliavel` = função
     Formador sem a função Coordenador (`filtrar_formadores_avaliaveis`).
+
+    `incluir_inativos=true` (tela "Todos os Eventos", 22/12/2026): a pessoa desligada (`is_active=False`) também vem, com
+    "(desligado)" no rótulo, para o evento antigo ser achável. Só vale para `manage_admin_registries` e superusuário; para os
+    demais é ignorado, sem erro. O item segue sendo só id, rótulo, kind e avaliável: nunca CPF, e-mail nem telefone.
 
     PR 5 hardening RBAC (2026-04-30):
     - Capability gate: somente perfis com motivo legítimo (criar
@@ -376,7 +430,8 @@ class UsuarioLookup(APIView):
         role = request.GET.get("role", "").strip()
 
         # Começar com queryset base
-        qs: QuerySet[Usuario] = Usuario.objects.filter(is_active=True)
+        incluir_inativos = _pede_inativos(request)
+        qs: QuerySet[Usuario] = Usuario.objects.all() if incluir_inativos else Usuario.objects.filter(is_active=True)
 
         # Aplicar filtro de busca: nome para todos (e e-mail se o termo não tem dígito); CPF/e-mail
         # exatos só para quem administra contas.
@@ -416,6 +471,8 @@ class UsuarioLookup(APIView):
         results = []
         for user in usuarios:
             label = str(user)  # nome, ou "Usuario #id": nunca o login (CPF)
+            if not user.is_active:
+                label = f"{label} (desligado)"
             results.append(
                 {
                     "id": user.id,

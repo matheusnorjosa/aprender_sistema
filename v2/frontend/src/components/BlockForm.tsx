@@ -105,7 +105,6 @@ export default function BlockForm({ onSubmit }: BlockFormProps): JSX.Element {
             { required: true, message: 'Informe a data/hora de início!' },
             { validator: validateDateRange },
           ]}
-          extra="Selecione a data e hora de início do bloqueio"
         >
           <DatePicker
             showTime
@@ -124,7 +123,6 @@ export default function BlockForm({ onSubmit }: BlockFormProps): JSX.Element {
             { required: true, message: 'Informe a data/hora de fim!' },
             { validator: validateDateRange },
           ]}
-          extra="Selecione a data e hora de término do bloqueio"
         >
           <DatePicker
             showTime
@@ -142,7 +140,7 @@ export default function BlockForm({ onSubmit }: BlockFormProps): JSX.Element {
           name="tipo"
           label="Tipo de Bloqueio"
           rules={[{ required: true, message: 'Escolha o tipo do bloqueio.' }]}
-          extra="Total (T): indisponível em todo o período. Parcial (P): indisponível parcialmente"
+          extra="Os dois valem do início ao fim informados acima. Total: dias inteiros fora (ex.: férias). Parcial: só uma parte do dia (ex.: consulta das 14h às 16h)."
         >
           <Select placeholder="Selecione o tipo">
             <Option value="T">Total (T)</Option>

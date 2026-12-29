@@ -8,8 +8,7 @@
  * têm a pergunta, a bolinha "1" e o "Como ler esta tela" do desenho. As 4 dizem no topo que não têm desenho e exportam
  * em PDF e planilha (V2 p. 19; L4); o cadastro filtra por gestora e UF, e a auditoria por tipo, com o filtro no endereço.
  */
-import { useEffect, useState, type JSX, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { type JSX, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
@@ -17,6 +16,7 @@ import { formatarDia } from '../ica/componentes/estilos';
 import { baixarCsv } from '../ica/exportar';
 import { VISUAL_SEMAFORO } from '../visual';
 import { Bolinha, CartaoZona, ComoLerEstaTela, Exportar, LinhaDeFiltros, PilulaCor, Selo, type Filtro } from './componentes/PecasDoDesenho';
+import { useImprimindo } from './componentes/aosPoucos';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { TelaDoDesenho } from './componentes/Moldura';
 import { nomeDoCiclo, type MunicipioSemaforo } from './dados';
@@ -75,25 +75,6 @@ function Nota({ children }: { children: ReactNode }): JSX.Element {
       {children}
     </p>
   );
-}
-
-/**
- * Verdadeiro enquanto a página é impressa (o PDF do "Exportar" ou o Ctrl+P): a tabela sai inteira, sem a paginação. O
- * `flushSync` põe as linhas na página antes de o navegador montar o papel.
- */
-function useImprimindo(): boolean {
-  const [imprimindo, setImprimindo] = useState(false);
-  useEffect(() => {
-    const antes = (): void => flushSync(() => setImprimindo(true));
-    const depois = (): void => setImprimindo(false);
-    window.addEventListener('beforeprint', antes);
-    window.addEventListener('afterprint', depois);
-    return () => {
-      window.removeEventListener('beforeprint', antes);
-      window.removeEventListener('afterprint', depois);
-    };
-  }, []);
-  return imprimindo;
 }
 
 /** 20 linhas por página na tela; no papel, todas. */
@@ -304,7 +285,7 @@ function Feriados(): JSX.Element {
   return (
     <CartaoZona titulo="Feriados">
       <Nota>
-        Os feriados nacionais e do Ceará que os prazos em dias úteis descontam (d3 p21), os mesmos do calendário do Aprender
+        Os feriados nacionais e do Ceará que os prazos em dias úteis descontam, os mesmos do calendário do Aprender
         Sistema (plano de 02/12), para todos os municípios: os feriados de outros estados ainda não entram. Na demonstração,
         a lista é só consulta.
       </Nota>

@@ -10,7 +10,7 @@
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock, updateSolicitacaoMock, lookupProjetosMock } = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 import message from 'antd/es/message';
 import { ComAcesso } from '../../../test/comAcesso';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const UDT = { id: 123, label: 'Uni Duni Tê', fluxo: 'SUPER' };
 const CATAVENTOS = { id: 124, label: 'Cataventos', fluxo: 'SUPER' };
@@ -69,11 +70,11 @@ const campo = (rotulo: string): HTMLInputElement => screen.getByLabelText<HTMLIn
 async function abrir(): Promise<void> {
   render(
     <ComAcesso policies={[]}>
-      <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+      <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
-      </MemoryRouter>
+      </RoteadorDeDados>
     </ComAcesso>,
   );
   await screen.findByText('Editar Solicitação #42');

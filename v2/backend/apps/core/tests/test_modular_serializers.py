@@ -17,63 +17,6 @@ import pytest
 class TestSerializersBackwardsCompatibility:
     """Verifica que imports de serializers continuam funcionando."""
 
-    def test_import_from_serializers_module(self) -> None:
-        """Import tradicional: from apps.core.serializers import X"""
-        from apps.core.serializers import (
-            AcaoDATCreateSerializer,
-            AcaoDATSerializer,
-            AuditLogSerializer,
-            AuditLogTimelineSerializer,
-            AvailabilityBlockSerializer,
-            ConfigSerializer,
-            CurrentUserSerializer,
-            DeslocamentoSerializer,
-            EventDetailSerializer,
-            GerenciaSerializer,
-            GroupSerializer,
-            MunicipioOptionSerializer,
-            MunicipioSerializer,
-            ParticipationNestedSerializer,
-            ProdutoSerializer,
-            ProjetoOptionSerializer,
-            ProjetoSerializer,
-            SolicitacaoSerializer,
-            TipoEventoOptionSerializer,
-            UserSlimSerializer,
-            UsuarioAdminSerializer,
-            UsuarioOptionSerializer,
-        )
-
-        # Usuario
-        assert CurrentUserSerializer is not None
-        assert UserSlimSerializer is not None
-        assert UsuarioOptionSerializer is not None
-        assert UsuarioAdminSerializer is not None
-        assert GroupSerializer is not None
-        # Organizacao
-        assert MunicipioSerializer is not None
-        assert MunicipioOptionSerializer is not None
-        assert ProjetoSerializer is not None
-        assert ProjetoOptionSerializer is not None
-        assert GerenciaSerializer is not None
-        assert TipoEventoOptionSerializer is not None
-        assert ProdutoSerializer is not None
-        # Solicitacao
-        assert ParticipationNestedSerializer is not None
-        assert SolicitacaoSerializer is not None
-        assert AuditLogTimelineSerializer is not None
-        assert EventDetailSerializer is not None
-        # Agenda
-        assert AvailabilityBlockSerializer is not None
-        # Workflow
-        assert AcaoDATSerializer is not None
-        assert AcaoDATCreateSerializer is not None
-        assert DeslocamentoSerializer is not None
-        # Auditoria
-        assert AuditLogSerializer is not None
-        # Config
-        assert ConfigSerializer is not None
-
     def test_serializers_are_same_class(self) -> None:
         """Verifica que e a mesma classe em ambos imports."""
         from apps.core.serializers import SolicitacaoSerializer as Serializer1
@@ -90,12 +33,3 @@ class TestSerializersBackwardsCompatibility:
         from apps.core.serializers.organizacao import MunicipioSerializer as Mun2
 
         assert Mun1 is Mun2
-
-    def test_all_exports_defined(self) -> None:
-        """Verifica que __all__ esta definido corretamente."""
-        from apps.core import serializers
-
-        assert hasattr(serializers, "__all__")
-        # __all__ pode crescer com novos modulos; manter checagem minima + unicidade.
-        assert len(serializers.__all__) >= 54
-        assert len(serializers.__all__) == len(set(serializers.__all__))

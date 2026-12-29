@@ -34,17 +34,19 @@ describe('BlockForm: tipo do bloqueio sem valor de fábrica', () => {
 });
 
 describe('BlockForm: mensagens de validação das datas aparecem', () => {
-  test('enviar sem início e fim mostra o que falta, com a explicação do campo junto', async () => {
+  test('enviar sem início e fim mostra o que falta e diz o que cada tipo significa', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<BlockForm onSubmit={onSubmit} />);
 
     await user.click(screen.getByRole('button', { name: 'Criar Bloqueio' }));
 
+    // Cada campo do Form mostra o erro depois de um setTimeout próprio (AntD, useDebounce): esperar um
+    // não garante o outro.
     expect(await screen.findByText('Informe a data/hora de início!')).toBeInTheDocument();
-    expect(screen.getByText('Informe a data/hora de fim!')).toBeInTheDocument();
-    expect(screen.getByText('Selecione a data e hora de início do bloqueio')).toBeInTheDocument();
-    expect(screen.getByText('Selecione a data e hora de término do bloqueio')).toBeInTheDocument();
+    expect(await screen.findByText('Informe a data/hora de fim!')).toBeInTheDocument();
+    expect(screen.getByText(/Total: dias inteiros fora .* Parcial: só uma parte do dia/)).toBeInTheDocument();
+    expect(screen.queryByText(/Selecione a data e hora de/)).not.toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });

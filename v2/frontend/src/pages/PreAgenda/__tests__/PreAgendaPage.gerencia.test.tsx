@@ -108,8 +108,7 @@ describe('PreAgendaPage — filtro por gerência (PR A)', () => {
     expect(select.className).toContain('sm:w-[200px]');
     expect(select.style.width).toBe('');
     // A linha de filtros quebra em vez de empurrar para a direita.
-    const linha = select.closest('.ant-space') as HTMLElement;
-    expect(linha.style.flexWrap).toBe('wrap');
+    expect(select.parentElement).toHaveClass('flex-wrap');
   });
 
   test('o resumo (KPIs) não recebe o status da lista', async () => {

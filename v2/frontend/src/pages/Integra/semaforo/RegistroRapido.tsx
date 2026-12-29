@@ -666,7 +666,9 @@ function RegistroDoPerfil(): JSX.Element {
   const numero = tela.passo === 'feito' && tela.familia !== 'B' ? NUMERO.confirmacao : NUMERO[tela.passo];
   const familiaDaFicha =
     tela.passo === 'ficha' || (tela.passo === 'feito' && tela.familia !== 'B') ? tela.familia : tela.passo === 'confirmacao' ? tela.atividade.acao.familia : 'A';
-  const legenda = LEGENDA.map((l, i) => (i === 1 ? `Ficha ${familiaDaFicha} · ${familiaDaFicha === 'A' ? 'Formação' : NOME_NO_CARTAO[familiaDaFicha]}` : l));
+  // D19: o feedback (Ficha B) é só do coordenador; o formador não vê esse passo.
+  const passos = ehFormador(perfil.chave) ? LEGENDA.slice(0, 3) : LEGENDA;
+  const legenda = passos.map((l, i) => (i === 1 ? `Ficha ${familiaDaFicha} · ${familiaDaFicha === 'A' ? 'Formação' : NOME_NO_CARTAO[familiaDaFicha]}` : l));
   const inicioE = iniciosEmAndamento(dados, { coordenador })[0];
   // A cada passo, o foco vai para o título do celular (WCAG 2.4.3): o leitor de tela lê onde a pessoa está.
   const celular = useRef<HTMLDivElement>(null);

@@ -256,6 +256,10 @@ def main(argv: list[str]) -> int:
         print("AVISO: o ruleset devolveu ZERO contexts exigidos.")
         print("Isso e falha de medida, nao aprovacao — um repositorio com ruleset")
         print("configurado nao devolve lista vazia. Nada foi verificado aqui.")
+        if a.falhar_sem_leitura:
+            # Mesmo caso do ruleset ilegivel: na CI, sair 0 aqui era o gate aprovando cego (21/12/2026).
+            print("ERRO: --falhar-sem-leitura: zero contexts exigidos, este gate nao verifica nada.", file=sys.stderr)
+            return 1
         return 0
 
     declarados = {n for n in (set(nomes) | set(nao_publicam)) if n.startswith("[required]")}

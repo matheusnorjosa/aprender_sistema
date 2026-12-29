@@ -2,7 +2,7 @@
  * Home Dashboard - AS v2
  *
  * Design: paginainicial/screen.png
- * - Cards organizados por nível de acesso (Administrator, Manager, General)
+ * - Números no topo e os atalhos numa grade só, os de uso diário primeiro (cada um segue a policy da rota)
  * - KPI badges com contagens
  * - Links rápidos baseados em RBAC
  */
@@ -23,9 +23,13 @@ import {
 } from '@ant-design/icons';
 import { getHomeStats } from '../../api/stats';
 import { useAcesso } from '../../contexts/AcessoContext';
+import type { Capabilities } from '../../hooks/useCapabilities';
+import { LinkDeTexto } from '../../components/LinkDeTexto';
 import logger from '../../utils/logger';
 
 const { Title, Text } = Typography;
+
+type EscopoDosEventos = 'organizacao' | 'gerencias' | 'proprios';
 
 /** Stats type */
 interface StatsType {
@@ -33,6 +37,7 @@ interface StatsType {
   myRequests: number;
   /** null: a pessoa não tem escopo de eventos (o backend devolve null); a tela esconde o número. */
   upcomingEvents: number | null;
+  escopoDosEventos: EscopoDosEventos | null;
 }
 
 /** Home stats API response */
@@ -40,10 +45,32 @@ interface HomeStatsResponse {
   pending_approvals?: number | null;
   my_requests?: number | null;
   upcoming_events?: number | null;
+  upcoming_events_escopo?: EscopoDosEventos | null;
 }
 
 /** Valor de KPI quando os números não carregaram: nunca 0, que pareceria real. */
 const SEM_NUMERO = '—';
+
+/**
+ * De quem são os "Eventos futuros": o alcance que o servidor informa (`HomeStatsView`). Sem ele, só o que o acesso
+ * diz com certeza: o superusuário e o DAT contam a organização; quem cria sem aprovar, as gerências onde atua.
+ */
+const EVENTOS_FUTUROS: Record<EscopoDosEventos, string> = {
+  organizacao: 'Eventos futuros da organização',
+  gerencias: 'Eventos futuros das suas gerências',
+  proprios: 'Seus eventos futuros',
+};
+
+function rotuloDosEventosFuturos(
+  escopo: EscopoDosEventos | null | undefined,
+  caps: Capabilities,
+  ehSuperusuario: boolean,
+): string {
+  if (escopo) return EVENTOS_FUTUROS[escopo];
+  if (ehSuperusuario || caps.canManageAdminRegistries) return EVENTOS_FUTUROS.organizacao;
+  if (caps.canCreateSolicitation && !caps.canAccessApprovals) return EVENTOS_FUTUROS.gerencias;
+  return 'Eventos futuros';
+}
 
 /** Access card props */
 interface AccessCardProps {
@@ -89,7 +116,7 @@ function AccessCard({ icon, title, description, link, badge, disabled = false }:
     return cardContent;
   }
 
-  return <Link to={link}>{cardContent}</Link>;
+  return <Link to={link} className="block h-full">{cardContent}</Link>;
 }
 
 export default function HomePage(): JSX.Element {
@@ -108,6 +135,7 @@ export default function HomePage(): JSX.Element {
         pendingApprovals: statsData.pending_approvals ?? 0,
         myRequests: statsData.my_requests ?? 0,
         upcomingEvents: statsData.upcoming_events ?? null,
+        escopoDosEventos: statsData.upcoming_events_escopo ?? null,
       });
       setErroStats(false);
     } catch (error) {
@@ -131,20 +159,93 @@ export default function HomePage(): JSX.Element {
     );
   }
 
-  // E3: o bloco administrativo continua só do superusuário.
+  // E3: "Gerenciamento de Usuários" e "Dashboard Geral" continuam só do superusuário.
   const isAdmin = ehSuperusuario;
   const canAccessApprovals = caps.canAccessApprovals;
-  // E2: "Desempenho da Equipe" leva a /dashboards/equipe (view_team_dashboard).
+  // E2: "Dashboard Equipe" leva a /dashboards/equipe (view_team_dashboard).
   const podeVerDesempenho = caps.canViewTeamDashboard;
-  // E1: "Enviar Solicitação" e o KPI "Meus pedidos" seguem create_solicitation.
+  // E1: "Nova Solicitação" e o KPI "Meus pedidos" seguem create_solicitation.
   const podeCriarSolicitacao = caps.canCreateSolicitation;
+
+  // Os cartões levam o nome do menu; os de uso diário vêm primeiro.
+  const cartoes: Array<AccessCardProps & { link: string }> = [
+    {
+      icon: <CalendarOutlined />,
+      title: 'Meus Eventos',
+      description: podeCriarSolicitacao
+        ? 'Os eventos que você criou e os de que participa.'
+        : 'Eventos aprovados em que você participa.',
+      link: '/solicitacoes/meus-eventos',
+    },
+    ...(podeCriarSolicitacao
+      ? [
+          {
+            icon: <FileTextOutlined />,
+            title: 'Nova Solicitação',
+            description: 'Criar uma nova solicitação de evento.',
+            link: '/solicitacoes/nova',
+          },
+        ]
+      : []),
+    // DAT, Controle e Superintendência.
+    ...(canAccessApprovals
+      ? [
+          {
+            icon: <CheckCircleOutlined />,
+            title: 'Aprovações',
+            description: 'Revisar e aprovar solicitações pendentes.',
+            link: '/aprovacoes',
+            badge: stats?.pendingApprovals,
+          },
+        ]
+      : []),
+    // Relacionamento: mesma policy da rota /relacionamento/demandas (access_demandas_municipio).
+    ...(caps.canAccessDemandasMunicipio
+      ? [
+          {
+            icon: <CommentOutlined />,
+            title: 'Demandas dos municípios',
+            description: caps.canManageDemandasMunicipio
+              ? 'Registre e acompanhe o que os municípios pedem e relatam.'
+              : 'Acompanhe o que os municípios pedem e relatam.',
+            link: '/relacionamento/demandas',
+          },
+        ]
+      : []),
+    ...(podeVerDesempenho
+      ? [
+          {
+            icon: <TeamOutlined />,
+            title: 'Dashboard Equipe',
+            description: 'Monitorar métricas e desempenho da equipe.',
+            link: '/dashboards/equipe',
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            icon: <BarChartOutlined />,
+            title: 'Dashboard Geral',
+            description: 'Visualizar relatórios detalhados e métricas do sistema.',
+            link: '/dashboards',
+          },
+          {
+            icon: <UserOutlined />,
+            title: 'Gerenciamento de Usuários',
+            description: 'Gerenciar usuários e lotação.',
+            link: '/dat/admin/usuarios',
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="p-6">
-      <div className="mb-8">
+      <div className="mb-6">
         <Title level={2}>Página Inicial</Title>
         <Text type="secondary">
-          Atalhos e KPIs resumidos para suas tarefas diárias.
+          Atalhos e números resumidos para suas tarefas diárias.
         </Text>
       </div>
 
@@ -162,152 +263,55 @@ export default function HomePage(): JSX.Element {
         />
       )}
 
-      {/* Acesso Administrativo */}
-      {isAdmin && (
-        <>
-          <Title level={4} className="mt-6 mb-4">
-            Acesso Administrativo
+      {/* Sem nenhum número para a pessoa, o cartão não aparece vazio. */}
+      {(stats?.upcomingEvents !== null || podeCriarSolicitacao || canAccessApprovals) && (
+        <Card>
+          <Title level={4} className="mb-4">
+            Resumo Rápido
           </Title>
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<UserOutlined />}
-                title="Gerenciamento de Usuários"
-                description="Gerenciar usuários e lotação."
-                link="/dat/admin/usuarios"
-              />
-            </Col>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<BarChartOutlined />}
-                title="Análises"
-                description="Visualizar relatórios detalhados e métricas do sistema."
-                link="/dashboards"
-              />
-            </Col>
+            {stats?.upcomingEvents !== null && (
+              <Col xs={24} sm={8}>
+                <Statistic
+                  title={rotuloDosEventosFuturos(stats?.escopoDosEventos, caps, ehSuperusuario)}
+                  value={stats?.upcomingEvents ?? SEM_NUMERO}
+                  prefix={<SafetyOutlined />}
+                />
+              </Col>
+            )}
+            {podeCriarSolicitacao && (
+              <Col xs={24} sm={8}>
+                <Statistic
+                  title="Meus pedidos"
+                  value={stats?.myRequests ?? SEM_NUMERO}
+                  prefix={<FileTextOutlined />}
+                />
+              </Col>
+            )}
+            {canAccessApprovals && (
+              <Col xs={24} sm={8}>
+                <Statistic
+                  title={<LinkDeTexto to="/aprovacoes">Aprovações Pendentes</LinkDeTexto>}
+                  value={stats?.pendingApprovals ?? SEM_NUMERO}
+                  prefix={<CheckCircleOutlined />}
+                  valueStyle={{ color: '#cf1322' }}
+                />
+              </Col>
+            )}
           </Row>
-        </>
+        </Card>
       )}
 
-      {/* Aprovações (DAT, Controle e Superintendência) */}
-      {canAccessApprovals && (
-        <>
-          <Title level={4} className="mt-6 mb-4">
-            Aprovações
-          </Title>
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<CheckCircleOutlined />}
-                title="Solicitações de Aprovação"
-                description="Revisar e aprovar solicitações pendentes."
-                link="/aprovacoes"
-                badge={stats?.pendingApprovals}
-              />
-            </Col>
-          </Row>
-        </>
-      )}
-
-      {/* Acesso Gerencial */}
-      {podeVerDesempenho && (
-        <>
-          <Title level={4} className="mt-6 mb-4">
-            Acesso Gerencial
-          </Title>
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
-              <AccessCard
-                icon={<TeamOutlined />}
-                title="Desempenho da Equipe"
-                description="Monitorar métricas e desempenho da equipe."
-                link="/dashboards/equipe"
-              />
-            </Col>
-          </Row>
-        </>
-      )}
-
-      {/* Acesso Geral */}
       <Title level={4} className="mt-6 mb-4">
-        Acesso Geral
+        Atalhos
       </Title>
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} md={8}>
-          <AccessCard
-            icon={<CalendarOutlined />}
-            title="Meus Eventos"
-            description={
-              podeCriarSolicitacao
-                ? 'Os eventos que você criou e os de que participa.'
-                : 'Eventos aprovados em que você participa.'
-            }
-            link="/solicitacoes/meus-eventos"
-          />
-        </Col>
-        {/* Relacionamento: mesma policy da rota /relacionamento/demandas (access_demandas_municipio). */}
-        {caps.canAccessDemandasMunicipio && (
-          <Col xs={24} sm={12} md={8}>
-            <AccessCard
-              icon={<CommentOutlined />}
-              title="Demandas dos municípios"
-              description={
-                caps.canManageDemandasMunicipio
-                  ? 'Registre e acompanhe o que os municípios pedem e relatam.'
-                  : 'Acompanhe o que os municípios pedem e relatam.'
-              }
-              link="/relacionamento/demandas"
-            />
+        {cartoes.map((cartao) => (
+          <Col xs={24} sm={12} md={8} key={cartao.link}>
+            <AccessCard {...cartao} />
           </Col>
-        )}
-        {podeCriarSolicitacao && (
-          <Col xs={24} sm={12} md={8}>
-            <AccessCard
-              icon={<FileTextOutlined />}
-              title="Enviar Solicitação"
-              description="Criar uma nova solicitação de evento."
-              link="/solicitacoes/nova"
-            />
-          </Col>
-        )}
+        ))}
       </Row>
-
-      {/* KPIs Summary */}
-      <Card className="mt-8">
-        <Title level={4} className="mb-4">
-          Resumo Rápido
-        </Title>
-        <Row gutter={16}>
-          {stats?.upcomingEvents !== null && (
-            <Col xs={24} sm={8}>
-              <Statistic
-                title="Eventos Futuros"
-                value={stats?.upcomingEvents ?? SEM_NUMERO}
-                prefix={<SafetyOutlined />}
-              />
-            </Col>
-          )}
-          {podeCriarSolicitacao && (
-            <Col xs={24} sm={8}>
-              <Statistic
-                title="Meus pedidos"
-                value={stats?.myRequests ?? SEM_NUMERO}
-                prefix={<FileTextOutlined />}
-              />
-            </Col>
-          )}
-          {canAccessApprovals && (
-            <Col xs={24} sm={8}>
-              <Statistic
-                title="Aprovações Pendentes"
-                value={stats?.pendingApprovals ?? SEM_NUMERO}
-                prefix={<CheckCircleOutlined />}
-                valueStyle={{ color: '#cf1322' }}
-              />
-            </Col>
-          )}
-        </Row>
-      </Card>
     </div>
   );
 }

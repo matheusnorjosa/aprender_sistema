@@ -255,6 +255,71 @@ export function avisoDoSetor(setores: SetoresDoEvento): string {
   return setores.lista.length > 1 ? 'Escolha o setor.' : '';
 }
 
+/**
+ * Decisão de 21/12/2026: o evento só pode ir sem formador neste par de projeto e tipo. Os nomes se comparam por
+ * igualdade exata, sem acento, sem maiúscula e sem espaço sobrando (como o servidor compara o nome do tipo):
+ * as séries "Gestão Escolar 1" a "Gestão Escolar 9" NÃO entram. Para ampliar a regra, acrescente o nome aqui.
+ */
+export const PROJETOS_SEM_FORMADOR = ['Gestão Escolar'];
+export const TIPOS_SEM_FORMADOR = ['Acompanhamento'];
+
+const nomeNormalizado = (nome: string): string =>
+  nome.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase();
+const PROJETOS_SEM_FORMADOR_NORMALIZADOS = new Set(PROJETOS_SEM_FORMADOR.map(nomeNormalizado));
+const TIPOS_SEM_FORMADOR_NORMALIZADOS = new Set(TIPOS_SEM_FORMADOR.map(nomeNormalizado));
+
+type ComNome = { label: string } | null | undefined;
+
+/** O que a regra do "formador opcional" lê do evento (as duas telas têm estes campos). */
+interface ParaFormadorOpcional {
+  projeto: ComNome;
+  projeto_2: ComNome;
+  tipoEvento: ComNome;
+  formadores: readonly unknown[];
+  coordenadorAcompanha: boolean | null;
+}
+
+/**
+ * Projeto e tipo deste evento dispensam o formador? Num combo "A + B" os dois projetos têm de ser da lista;
+ * a tela não compara id, que muda entre ambientes.
+ */
+export function formadorOpcionalDo(dados: Pick<ParaFormadorOpcional, 'projeto' | 'projeto_2' | 'tipoEvento'>): boolean {
+  const { projeto, projeto_2, tipoEvento } = dados;
+  if (!projeto || !tipoEvento) return false;
+  return (
+    [projeto, projeto_2].every((p) => !p || PROJETOS_SEM_FORMADOR_NORMALIZADOS.has(nomeNormalizado(p.label))) &&
+    TIPOS_SEM_FORMADOR_NORMALIZADOS.has(nomeNormalizado(tipoEvento.label))
+  );
+}
+
+/**
+ * "O coordenador responsável vai acompanhar?" como vale: a resposta da pessoa ou, onde o formador é opcional e não
+ * há nenhum, Sim (para a agenda do coordenador ser conferida, RD-01). Não é guardado: com a regra fora ou com
+ * formador, volta a ser "sem resposta" sozinho. null = a pessoa ainda precisa responder.
+ */
+export function acompanhaDoEvento(dados: ParaFormadorOpcional): boolean | null {
+  if (dados.coordenadorAcompanha !== null) return dados.coordenadorAcompanha;
+  return formadorOpcionalDo(dados) && dados.formadores.length === 0 ? true : null;
+}
+
+/**
+ * A lista de formadores esvaziou onde ele é opcional: o "Não" dado quando havia formador não vale sem ele, e a
+ * resposta volta a ser a automática (a pessoa muda se quiser). Nos demais casos a resposta fica como estava.
+ */
+export function acompanhaAoMudarFormadores(dados: ParaFormadorOpcional, novos: readonly unknown[]): boolean | null {
+  const esvaziou = novos.length === 0 && dados.formadores.length > 0;
+  return esvaziou && dados.coordenadorAcompanha === false && formadorOpcionalDo(dados) ? null : dados.coordenadorAcompanha;
+}
+
+/** A ajuda do campo Formadores onde ele é opcional e está vazio (descrição acessível do campo); null nos demais casos. */
+export const AJUDA_SEM_FORMADOR = 'Opcional neste evento. Sem formador, o coordenador acompanha e a agenda dele é conferida.';
+export const AJUDA_SEM_FORMADOR_NEM_COORDENADOR = 'Opcional neste evento. Sem formador e sem o coordenador responsável acompanhando, a agenda dele não é conferida.';
+/** O texto da ajuda dos Formadores; null com formador ou onde ele é obrigatório. */
+export function ajudaDosFormadoresDo(dados: ParaFormadorOpcional): string | null {
+  if (!formadorOpcionalDo(dados) || dados.formadores.length > 0) return null;
+  return acompanhaDoEvento(dados) === false ? AJUDA_SEM_FORMADOR_NEM_COORDENADOR : AJUDA_SEM_FORMADOR;
+}
+
 /** Formadores que podem ser avaliados (função Formador sem a função Coordenador). */
 export function formadoresAvaliaveisDo(dados: EventoDeUmHorario): ParticipantType[] {
   return dados.formadores.filter((f) => f.avaliavel);
@@ -310,7 +375,7 @@ export function participantesDo(dados: EventoDeUmHorario, me: QuemCria | null, s
   if (ehSemProjetoDoCartao(dados, soSemProjeto)) return me ? [{ id: me.id, nome: me.nome, criador: false }] : [];
   return participantesDaAgenda(
     responsavelDo(dados, me),
-    dados.coordenadorAcompanha === true,
+    acompanhaDoEvento(dados) === true,
     dados.formadores,
     coordenadoresExtrasDo(dados),
   );

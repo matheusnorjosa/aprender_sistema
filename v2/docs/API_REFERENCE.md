@@ -261,6 +261,17 @@ Superintendência por vínculo, solicitação que não é do fluxo SUPER da Supe
 ?gerencia_id=4                   # setor do evento: projeto.gerencia_id ou, no evento sem projeto, gerencia_id (PR A; o mesmo do /gcal/status-summary/); não numérico é ignorado
 ?date_from=2026-01-01            # inicio__date__gte
 ?date_to=2026-12-31              # inicio__date__lte
+?projeto=12                      # o projeto em qualquer das 3 vagas do evento (`services/solicitacao_filtros_lista.py`)
+?municipio=345                   # o município do evento
+?uf=CE                           # a UF do município (duas letras, sem diferença de caixa)
+?tipo_evento=7                   # o tipo do evento
+?formador=21                     # a pessoa está no evento como FORMADOR
+?coordenador=22                  # a pessoa é a coordenadora responsável (FK) ou está como COORD_ACOMPANHA
+?gcal=sim|nao|cancelado|pendente # Google: na agenda (não cancelado) | fora | cancelado na agenda | edição não enviada
+?online=true|false               # só os online | só os presenciais (só minúsculas; `True`, `1` e afins são 400)
+                                 # Os 8 acima (22/12/2026, tela Todos os Eventos): só a ação `list`, só restringem o que o escopo
+                                 # deixa ver. Formato inválido (não inteiro de 1 a 2147483647, UF sem duas letras, valor fora da
+                                 # lista) → 400 `VALIDATION_ERROR` com o parâmetro em `errors`; id que não existe → lista vazia.
 ?q=texto                         # municipio/projeto/tipo_evento/observacoes/usuário
 ?search=texto                    # SearchFilter (usuário, município, observações)
 ?ordering=inicio|fim|id          # campos ordenáveis (aceita prefixo "-"); default -inicio
@@ -387,20 +398,48 @@ A rota é `/api/availability-blocks/` (registrada no router como
 | GET | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Detalhe do bloqueio | IsAuthenticated |
 | PUT/PATCH | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Atualizar bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
 | DELETE | `/api/availability-blocks/{id}/` | ![Stable](https://img.shields.io/badge/-stable-green) | Remover bloqueio (próprio; de terceiro só com delegação) | IsAuthenticated |
+| GET | `/api/availability-blocks/alvos/` | ![Stable](https://img.shields.io/badge/-stable-green) | Quem o usuário pode bloquear além de si, do papel pedido em `?papel=FORMADOR` (padrão) ou `?papel=COORDENADOR` (`[{id, first_name, last_name}]`, sem e-mail; vazio para quem não delega ou para outro valor de `papel`) | IsAuthenticated |
 
 É um `ModelViewSet` completo com `permission_classes = [IsAuthenticated]`
 (`AvailabilityBlockViewSet`, `views_availability.py`). A restrição real é de **dado**, no
 `get_queryset`: privilegiados veem todos; quem tem papel G/C/A vigente em gerência ativa vê
 os bloqueios das pessoas dessa gerência; os demais (inclusive a formadora), só os próprios
 (`AvailabilityBlockViewSet.get_queryset`, `views_availability.py`). Em PUT/PATCH/DELETE o
-queryset de quem não é privilegiado é só o dos próprios bloqueios.
+queryset de quem não é privilegiado é o dos próprios bloqueios mais os dos formadores e coordenadores
+das gerências onde é GERENTE, COORDENADOR ou APOIO vigente (resto: 404). `?usuario_id=N` só estreita a lista
+(nunca alarga o alcance; valor que não é número dá lista vazia). Cada bloqueio traz `usuario_nome`
+(de quem é) e `created_by_nome` (quem criou; `""` no registro antigo), nunca o login.
 
 Delegação: enviar `usuario_id` diferente do próprio no POST exige
-`user_can_delegate_availability_block` e o alvo precisa ser Formador ativo —
+`user_can_delegate_availability_block(usuario, alvo)` e o alvo precisa ser Formador ou Coordenador ativo —
 caso contrário 403/400 (`AvailabilityBlockViewSet.perform_create`, `views_availability.py`).
+Quem pode (decisões do Projeto, 17/12 e 21/12/2026): superusuário, Controle e DAT, para qualquer formador ou
+coordenador; GERENTE, COORDENADOR e APOIO vigentes, só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta
+ativa numa gerência onde têm um desses papéis. Equipe não. Id inexistente, pessoa de outra gerência, quem não tem
+papel-alvo (GERENTE e APOIO puros) e conta desativada dão o mesmo 403 (sem oráculo de existência); editar ou apagar
+o bloqueio deles dá 404. Quem tem dois papéis na mesma gerência (por exemplo COORDENADOR e também FORMADOR) entra no
+alcance de qualquer gerente, coordenadora ou apoio dali, a colega inclusive.
 Editar ou apagar bloqueio de terceiro exige o mesmo gate (`_assert_can_mutate`) e grava
-`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`).
+`AuditLog` `DELEGATE_BLOCK_UPDATE` / `DELEGATE_BLOCK_DELETE` (`perform_update` / `perform_destroy`);
+os três registros levam as mesmas chaves: `delegated: true`, quem fez (`usuario`, `delegate_user_id`) e em nome de quem (`target_user_id`; `target_formador_id` é o nome histórico do criar, mantido como alias, e vale para o coordenador), `block_id`, `inicio` e `fim` (fuso de Fortaleza, mesmo formato), sem o motivo; o de edição traz também `antes` (`inicio` e `fim` anteriores).
+`GET /api/availability-blocks/alvos/?papel=` lista exatamente quem o POST aceita (formadores ou coordenadores ativos e vigentes).
 SSOT: [availability.spec.md](specs/backend/availability.spec.md).
+
+### Deslocamento em nome de outra pessoa (21/12/2026)
+
+`POST /api/deslocamentos/` com `usuario` de outra pessoa, e PUT/PATCH/DELETE do registro dela, exigem
+`user_can_delegate_deslocamento`: superusuário, Controle e DAT para qualquer pessoa; GERENTE, COORDENADOR e APOIO vigentes
+só para quem tem vínculo FORMADOR ou COORDENADOR vigente e conta ativa numa gerência onde têm um desses papéis. Id
+inexistente, outra gerência, vínculo fora de vigência, conta desativada e papel errado dão o mesmo 403.
+`GET /api/deslocamentos/alvos/?papel=formador|coordenador` lista quem o POST aceita (sem o próprio usuário).
+O `AuditLog` `CREATE_DESLOCAMENTO` / `UPDATE_DESLOCAMENTO` / `DELETE_DESLOCAMENTO` leva as mesmas chaves nos três:
+`deslocamento_id`, `usuario_id` (nome histórico) e `target_user_id` (a pessoa do registro; na edição, depois de salvar),
+`origem`, `destino`, `start_date`, `end_date`, `meio_transporte`, `delegated`, `ip_address`, `user_agent` (quem agiu é o
+`usuario` do registro). A edição acrescenta `changed_fields`, `prev_values` e `new_values`; passar o registro a outra
+pessoa entra como `usuario` (o id de antes e o de depois), sozinha ou junto de outro campo. Criar e apagar levam também
+`observacao` (o texto digitado, como sempre foi); a edição o leva só no diff, quando muda. De pessoa só o id: sem nome,
+e-mail, login nem CPF.
+SSOT: [deslocamento.spec.md](specs/backend/deslocamento.spec.md).
 
 ---
 
@@ -914,6 +953,12 @@ projetos: [item A, item B]}`, e deixa de fora os cadastros antigos que juntavam 
 Desde 21/12/2026: `/api/lookup/usuarios/` e `/api/lookup/projetos/` devolvem em ordem de dicionário (sem caixa
 nem acento, desempate pelo id; os combos seguem no começo), e o teto vale depois da ordem: usuários 300 sem busca
 e 50 com busca, projetos 200.
+
+Desde 22/12/2026 (tela "Todos os Eventos"): `/api/lookup/projetos/?incluir_inativos=true` e
+`/api/lookup/usuarios/?incluir_inativos=true` trazem também o projeto inativo (rótulo "… (inativo)") e a pessoa desligada
+("… (desligado)"), para o evento antigo ser achável. Só vale para `manage_admin_registries` e superusuário; para os demais
+é ignorado, sem erro e sem mudar a resposta. Com o parâmetro, o teto de projetos sobe de 200 para 1000. A série
+(`eh_serie`) segue fora do lookup de projetos, ativa ou não. O item é o mesmo de sempre (sem CPF, login, e-mail nem telefone).
 
 ---
 

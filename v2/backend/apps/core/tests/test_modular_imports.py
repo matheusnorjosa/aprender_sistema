@@ -59,17 +59,3 @@ class TestModelsBackwardsCompatibility:
 
         assert GoogleOAuthCredential is not None
         assert GoogleOAuthCredential._meta.db_table == "core_google_oauth_credential"
-
-    def test_all_exports_defined(self) -> None:
-        """Verifica que __all__ esta definido corretamente."""
-        from apps.core import models
-
-        assert hasattr(models, "__all__")
-        exports = models.__all__
-        exports_set = set(exports)
-
-        # Sem nomes duplicados no contrato de export
-        assert len(exports) == len(exports_set)
-
-        # Exports essenciais para retrocompatibilidade
-        assert {"Usuario", "Projeto", "Solicitacao", "Participation", "EquipeGerencia"}.issubset(exports_set)

@@ -57,7 +57,15 @@ jobs:
           # vulnerabilidades sem eles (161 pacotes). O PyJWT saiu da arvore em 2026-11-16 (FER-61,
           # vinha so do simplejwt, sem uso). Precisou ignorar de novo? --ignore-vuln
           # com motivo e data de revisao no comentario.
-          pip-audit -r requirements.txt --format json > pip-audit-report.json
+          #
+          # Ignorado desde 2026-12-22, revisar ate 2027-01-31: GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940),
+          # Pillow 13.0.0, ImageMath: divisao ou modulo inteiro de INT32_MIN por -1 derruba o processo
+          # (gravidade moderada, via TIFF modo I com SampleFormat=2 e BitsPerSample=32). Publicado em
+          # 2026-12-22 e SEM versao corrigida (a 13.0.0 e a mais nova no PyPI; o OSV marca
+          # last_affected 13.0.0). O sistema nao usa ImageMath (grep em v2/backend, scripts e .github:
+          # so a propria biblioteca). Sair daqui assim que o Pillow publicar a correcao: subir o
+          # Pillow nos dois requirements e apagar as duas flags --ignore-vuln (issue de acompanhamento).
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format json > pip-audit-report.json
 
       # O que a IMAGEM DE PRODUCAO instala: Dockerfile.prod copia requirements-prod.txt, e o
       # step acima audita outro arquivo (requirements.txt). As duas listas nao sao iguais (a de
@@ -70,7 +78,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cd v2/backend
-          pip-audit -r requirements-prod.txt --format json > pip-audit-prod-report.json
+          # Mesmo ignore do step acima (GHSA-rr9w-vmjp-9cg9, Pillow ImageMath, sem correcao; revisar ate 2027-01-31).
+          pip-audit -r requirements-prod.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format json > pip-audit-prod-report.json
 
       # !cancelled(): uma falha de pip-audit nao pode esconder o SAST (cada gate reporta por si).
       - name: Run Bandit (SAST)

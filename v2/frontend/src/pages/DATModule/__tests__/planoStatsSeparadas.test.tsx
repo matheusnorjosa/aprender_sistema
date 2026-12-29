@@ -23,7 +23,7 @@ vi.mock('../../../api/datModule', () => ({
         coordenador: null,
         coordenador_nome: null,
         ch_estudo: 10,
-        ch_anual: 20,
+        ch_anual: '4.50', // DecimalField: chega em texto
         observacoes: null,
         formacoes_list: [],
         acompanhamentos_list: [],
@@ -86,6 +86,26 @@ describe('Plano Anual: erro das estatísticas não derruba a lista', () => {
 
       expect(await screen.findByText('Total de planos', {}, { timeout: 15000 })).toBeTruthy();
       expect(screen.queryByText('Planos Ativos')).toBeNull();
+    },
+    20000,
+  );
+
+  test(
+    'mostra as formações com data; "Realizadas" e "CH Total" não aparecem como número nem como "—"',
+    async () => {
+      getPlanoFormacoesStatsMock.mockResolvedValue({ total_planos: 7, total_formacoes: 1786, total_realizadas: 0, ch_total: 0 });
+      render(
+        <MemoryRouter>
+          <PlanoFormacoesPage />
+        </MemoryRouter>,
+      );
+
+      const cartao = (await screen.findByText('Formações com data', {}, { timeout: 15000 })).closest<HTMLElement>('.ant-statistic');
+      expect(cartao).toHaveTextContent('1.786');
+      expect(screen.queryByText('Realizadas')).toBeNull();
+      expect(screen.queryByText('CH Total')).toBeNull();
+      // Carga horária com vírgula, sem casas sobrando.
+      expect(screen.getByText('4,5h')).toBeTruthy();
     },
     20000,
   );

@@ -31,6 +31,7 @@ vi.mock('../../api/availability', () => ({
   getBlocks: vi.fn(),
   createBlock: vi.fn(),
   deleteBlock: vi.fn(),
+  listAlvosBloqueio: vi.fn().mockResolvedValue([]),
   // FiltersBar (dentro da DeslocamentosPage) chama getGerencias; sem este export o
   // mock estoura "No getGerencias export defined" ao renderizar, e o heading intermitente-
   // mente não pinta sob carga do CI (flake que bloqueava PRs alheios). Ver #1691.
@@ -152,7 +153,7 @@ describe('DAT Imports PR-D — remoção de entrypoints legados', () => {
   test('Disponibilidade remove Importar bloqueios e mantém criação/listagem', async () => {
     renderPage(<Disponibilidade />);
 
-    expect(screen.getByRole('heading', { name: /Gerenciar Disponibilidade/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Bloqueios/, level: 2 })).toBeInTheDocument();
     expect(screen.getByText('Criar Bloqueio')).toBeInTheDocument();
     expect(screen.getByText('Meus Bloqueios')).toBeInTheDocument();
     // Controle não é superusuário: o aviso de DAT > Importações não aparece (02/10/2026).

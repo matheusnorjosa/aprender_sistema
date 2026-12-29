@@ -19,14 +19,8 @@ const { cadastroRow, coordRow, updateEtapa } = vi.hoisted(() => ({
   cadastroRow: {
     id: 5,
     plataforma: 'FORMAR',
-    municipio: 1,
     municipio_nome: 'Fortaleza',
-    uf: 'CE',
-    projeto_geral: 2,
     projeto_geral_nome: 'Coleção X',
-    quantidade_alunos: 120,
-    quantidade_professores: 8,
-    quantidade_codigos: 3,
     status_criacao_curso: 'concluido',
     status_chaves: 'pendente',
     status_instrucoes: 'pendente',
@@ -70,10 +64,11 @@ vi.mock('../../../api/datModule', () => ({
 
 import CadastrosPage from '../CadastrosPage';
 import CoordenadoresPage from '../CoordenadoresPage';
+import { listCadastros } from '../../../api/datModule';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const CADASTRO = 'Fortaleza - CE · Coleção X';
+const CADASTRO = 'Fortaleza · Coleção X'; // a lista não manda a UF
 const COORD = 'Ana Maria';
 
 function renderCadastros(): ReturnType<typeof render> {
@@ -120,25 +115,45 @@ function expandida(): ReturnType<typeof within> {
 }
 
 describe('Gestão de Cadastros sem rolagem horizontal (G30)', { timeout: 20000 }, () => {
-  test('a 1280 px: identidade, etapas, link e ações na linha; sem coluna fixa nem largura forçada', async () => {
+  test('a 1280 px: identidade, etapas e ações na linha, sem coluna vazia; sem coluna fixa nem largura forçada', async () => {
     const { container } = renderCadastros();
     const linha = await linhaPelaAcao(`Editar: ${CADASTRO}`);
 
     expect(cabecalhos()).toEqual([
-      'Município - UF',
+      'Município',
       'Coleção',
       'Criação Curso',
       'Chaves',
       'Instruções',
       'Envio',
-      'Link',
       'Ações',
     ]);
     expect(within(linha).getByRole('button', { name: `Excluir: ${CADASTRO}` })).toBeInTheDocument();
     semLarguraForcada(container);
-    // Alunos, Profs. e Códs. só entram na linha de xxl: até lá, na linha expandida.
-    fireEvent.click(within(linha).getByRole('button', { name: `Expandir linha de ${CADASTRO}` }));
-    for (const texto of ['Alunos', 'Profs.', 'Códs', '120']) expect(expandida().getByText(texto)).toBeInTheDocument();
+    // O que o servidor não manda não vira "-" nem "undefined" (Alunos, Profs., Códs, Link e as datas).
+    expect(linha).not.toHaveTextContent(/undefined|-/);
+  });
+
+  test('com UF e ano na resposta, os dois aparecem na linha e no nome das ações', async () => {
+    // A tela pede a lista mais de uma vez ao abrir: troca a resposta e devolve a de antes no fim.
+    const deAntes = vi.mocked(listCadastros).getMockImplementation()!;
+    vi.mocked(listCadastros).mockResolvedValue({
+      results: [{ id: 1, municipio_nome: 'Fortaleza', uf: 'CE', ano: 2026, projeto_geral_nome: 'Coleção X' }],
+      count: 1, next: null, previous: null,
+    });
+    renderCadastros();
+    const linha = await linhaPelaAcao('Editar: Fortaleza - CE · Coleção X · 2026');
+    expect(within(linha).getByText('Fortaleza - CE')).toBeInTheDocument();
+    expect(within(linha).getByText('2026')).toBeInTheDocument();
+    vi.mocked(listCadastros).mockImplementation(deAntes);
+  });
+
+  test('AVALIAR: quantidade que não veio não aparece como 0', async () => {
+    renderCadastros();
+    fireEvent.click(await screen.findByRole('tab', { name: /AVALIAR/ }, { timeout: 15000 }));
+    const etapa = await screen.findByRole('button', { name: 'Recebidos: clique para alterar status' });
+    expect(cabecalhos()).toEqual(['Município', 'Coleção', 'Recebidos', 'Validados', 'Importados', 'Ações']);
+    expect(etapa.closest('td')).toHaveTextContent(/^$/);
   });
 
   test('a 360 px: só o município e o menu de ações; as etapas na linha expandida continuam clicáveis', async () => {
@@ -146,7 +161,7 @@ describe('Gestão de Cadastros sem rolagem horizontal (G30)', { timeout: 20000 }
     const { container } = renderCadastros();
     const linha = await linhaPelaAcao(`Mais ações: ${CADASTRO}`);
 
-    expect(cabecalhos()).toEqual(['Município - UF', 'Ações']);
+    expect(cabecalhos()).toEqual(['Município', 'Ações']);
     semLarguraForcada(container);
 
     fireEvent.click(within(linha).getByRole('button', { name: `Expandir linha de ${CADASTRO}` }));

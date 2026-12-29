@@ -19,7 +19,8 @@
  * Sem rolagem horizontal (G30, padrão responsivo): ResponsiveTable. Sempre na linha o formador e
  * as ações (AcoesLinha; no celular, o menu "Mais ações"); Data Início sobe a partir de sm, Destino
  * e Data Fim de md, Origem de lg e o Meio de transporte e a Observação (texto longo) só de xxl. O
- * que some vai para a linha expandida.
+ * que some vai para a linha expandida. No celular, o período e "origem → destino" vão na célula do nome: só o nome
+ * não diz qual é a viagem.
  */
 
 import { useState, useEffect, useCallback, useRef, ChangeEvent, JSX } from 'react';
@@ -65,6 +66,7 @@ import { mensagemDoErro } from '../AdminDAT/usuario_form_helpers';
 import DatImportsCentralizedBanner from '../../components/DatImportsCentralizedBanner';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
+import type { ErroHttp } from '../../api/config';
 import logger from '../../utils/logger';
 import type { ID } from '../../types';
 
@@ -82,14 +84,49 @@ const MEIOS_TRANSPORTE: { value: MeioTransporte; label: string }[] = [
   { value: 'OUTRO', label: 'Outro' },
 ];
 
+const ID_AJUDA_DO_ALVO = 'deslocamento-alvo-ajuda';
+
+/**
+ * Ajuda dos campos "Formador" e "Coordenador" (os dois partilham o texto por `aria-describedby`), então ela descreve
+ * o ESTADO, não um campo só: em nome de quem o deslocamento vai ficar e, ao criar, qual campo limpar para voltar.
+ * Na edição o campo que traz a pessoa do registro não limpa: sem escolha o servidor mantém a pessoa, e dizer
+ * "sucesso" sem nome enganava.
+ */
+function textoDeAjudaDoAlvo(
+  modo: 'create' | 'edit',
+  escolhida: string | undefined,
+  rotuloDoCampo: string,
+  titularAtual: string,
+  trocou: boolean,
+): string {
+  if (modo === 'create') {
+    return escolhida
+      ? `O deslocamento será em nome de ${escolhida}. Para voltar à sua agenda, limpe o campo ${rotuloDoCampo}.`
+      : 'Escolha um formador ou um coordenador. Deixe em branco para registrar o seu próprio deslocamento.';
+  }
+  return trocou && escolhida
+    ? `Ao salvar, o deslocamento passa para o nome de ${escolhida}.`
+    : `Este deslocamento está em nome de ${titularAtual}. Para passá-lo a outra pessoa, escolha-a em um dos campos.`;
+}
+
 /** Form values type */
 /** Quem a linha representa: nomeia o expandir e as ações ("Editar: deslocamento de Maria em 10/11/2026"). */
 function nomeDoDeslocamento(registro: DeslocamentoRecord): string {
   return `deslocamento de ${registro.usuario_nome} em ${dayjs(registro.start_date).format('DD/MM/YYYY')}`;
 }
 
+/** "10/11/2026" ou, em mais de um dia, "10/11/2026 a 12/11/2026". */
+function periodoDoDeslocamento(registro: DeslocamentoRecord): string {
+  const inicio = dayjs(registro.start_date).format('DD/MM/YYYY');
+  const fim = dayjs(registro.end_date).format('DD/MM/YYYY');
+  return inicio === fim ? inicio : `${inicio} a ${fim}`;
+}
+
 interface FormValuesType {
-  usuario?: ID;
+  /** Formador escolhido no seletor "Formador" (opcional; exclusivo com `coordenador`). */
+  usuario?: ID | undefined;
+  /** Coordenador escolhido no seletor "Coordenador" (opcional; exclusivo com `usuario`). */
+  coordenador?: ID | undefined;
   origem: string;
   destino: string;
   start_date: Dayjs;
@@ -108,15 +145,21 @@ export default function DeslocamentosPage(): JSX.Element {
   const canAccess = caps.canAccessTravel;
   const [tableLoading, setTableLoading] = useState<boolean>(false);
   const [deslocamentos, setDeslocamentos] = useState<DeslocamentoRecord[]>([]);
+  // Falha ao carregar: o motivo e "Tentar de novo" no lugar das linhas, não uma lista vazia.
+  const [erro, setErro] = useState<string | null>(null);
   const [usuarios, setUsuarios] = useState<UsuarioOptionType[]>([]);
-  // P16 (PR 8): quem a pessoa pode pôr no campo "Formador". Vazio = o campo some e ela registra o próprio.
+  // P16 (PR 8): quem a pessoa pode pôr nos campos "Formador" e "Coordenador". Lista vazia = o campo some; sem
+  // nenhuma, ela registra o próprio. Decisão do Projeto, 21/12/2026: o alvo pode ser formador ou coordenador.
   const [alvos, setAlvos] = useState<UsuarioOptionType[]>([]);
+  const [alvosCoordenadores, setAlvosCoordenadores] = useState<UsuarioOptionType[]>([]);
   const [pagination, setPagination] = useState<TablePaginationConfig>({ current: 1, pageSize: 50, total: 0 });
   const [filters, setFilters] = useState<FiltersType>({});
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [currentRecord, setCurrentRecord] = useState<DeslocamentoRecord | null>(null);
   const [form] = Form.useForm<FormValuesType>();
+  const formadorEscolhido = Form.useWatch('usuario', form);
+  const coordenadorEscolhido = Form.useWatch('coordenador', form);
   const acoesCompactas = !Grid.useBreakpoint().sm;
 
   // M09-06 (#1622): guarda de sequência (latest-wins). O debounce reduz mas não
@@ -124,15 +167,20 @@ export default function DeslocamentosPage(): JSX.Element {
   // atual, ele sobrescreveria a tabela com o resultado errado. Espelha o idioma
   // canônico de useAvailabilityPreview.ts (seqRef + AbortController).
   const seqRef = useRef(0);
+  // A última página pedida (a que falhou também): é ela que "Tentar de novo" repete.
+  const paginaPedida = useRef(1);
+  const recarregarRef = useRef<() => void>(() => undefined);
 
   // Load deslocamentos
   const loadDeslocamentos = useCallback(async (page = 1, signal?: AbortSignal): Promise<void> => {
     const seq = ++seqRef.current;
+    paginaPedida.current = page;
     setTableLoading(true);
     try {
       const data = await listDeslocamentos({ ...filters, page }, { signal });
       if (seq !== seqRef.current) return; // resposta obsoleta: um filtro/página mais novo venceu
       setDeslocamentos(data.results || []);
+      setErro(null);
       setPagination({
         current: page,
         pageSize: 50,
@@ -141,19 +189,37 @@ export default function DeslocamentosPage(): JSX.Element {
     } catch (error) {
       if (signal?.aborted) return; // cancelamento no cleanup não é falha
       if (seq !== seqRef.current) return; // erro de request obsoleto: não polui a UI atual
-      message.error((error as Error).message);
+      // A página deixou de existir (ex.: o último item dela foi excluído): volta uma.
+      if ((error as ErroHttp).status === 404 && page > 1) {
+        paginaPedida.current = page - 1;
+        recarregarRef.current();
+        return;
+      }
+      setErro((error as Error).message || 'Tente de novo em instantes.');
     } finally {
       if (seq === seqRef.current) setTableLoading(false);
     }
   }, [filters]);
 
+  // Recarga depois de criar, editar ou excluir: sempre com os filtros e a página de AGORA. A função da época do
+  // clique ainda enxergava os filtros de antes (a lista do filtro novo era trocada pela do filtro velho).
+  recarregarRef.current = (): void => {
+    void loadDeslocamentos(paginaPedida.current);
+  };
+
   // Load formadores do setor do usuário logado (filtro) e quem ele pode registrar (formulário)
   const loadFormadores = useCallback(async (): Promise<void> => {
-    const [doSetor, delegaveis] = await Promise.allSettled([listFormadoresDoSetor(), listAlvosDeslocamento()]);
+    const [doSetor, delegaveis, coordenadores] = await Promise.allSettled([
+      listFormadoresDoSetor(),
+      listAlvosDeslocamento(),
+      listAlvosDeslocamento('coordenador'),
+    ]);
     if (doSetor.status === 'fulfilled') setUsuarios(doSetor.value);
     else logger.error('Erro ao carregar formadores:', doSetor.reason);
     if (delegaveis.status === 'fulfilled') setAlvos(delegaveis.value);
     else logger.error('Erro ao carregar formadores do deslocamento:', delegaveis.reason);
+    if (coordenadores.status === 'fulfilled') setAlvosCoordenadores(coordenadores.value);
+    else logger.error('Erro ao carregar coordenadores do deslocamento:', coordenadores.reason);
   }, []);
 
   // Opções de formador carregam UMA vez (não dependem dos filtros).
@@ -218,8 +284,12 @@ export default function DeslocamentosPage(): JSX.Element {
   const handleEdit = (record: DeslocamentoRecord): void => {
     setModalMode('edit');
     setCurrentRecord(record);
+    // A pessoa do registro vai no seletor do papel dela: Coordenador só se ela não é formadora alvo (o resto fica como antes).
+    const titularEhCoordenador =
+      alvosCoordenadores.some((u) => u.id === record.usuario) && !alvos.some((u) => u.id === record.usuario);
     form.setFieldsValue({
-      usuario: record.usuario,
+      usuario: titularEhCoordenador ? undefined : record.usuario,
+      coordenador: titularEhCoordenador ? record.usuario : undefined,
       origem: record.origem,
       destino: record.destino,
       start_date: dayjs(record.start_date),
@@ -235,9 +305,12 @@ export default function DeslocamentosPage(): JSX.Element {
     try {
       const values = await form.validateFields();
 
-      // Format data. Sem `usuario` (campo vazio ou oculto), o backend grava para quem está logado.
+      // Format data. Sem pessoa escolhida (campos vazios ou ocultos), o backend grava para quem está logado.
+      const alvoId = values.usuario ?? values.coordenador;
+      const alvo = [...alvos, ...alvosCoordenadores].find((u) => u.id === alvoId);
+      const deQuem = alvo ? ` de ${alvo.first_name} ${alvo.last_name}`.trimEnd() : '';
       const data = {
-        ...(values.usuario !== undefined ? { usuario: values.usuario } : {}),
+        ...(alvoId !== undefined ? { usuario: alvoId } : {}),
         origem: values.origem,
         destino: values.destino,
         start_date: values.start_date.format('YYYY-MM-DD'),
@@ -248,15 +321,15 @@ export default function DeslocamentosPage(): JSX.Element {
 
       if (modalMode === 'create') {
         await createDeslocamento(data);
-        message.success('Deslocamento criado com sucesso!');
+        message.success(`Deslocamento${deQuem} criado com sucesso!`);
       } else {
         await updateDeslocamento(currentRecord!.id, data);
-        message.success('Deslocamento atualizado com sucesso!');
+        message.success(`Deslocamento${deQuem} atualizado com sucesso!`);
       }
 
       setModalVisible(false);
       form.resetFields();
-      void loadDeslocamentos(pagination.current);
+      recarregarRef.current();
     } catch (error) {
       // Campo vazio no formulário: o antd já marca o campo; não há resposta do servidor.
       if ((error as { errorFields?: unknown }).errorFields) return;
@@ -283,7 +356,7 @@ export default function DeslocamentosPage(): JSX.Element {
     try {
       await deleteDeslocamento(id);
       message.success('Deslocamento excluído.');
-      void loadDeslocamentos(pagination.current);
+      recarregarRef.current();
     } catch (error) {
       message.error(mensagemDoErro(error) || 'Não foi possível excluir o deslocamento.');
     }
@@ -295,6 +368,18 @@ export default function DeslocamentosPage(): JSX.Element {
       title: 'Formador',
       dataIndex: 'usuario_nome',
       key: 'usuario_nome',
+      render: (_, record) =>
+        acoesCompactas ? (
+          <>
+            {record.usuario_nome}
+            <br />
+            <Text type="secondary">{periodoDoDeslocamento(record)}</Text>
+            <br />
+            <Text className="break-words">{`${record.origem} → ${record.destino}`}</Text>
+          </>
+        ) : (
+          record.usuario_nome
+        ),
     },
     {
       title: 'Origem',
@@ -366,11 +451,25 @@ export default function DeslocamentosPage(): JSX.Element {
     },
   ];
 
-  // Opções do campo "Formador": os alvos; na edição, também o dono do registro (para mostrar o nome).
+  // Opções do campo "Formador": os alvos; na edição, também a pessoa do registro (para mostrar o nome), a não ser
+  // que ele seja um coordenador alvo (esse aparece no campo "Coordenador").
   const opcoesFormador: UsuarioOptionType[] =
-    currentRecord && !alvos.some((u) => u.id === currentRecord.usuario)
+    currentRecord &&
+    !alvos.some((u) => u.id === currentRecord.usuario) &&
+    !alvosCoordenadores.some((u) => u.id === currentRecord.usuario)
       ? [...alvos, { id: currentRecord.usuario, first_name: currentRecord.usuario_nome, last_name: '' }]
       : alvos;
+
+  const haAlvos = alvos.length > 0 || alvosCoordenadores.length > 0;
+  const idDaEscolha = formadorEscolhido ?? coordenadorEscolhido;
+  const pessoaEscolhida = [...opcoesFormador, ...alvosCoordenadores].find((u) => u.id === idDaEscolha);
+  const textoDeAjuda = textoDeAjudaDoAlvo(
+    modalMode,
+    pessoaEscolhida ? `${pessoaEscolhida.first_name} ${pessoaEscolhida.last_name}`.trim() : undefined,
+    formadorEscolhido !== undefined ? 'Formador' : 'Coordenador',
+    currentRecord?.usuario_nome ?? '',
+    idDaEscolha !== undefined && idDaEscolha !== currentRecord?.usuario,
+  );
 
   // Permission check
   if (pageLoading) {
@@ -465,6 +564,8 @@ export default function DeslocamentosPage(): JSX.Element {
           pagination={pagination}
           onChange={handleTableChange}
           nomeDaLinha={nomeDoDeslocamento}
+          erro={erro}
+          onTentarDeNovo={() => recarregarRef.current()}
         />
       </Card>
 
@@ -482,25 +583,58 @@ export default function DeslocamentosPage(): JSX.Element {
         width={600}
       >
         <Form form={form} layout="vertical" autoComplete="off" className="mt-4">
-          {alvos.length > 0 && (
-            <Form.Item
-              name="usuario"
-              label="Formador"
-              extra="Deixe em branco para registrar o seu próprio deslocamento."
-            >
-              <Select
-                placeholder="Você"
-                allowClear
-                showSearch
-                optionFilterProp="children"
-              >
-                {opcoesFormador.map((u) => (
-                  <Select.Option key={u.id} value={u.id}>
-                    {u.first_name} {u.last_name}
-                  </Select.Option>
-                ))}
-              </Select>
-            </Form.Item>
+          {haAlvos && (
+            <Text type="secondary" id={ID_AJUDA_DO_ALVO} style={{ display: 'block', marginBottom: 8 }}>
+              {textoDeAjuda}
+            </Text>
+          )}
+          {haAlvos && (
+            <Row gutter={16}>
+              {alvos.length > 0 && (
+                <Col xs={24} sm={12}>
+                  <Form.Item name="usuario" label="Formador">
+                    <Select
+                      aria-describedby={ID_AJUDA_DO_ALVO}
+                      placeholder="Você"
+                      allowClear={modalMode === 'create'}
+                      showSearch
+                      optionFilterProp="children"
+                      onChange={(valor?: ID) => {
+                        if (valor !== undefined) form.setFieldValue('coordenador', undefined);
+                      }}
+                    >
+                      {opcoesFormador.map((u) => (
+                        <Select.Option key={u.id} value={u.id}>
+                          {u.first_name} {u.last_name}
+                        </Select.Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              )}
+              {alvosCoordenadores.length > 0 && (
+                <Col xs={24} sm={12}>
+                  <Form.Item name="coordenador" label="Coordenador">
+                    <Select
+                      aria-describedby={ID_AJUDA_DO_ALVO}
+                      placeholder="Você"
+                      allowClear={modalMode === 'create'}
+                      showSearch
+                      optionFilterProp="children"
+                      onChange={(valor?: ID) => {
+                        if (valor !== undefined) form.setFieldValue('usuario', undefined);
+                      }}
+                    >
+                      {alvosCoordenadores.map((u) => (
+                        <Select.Option key={u.id} value={u.id}>
+                          {u.first_name} {u.last_name}
+                        </Select.Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              )}
+            </Row>
           )}
 
           <Row gutter={16}>

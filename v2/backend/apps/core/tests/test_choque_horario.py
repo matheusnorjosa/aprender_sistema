@@ -107,7 +107,7 @@ def _codigos(resultado):
 
 def _enforce(avaliado, **kwargs):
     with transaction.atomic():
-        return enforce_solicitacao_availability(avaliado, action="create", **kwargs)
+        return enforce_solicitacao_availability(avaliado, action="create", usuario=avaliado.usuario, **kwargs)
 
 
 class TestPresencialMesmaCidade:

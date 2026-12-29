@@ -27,6 +27,7 @@ import { LockOutlined } from '@ant-design/icons';
 
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../visual';
+import { QUEM_LE_O_RESERVADO } from '../quemVe';
 import { coordenadoresDoMunicipio, nomeDoMunicipio, sugeridaAgora, type Retorno } from './componentes/corEAlerta';
 import {
   AbaConfidencial,
@@ -420,7 +421,7 @@ function AvisoReservado(): JSX.Element {
         15 min ao final, só com o articulador, <strong>sem o coordenador</strong>. Registro no mesmo dia.
       </p>
       <p className="m-0 mt-2 text-sm" style={{ color: tons.neutro.texto }}>
-        Visível só para a gestora de referência, a SPE e a Líder do NFP. Nunca aparece para o coordenador.
+        Visível só para {QUEM_LE_O_RESERVADO}. Nunca aparece para o coordenador.
       </p>
     </section>
   );

@@ -124,7 +124,9 @@ describe('Meus Eventos: reprovada por decisão de pessoa', () => {
     const botao = await screen.findByRole('button', { name: 'Corrigir e reenviar: 10/05/2026 · Crato' });
     fireEvent.click(botao);
 
-    expect(navegarMock).toHaveBeenCalledWith('/solicitacoes/31/editar');
+    expect(navegarMock).toHaveBeenCalledWith('/solicitacoes/31/editar', {
+      state: { voltarPara: '/solicitacoes/meus-eventos' },
+    });
     expect(screen.queryByRole('button', { name: /^Editar:/ })).not.toBeInTheDocument();
   });
 

@@ -1,7 +1,7 @@
 ---
 title: Integração Google Calendar + Meet
 status: canonical
-last_verified: 2026-12-17
+last_verified: 2026-12-22
 verified_at_commit: 0d27ed3e392c16ce5f4c3f4276afd4922f4ecf7c
 sources_of_truth:
   - v2/backend/apps/core/services/gcal_client_factory.py
@@ -25,6 +25,9 @@ sources_of_truth:
   - v2/backend/apps/core/views_solicitacao.py
   - v2/backend/apps/core/views_oauth.py
   - v2/backend/apps/core/views_gcal/summary.py
+  - v2/backend/apps/core/views_gcal/helpers.py
+  - v2/backend/apps/core/views_gcal/detail.py
+  - v2/backend/apps/core/views_gcal/insights.py
   - v2/backend/apps/core/views_gcal/batch.py
   - v2/backend/apps/core/urls.py
   - v2/backend/apps/core/models/integracao.py
@@ -183,6 +186,24 @@ Beat automático: `preview_then_apply_gcal`, chave `gcal-sync-every-5-minutes`, 
 Beat sempre ativo: `probe_google_credentials`, chave `daily-google-credentials-probe`, `crontab(hour=5, minute=0)`, no schedule fixo de [`config/celery.py`](../../../backend/config/celery.py) — não depende de `FEATURE_AUTO_APPLY_ENABLED` (#2039).
 
 Beat sempre registrado: `copiar_mudancas_do_google`, chave `gcal-copia-google`, `schedule=600.0`, `expires=540`, em [`config/settings.py`](../../../backend/config/settings.py) — não depende de `FEATURE_AUTO_APPLY_ENABLED`; quem liga é `GCalCopiaCursor.ativo` (desligada, devolve `SKIPPED` sem montar o cliente).
+
+### Telas do Google para pessoas e a virada de ano (PR 4 de 7, desligada)
+
+Com a virada de ano ligada (`VIRADA_DE_ANO_ATIVA` e o campo `ativo` do `Config`; hoje **desligada**, e desligada o sistema
+responde **igual** ao de antes, com as mesmas consultas SQL), as telas, listas, exportações e painéis do Google **para
+pessoas** mostram só os eventos que a pessoa vê pelo ano (`q_visivel_solicitacao`, em
+[virada-de-ano.spec](./virada-de-ano.spec.md)). O superusuário e o DAT veem todos os anos; o **Controle e os demais veem só o
+corrente**. O Controle não vê o histórico, nem por liberação (decisão de Matheus, 22/12/2026). O filtro entra **uma vez** nos
+helpers compartilhados, e a guarda estrutural os reconhece como escopo vivo:
+
+- `_filter_events_queryset` (`views_gcal/helpers.py`): lista de eventos (`/gcal/dashboard/events/`), exportação CSV e JSON,
+  taxa de sucesso, top de municípios e projetos e alertas. O `start` e o `end` livres não alcançam o histórico escondido.
+- `_apply_common_filters`: resumo por status (`/gcal/status-summary/`) e lista (`/gcal/list/`).
+- Direto na consulta: o detalhe por id (`/gcal/dashboard/events/{id}/detail/`: o evento escondido dá o mesmo 404 do id que não
+  existe), a deriva do payload (`/gcal/drift/`) e as métricas de publicação (`/gcal/dashboard/metrics/`, com os erros recentes).
+- **Não mudam** (leem todos os anos): sincronização, payload, cópia Google para o sistema, `conferir_agenda`, as tarefas do
+  Celery e toda escrita no Google (publicar, reaplicar, ressincronizar, cancelar). Os **lotes** do Google (`views_gcal/batch.py`:
+  publicar, reaplicar e ressincronizar por lista de ids) já passam pelo filtro desde o PR 2, junto da recusa de escrita em histórico.
 
 ## Cópia Google → sistema (copia sozinho)
 

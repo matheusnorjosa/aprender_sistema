@@ -15,6 +15,7 @@ import { BotoesExportar } from './componentes/c2/BotoesExportar';
 import { dataDoUltimoRecalculo, NOME_DO_ALERTA, situacaoDoAlerta } from './componentes/c2/contas';
 import { CLASSE_CAMPO, CLASSE_ROTULO, COR_ESTRATO, formatarDia } from './componentes/estilos';
 import { baixarCsv } from './exportar';
+import { vindoDe } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -58,10 +59,11 @@ export default function AlertasIca(): JSX.Element {
       <Title level={1} id="integra-titulo-tela" style={{ fontSize: 26, marginBottom: 8 }}>
         Alertas
       </Title>
+      {/* Decisão 83: no sistema e por e-mail institucional. */}
       <p className="mb-4 rounded border-l-4 border-primary-dark bg-[#EEF5F3] p-3">
         <strong>Nada é enviado.</strong> No protótipo, os alertas só aparecem nesta tela. Na versão real, cada um iria
-        no sistema e por e-mail institucional para as pessoas escritas em cada alerta (decisão 83; o e-mail depende da
-        TI da empresa). Eles mudam sozinhos quando a carteira ou os pesos mudam nesta demonstração.
+        no sistema e por e-mail institucional para as pessoas escritas em cada alerta (o e-mail depende da TI da
+        empresa). Eles mudam sozinhos quando a carteira ou os pesos mudam nesta demonstração.
       </p>
 
       <Title level={2} id="alertas-resumo" style={{ fontSize: 20 }}>
@@ -74,9 +76,10 @@ export default function AlertasIca(): JSX.Element {
           </li>
         ))}
       </ul>
+      {/* Decisão 69: a cada recálculo, e não só na entrada da faixa. */}
       <p className="mb-4 text-sm">
-        &ldquo;{NOME_DO_ALERTA.sobrecarga}&rdquo; sai a cada recálculo enquanto o ICA estiver em 130 ou mais, e não
-        só quando ele chega lá (decisão 69), para a SPE, a gestora pedagógica dele e a Líder do NFP. Quem está em Sobrecarga
+        &ldquo;{NOME_DO_ALERTA.sobrecarga}&rdquo; é gerado a cada recálculo enquanto o ICA estiver em 130 ou mais, e não
+        só quando ele chega lá, para a SPE, a gestora pedagógica dele e a Líder do NFP. Quem está em Sobrecarga
         não recebe também o &ldquo;{NOME_DO_ALERTA.fora_da_meta}&rdquo;, que fica para quem está abaixo de{' '}
         {META_ICA.minimo}.
       </p>
@@ -135,7 +138,7 @@ export default function AlertasIca(): JSX.Element {
               </dl>
               {a.coordenadorId !== null && (
                 <p className="mb-0 mt-2 text-sm print:hidden">
-                  <Link to={`/integra/ica/coordenador/${a.coordenadorId}`}>
+                  <Link to={`/integra/ica/coordenador/${a.coordenadorId}`} state={vindoDe('alertas')}>
                     Ver a ficha de {base.coordenadores.find((c) => c.id === a.coordenadorId)?.nome ?? 'quem recebeu o alerta'}
                   </Link>
                 </p>

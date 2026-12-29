@@ -93,13 +93,6 @@ class DATCoordenadorModelTests(TestCase):
         self.assertTrue(coord.ativo)
         self.assertEqual(str(coord), "João Silva (DAT)")
 
-    def test_coordenador_properties(self):
-        """DATCoordenador properties should return correct values."""
-        coord = DATCoordenador.objects.create(nome="Maria Santos", area="Tecnologia", created_by=self.user)
-        # Initially no relations
-        self.assertEqual(coord.total_municipios, 0)
-        self.assertEqual(coord.total_projetos, 0)
-
 
 class DATAcaoModelTests(TestCase):
     """Tests for DATAcao model."""
@@ -664,6 +657,31 @@ class DATCompraAPITests(DATModuleAPITestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("kpis", response.data)
+
+    def test_dashboard_soma_tipo_de_compra_nulo_e_vazio_numa_linha_so(self):
+        """Compra sem tipo pode estar gravada como nulo ou como texto vazio: na tela é um "Não informado" só."""
+        for tipo, quantidade in ((None, 10), ("", 5), ("primeira", 12)):
+            DATCompra.objects.create(
+                municipio=self.municipio,
+                projeto=self.projeto,
+                quantidade=quantidade,
+                data_compra=date(2026, 1, 5),
+                ano_uso=2026,
+                tipo_compra=tipo,
+                created_by=self.dat_user,
+            )
+        self.client.force_authenticate(user=self.diretoria_user)
+
+        response = self.client.get(reverse("core:dat-compra-material-dashboard"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["por_tipo_compra"],
+            [
+                {"tipo_compra": "Não informado", "quantidade": 15},
+                {"tipo_compra": "Primeira compra", "quantidade": 12},
+            ],
+        )
 
     def test_dashboard_action_forbidden_for_regular_user(self):
         """Regular user should not access compras dashboard action."""

@@ -2,7 +2,7 @@
  * EditSolicitacaoPage — evento sem projeto (17/12/2026) que já está no Google Agenda (11/12/2026): as duas juntas.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -37,6 +37,7 @@ vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => null 
 
 import { ComAcesso } from '../../../test/comAcesso';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 import type { Solicitacao } from '../../../types';
 
 function publicado(extra: Partial<Solicitacao> = {}): Solicitacao {
@@ -81,13 +82,13 @@ function publicado(extra: Partial<Solicitacao> = {}): Solicitacao {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <ComAcesso policies={['create_solicitation_without_project']}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
       </ComAcesso>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

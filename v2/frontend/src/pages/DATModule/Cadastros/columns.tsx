@@ -4,19 +4,20 @@
  *
  * Sem rolagem horizontal (G30, padrão responsivo): colunas do ResponsiveTable. Sempre na linha o
  * município (identidade) e as ações (AcoesLinha; no celular, o menu "Mais ações"); a Coleção sobe
- * a partir de sm, as etapas de md, o link de lg e as contagens (FORMAR) e o Progresso (AVALIAR) só
- * de xxl. O que some vai para a linha expandida, onde as etapas continuam clicáveis.
+ * a partir de sm, as etapas de md e o Progresso (AVALIAR) só de xxl. O que some vai para a linha
+ * expandida, onde as etapas continuam clicáveis. Alunos, Profs., Códs e Link saíram: o cadastro não
+ * tem esses campos, e as colunas ficavam sempre em "-".
  */
 
-import { Space, Tag, Typography, Tooltip, Button, Steps } from 'antd';
+import { Space, Tag, Typography, Tooltip, Steps } from 'antd';
 import {
   EditOutlined,
   DeleteOutlined,
-  LinkOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import { AcoesLinha, larguraAcoesLinha } from '../../../components/AcoesLinha';
+import { numero } from '../../../utils/formato';
 import { PLATAFORMAS } from './constants';
 import { renderStatusIcon, getStepStatus, getCurrentStep } from './helpers';
 import type { CadastroRecord } from './types';
@@ -32,9 +33,13 @@ export interface ColumnHandlers {
   onDelete: (record: CadastroRecord) => void;
 }
 
+function municipioComUf(record: CadastroRecord): string {
+  return record.uf ? `${record.municipio_nome} - ${record.uf}` : record.municipio_nome;
+}
+
 /** Quem a linha representa: nomeia o expandir e as ações ("Editar: Fortaleza - CE · Coleção X"). */
 export function nomeDoCadastro(record: CadastroRecord): string {
-  return `${record.municipio_nome} - ${record.uf} · ${record.projeto_geral_nome}`;
+  return `${municipioComUf(record)} · ${record.projeto_geral_nome}${record.ano ? ` · ${record.ano}` : ''}`;
 }
 
 /** A coleção pode ter nome longo: a tag quebra linha em vez de passar da célula. */
@@ -76,12 +81,15 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
   const { onQuickStatusUpdate } = handlers;
   return [
     {
-      title: 'Município - UF',
-      key: 'municipio_uf',
+      title: 'Município',
+      key: 'municipio',
       render: (_, record) => (
-        <Text strong>
-          {record.municipio_nome} - {record.uf}
-        </Text>
+        <>
+          <Text strong>
+            {municipioComUf(record)}
+          </Text>
+          {record.ano && <Text type="secondary" className="block">{record.ano}</Text>}
+        </>
       ),
     },
     {
@@ -90,33 +98,6 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
       key: 'projeto',
       responsive: VISIVEL_A_PARTIR.sm,
       render: (nome: string) => <Tag color="blue" style={TAG_QUEBRA}>{nome}</Tag>,
-    },
-    {
-      title: 'Alunos',
-      dataIndex: 'quantidade_alunos',
-      key: 'alunos',
-      responsive: VISIVEL_A_PARTIR.xxl,
-      width: 80,
-      align: 'right',
-      render: (val: number | undefined) => val?.toLocaleString('pt-BR') || '-',
-    },
-    {
-      title: 'Profs.',
-      dataIndex: 'quantidade_professores',
-      key: 'professores',
-      responsive: VISIVEL_A_PARTIR.xxl,
-      width: 80,
-      align: 'right',
-      render: (val: number | undefined) => val?.toLocaleString('pt-BR') || '-',
-    },
-    {
-      title: 'Códs',
-      dataIndex: 'quantidade_codigos',
-      key: 'codigos',
-      responsive: VISIVEL_A_PARTIR.xxl,
-      width: 70,
-      align: 'center',
-      render: (val: number | undefined) => (val ? <Tag>{val}</Tag> : '-'),
     },
     {
       title: 'Criação Curso',
@@ -146,11 +127,9 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
             }}
           >
             {renderStatusIcon(record.status_criacao_curso)}
-            <div className="text-[10px] text-gray-400">
-              {record.data_criacao_curso
-                ? dayjs(record.data_criacao_curso).format('DD/MM')
-                : '-'}
-            </div>
+            {record.data_criacao_curso && (
+              <div className="text-xs text-gray-600">{dayjs(record.data_criacao_curso).format('DD/MM')}</div>
+            )}
           </div>
         </Tooltip>
         );
@@ -184,9 +163,9 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
             }}
           >
             {renderStatusIcon(record.status_chaves)}
-            <div className="text-[10px] text-gray-400">
-              {record.data_chaves ? dayjs(record.data_chaves).format('DD/MM') : '-'}
-            </div>
+            {record.data_chaves && (
+              <div className="text-xs text-gray-600">{dayjs(record.data_chaves).format('DD/MM')}</div>
+            )}
           </div>
         </Tooltip>
         );
@@ -220,9 +199,9 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
             }}
           >
             {renderStatusIcon(record.status_instrucoes)}
-            <div className="text-[10px] text-gray-400">
-              {record.data_instrucoes ? dayjs(record.data_instrucoes).format('DD/MM') : '-'}
-            </div>
+            {record.data_instrucoes && (
+              <div className="text-xs text-gray-600">{dayjs(record.data_instrucoes).format('DD/MM')}</div>
+            )}
           </div>
         </Tooltip>
         );
@@ -256,35 +235,13 @@ export function getColumnsFormar(handlers: ColumnHandlers, acoesCompactas = fals
             }}
           >
             {renderStatusIcon(record.status_envio)}
-            <div className="text-[10px] text-gray-400">
-              {record.data_envio ? dayjs(record.data_envio).format('DD/MM') : '-'}
-            </div>
+            {record.data_envio && (
+              <div className="text-xs text-gray-600">{dayjs(record.data_envio).format('DD/MM')}</div>
+            )}
           </div>
         </Tooltip>
         );
       },
-    },
-    {
-      title: 'Link',
-      key: 'link',
-      responsive: VISIVEL_A_PARTIR.lg,
-      width: 60,
-      align: 'center',
-      render: (_, record) =>
-        record.link_planilha ? (
-          <Tooltip title="Abrir planilha">
-            <Button
-              type="link"
-              size="small"
-              icon={<LinkOutlined />}
-              href={record.link_planilha}
-              target="_blank"
-              aria-label="Abrir planilha externa"
-            />
-          </Tooltip>
-        ) : (
-          '-'
-        ),
     },
     colunaAcoes(handlers, acoesCompactas),
   ];
@@ -299,12 +256,15 @@ export function getColumnsAvaliar(handlers: ColumnHandlers, acoesCompactas = fal
   const { onQuickStatusUpdate } = handlers;
   return [
     {
-      title: 'Município - UF',
-      key: 'municipio_uf',
+      title: 'Município',
+      key: 'municipio',
       render: (_, record) => (
-        <Text strong>
-          {record.municipio_nome} - {record.uf}
-        </Text>
+        <>
+          <Text strong>
+            {municipioComUf(record)}
+          </Text>
+          {record.ano && <Text type="secondary" className="block">{record.ano}</Text>}
+        </>
       ),
     },
     {
@@ -344,7 +304,7 @@ export function getColumnsAvaliar(handlers: ColumnHandlers, acoesCompactas = fal
               {renderStatusIcon(record.status_recebidos)}
             </div>
           </Tooltip>
-          <Text type="secondary">{record.quantidade_recebidos || 0}</Text>
+          {record.quantidade_recebidos != null && <Text type="secondary">{numero(record.quantidade_recebidos)}</Text>}
         </Space>
         );
       },
@@ -379,7 +339,7 @@ export function getColumnsAvaliar(handlers: ColumnHandlers, acoesCompactas = fal
               {renderStatusIcon(record.status_validados)}
             </div>
           </Tooltip>
-          <Text type="secondary">{record.quantidade_validados || 0}</Text>
+          {record.quantidade_validados != null && <Text type="secondary">{numero(record.quantidade_validados)}</Text>}
         </Space>
         );
       },
@@ -414,7 +374,7 @@ export function getColumnsAvaliar(handlers: ColumnHandlers, acoesCompactas = fal
               {renderStatusIcon(record.status_importados)}
             </div>
           </Tooltip>
-          <Text type="secondary">{record.quantidade_importados || 0}</Text>
+          {record.quantidade_importados != null && <Text type="secondary">{numero(record.quantidade_importados)}</Text>}
         </Space>
         );
       },
@@ -439,28 +399,6 @@ export function getColumnsAvaliar(handlers: ColumnHandlers, acoesCompactas = fal
           />
         );
       },
-    },
-    {
-      title: 'Link',
-      key: 'link',
-      responsive: VISIVEL_A_PARTIR.lg,
-      width: 60,
-      align: 'center',
-      render: (_, record) =>
-        record.link_plataforma ? (
-          <Tooltip title="Abrir plataforma">
-            <Button
-              type="link"
-              size="small"
-              icon={<LinkOutlined />}
-              href={record.link_plataforma}
-              target="_blank"
-              aria-label="Abrir plataforma externa"
-            />
-          </Tooltip>
-        ) : (
-          '-'
-        ),
     },
     colunaAcoes(handlers, acoesCompactas),
   ];

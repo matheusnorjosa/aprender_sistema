@@ -17,7 +17,7 @@ import { Link } from 'react-router';
 import { Grid, Modal } from 'antd';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../../../components/ResponsiveTable';
-import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../../ica/componentes/estilos';
+import { CLASSE_CAMPO, CLASSE_ROTULO, formatarPrazo } from '../../ica/componentes/estilos';
 import { VISUAL_SEMAFORO } from '../../visual';
 import type { MunicipioSemaforo } from '../dados';
 import { horaDoPrazo, type LinhaTarefa } from '../listaDeTarefas';
@@ -26,8 +26,9 @@ import { daReferencia } from '../rede';
 import { respostaPorCor } from '../regras';
 import { useSemaforoDemo, type Resultado } from '../SemaforoDemoContext';
 import { useEstadoDaFicha } from '../voltarDaFicha';
+import { useAosPoucos } from './aosPoucos';
 import { nomeDoMunicipio } from './corEAlerta';
-import { BotaoSecundario, LinkBotao, PilulaCor, SeloPrazo } from './PecasDoDesenho';
+import { BotaoMostrarMais, BotaoSecundario, LinkBotao, PilulaCor, SeloPrazo } from './PecasDoDesenho';
 
 /**
  * O nome sem partir no hífen ("Candeias-" e "BA" em duas linhas; T3-09): o "-UF" não quebra, e a quebra fica entre as
@@ -64,6 +65,7 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
   const { dados, parametros, registrarEnvio } = useSemaforoDemo();
   const hoje = dados.data_referencia;
   const telas = Grid.useBreakpoint();
+  const { visiveis, lista, mostrarMais } = useAosPoucos<LinhaTarefa, HTMLUListElement>(linhas);
   // L5 e D5: o nome leva à Ficha para quem pode abri-la. No desenho, o link (L6) vem em semi-negrito; com classe, o
   // link perde o verde e o sublinhado de `.integra a:not([class])`, e os dois vêm de `sem-link` e `underline`.
   const nome = (m: MunicipioSemaforo): ReactNode =>
@@ -77,8 +79,20 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
   // T3-05: o prazo com hora (o de 48 h, no motor do PR F) vem com ela, como no desenho ("hoje 17h").
   const prazo = (l: LinhaTarefa): string => {
     if (l.prazo === null) return '—';
-    const dia = l.prazo.slice(0, 10) === hoje ? 'hoje' : formatarDia(l.prazo).slice(0, 5);
+    const dia = l.prazo.slice(0, 10) === hoje ? 'hoje' : formatarPrazo(l.prazo, hoje);
     return `${dia}${horaDoPrazo(l.prazo)}`;
+  };
+  const prazoNaColuna = (l: LinhaTarefa): ReactNode => {
+    const [diaMes, ano] = prazo(l).split(/(?<=\/\d\d\/)/);
+    return ano === undefined ? (
+      diaMes
+    ) : (
+      <>
+        {diaMes}
+        <wbr />
+        {ano}
+      </>
+    );
   };
   const temAcao = COM_ACAO.includes(perfil.chave);
 
@@ -164,37 +178,40 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     if (linhas.length === 0) return <p className="m-0">{vazio}</p>;
     const rotulo = 'font-semibold';
     return (
-      <ul aria-label={titulo} className="m-0 list-none space-y-2 p-0">
-        {linhas.map((l) => {
-          const daLinha = temAcao ? acao(l) : null;
-          return (
-            <li key={l.chave} className="rounded-[10px] border border-solid bg-white p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
-              <p className="m-0 font-semibold">{nome(l.municipio)}</p>
-              <dl className="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-                <dt className={rotulo}>Cor</dt>
-                <dd className="m-0">
-                  <PilulaCor cor={l.cor} />
-                </dd>
-                <dt className={rotulo}>Tarefa</dt>
-                <dd className="m-0">{l.tarefa}</dd>
-                <dt className={rotulo}>Prazo</dt>
-                <dd className="m-0 tabular-nums">{prazo(l)}</dd>
-                <dt className={rotulo}>Situação</dt>
-                <dd className="m-0">
-                  <SeloPrazo situacao={l.situacao} />
-                </dd>
-                {comEvidencia && (
-                  <>
-                    <dt className={rotulo}>Evidência que conclui</dt>
-                    <dd className="m-0">{l.evidencia}</dd>
-                  </>
-                )}
-              </dl>
-              {daLinha && <div className="mt-2">{daLinha}</div>}
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        <ul ref={lista} aria-label={titulo} className="m-0 list-none space-y-2 p-0">
+          {visiveis.map((l) => {
+            const daLinha = temAcao ? acao(l) : null;
+            return (
+              <li key={l.chave} className="rounded-[10px] border border-solid bg-white p-3" style={{ borderColor: VISUAL_SEMAFORO.borda }}>
+                <p className="m-0 font-semibold">{nome(l.municipio)}</p>
+                <dl className="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+                  <dt className={rotulo}>Cor</dt>
+                  <dd className="m-0">
+                    <PilulaCor cor={l.cor} />
+                  </dd>
+                  <dt className={rotulo}>Tarefa</dt>
+                  <dd className="m-0">{l.tarefa}</dd>
+                  <dt className={rotulo}>Prazo</dt>
+                  <dd className="m-0 tabular-nums">{prazo(l)}</dd>
+                  <dt className={rotulo}>Situação</dt>
+                  <dd className="m-0">
+                    <SeloPrazo situacao={l.situacao} />
+                  </dd>
+                  {comEvidencia && (
+                    <>
+                      <dt className={rotulo}>Evidência que conclui</dt>
+                      <dd className="m-0">{l.evidencia}</dd>
+                    </>
+                  )}
+                </dl>
+                {daLinha && <div className="mt-2">{daLinha}</div>}
+              </li>
+            );
+          })}
+        </ul>
+        <BotaoMostrarMais visiveis={visiveis.length} total={linhas.length} aoClicar={mostrarMais} />
+      </>
     );
   }
 
@@ -203,19 +220,22 @@ export function TabelaDeTarefas({ titulo, linhas, vazio, aoRegistrar, aoCancelar
     // 128), para ela não quebrar em 3 linhas a partir de 1900 px (a tabela em 2/3 do painel). T3-09: o Município cabe o
     // nome numa linha ("Balneário Camboriú-SC", 169 px, mais os 16 de recuo); só os mais longos, que aparecem no filtro
     // da pesquisa, quebram entre as palavras.
+    // O Prazo cabe a data com o ano ("31/05/2027", 72 px, mais os 16 de recuo) na tela Tarefas a partir de 1200 px;
+    // abaixo, e na Tela 3, o ano desce para a 2ª linha: a Tarefa não perde largura, e "Acompanhamento" não parte no meio.
     { title: 'Município', key: 'municipio', width: 184, className: 'break-words', render: (_v, l) => nome(l.municipio) },
     { title: 'Cor', key: 'cor', width: 128, responsive: VISIVEL_A_PARTIR.lg, render: (_v, l) => <PilulaCor cor={l.cor} /> },
     { title: 'Tarefa', key: 'tarefa', className: 'break-words', render: (_v, l) => l.tarefa },
-    { title: 'Prazo', key: 'prazo', width: 64, className: 'tabular-nums', render: (_v, l) => prazo(l) },
+    { title: 'Prazo', key: 'prazo', width: comEvidencia && telas.xl ? 92 : 64, className: 'tabular-nums', render: (_v, l) => prazoNaColuna(l) },
     { title: 'Situação', key: 'situacao', width: 108, render: (_v, l) => <SeloPrazo situacao={l.situacao} /> },
   ];
   // d3 p14: a evidência que conclui, a partir de 1200 px (abaixo, a tarefa ficaria estreita demais); o cartão do celular
   // a mostra, e o diálogo de "Registrar" também.
-  if (comEvidencia) colunas.push({ title: 'Evidência que conclui', key: 'evidencia', width: 168, className: 'break-words', responsive: VISIVEL_A_PARTIR.xl, render: (_v, l) => l.evidencia });
+  if (comEvidencia) colunas.push({ title: 'Evidência que conclui', key: 'evidencia', width: 136, className: 'break-words', responsive: VISIVEL_A_PARTIR.xl, render: (_v, l) => l.evidencia });
   // O desenho deixa a coluna do botão sem título; o leitor de tela ouve "Ação".
   if (temAcao) colunas.push({ title: <span className="sr-only">Ação</span>, key: 'acao', width: 112, render: (_v, l) => acao(l) });
   return (
     <ResponsiveTable<LinhaTarefa>
+      className="integra-cabecalho-preso"
       caption={<span className="sr-only">{titulo}</span>}
       rowKey={(l) => l.chave}
       columns={colunas}

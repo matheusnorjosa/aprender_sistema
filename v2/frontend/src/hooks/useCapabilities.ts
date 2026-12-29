@@ -6,8 +6,6 @@
  * autorização no frontend (PR 7 das permissões: `usePermissions`/`useCanAccess` saíram);
  * o backend permanece autoritativo. Os componentes leem via `useAcesso().caps`.
  *
- * Para "quem é o usuário" (setor/função, display) use `useIdentity`.
- *
  * Cada flag `can*` espelha 1:1 uma policy key. Ao adicionar uma policy pública nova
  * no backend, adicione a flag correspondente aqui + um caso no teste de completude.
  */

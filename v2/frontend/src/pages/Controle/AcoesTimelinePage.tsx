@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Card, Empty, Select, Space, Timeline, Typography, message } from 'antd';
 import dayjs from 'dayjs';
+import { LinkDeTexto } from '../../components/LinkDeTexto';
 
-import { listAcoesByCiclo, listCiclosAcoes } from '../../api/acoesNotificacao';
-import type { AcaoInstancia, CicloAcoes } from '../../types/acoesNotificacao';
+import { listAcoesByCiclo } from '../../api/acoesNotificacao';
+import type { AcaoInstancia } from '../../types/acoesNotificacao';
+import { useCicloEscolhido } from './useCicloEscolhido';
 
 const { Title, Text } = Typography;
 
@@ -30,59 +32,25 @@ function getTimelineColor(estado: string): string {
 }
 
 export default function AcoesTimelinePage(): JSX.Element {
-  const [cycles, setCycles] = useState<CicloAcoes[]>([]);
-  const [cycleSearch, setCycleSearch] = useState<string>('');
-  // Guarda o ciclo escolhido inteiro: a busca troca a lista e ele pode sair dela.
-  const [selectedCycle, setSelectedCycle] = useState<CicloAcoes | null>(null);
+  const { ciclo: selectedCycle, escolher, opcoes: cycleOptions, buscar, carregando: loadingCycles } = useCicloEscolhido();
   const selectedCycleId = selectedCycle?.id ?? null;
   const [actions, setActions] = useState<AcaoInstancia[]>([]);
-  const [loadingCycles, setLoadingCycles] = useState<boolean>(false);
   const [loadingActions, setLoadingActions] = useState<boolean>(false);
 
+  // Só a última carga vale: trocar de ciclo depressa não pode deixar as ações do anterior na tela.
+  const ultimaCarga = useRef(0);
   const loadActions = async (cycleId: number) => {
+    const carga = ++ultimaCarga.current;
     setLoadingActions(true);
     try {
       const data = await listAcoesByCiclo(cycleId);
-      setActions(data);
+      if (carga === ultimaCarga.current) setActions(data);
     } catch (error) {
       message.error(`Erro ao carregar a linha do tempo: ${(error as Error).message}`);
     } finally {
-      setLoadingActions(false);
+      if (carga === ultimaCarga.current) setLoadingActions(false);
     }
   };
-
-  // Busca no servidor (projeto e município): a lista traz até 100 ciclos por vez.
-  useEffect(() => {
-    let ignore = false;
-    const timer = window.setTimeout(
-      () => {
-        setLoadingCycles(true);
-        listCiclosAcoes({ page_size: 100, ordering: '-ano', search: cycleSearch })
-          .then((data) => {
-            if (ignore) return;
-            setCycles(data.results);
-            const firstCycle = data.results[0];
-            if (firstCycle) {
-              setSelectedCycle((current) => current ?? firstCycle);
-            }
-          })
-          .catch((error: unknown) => {
-            if (!ignore) message.error(`Erro ao carregar ciclos: ${(error as Error).message}`);
-          })
-          .finally(() => {
-            if (!ignore) setLoadingCycles(false);
-          });
-      },
-      cycleSearch ? 300 : 0,
-    );
-    return () => {
-      ignore = true;
-      window.clearTimeout(timer);
-    };
-  }, [cycleSearch]);
-
-  const cycleOptions =
-    selectedCycle && !cycles.some((cycle) => cycle.id === selectedCycle.id) ? [selectedCycle, ...cycles] : cycles;
 
   useEffect(() => {
     if (selectedCycleId) {
@@ -114,21 +82,21 @@ export default function AcoesTimelinePage(): JSX.Element {
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         <div>
           <Title level={3} style={{ marginBottom: 0 }}>
-            Timeline das Ações
+            Linha do tempo
           </Title>
-          <Text type="secondary">Visão cronológica do status operacional por ciclo.</Text>
+          <Text type="secondary">As ações internas de cada ciclo, em ordem, com o estado e as datas.</Text>
         </div>
 
         <Card>
           <Select
             aria-label="Ciclo"
             loading={loadingCycles}
-            value={selectedCycleId ?? undefined}
-            onChange={(value) => setSelectedCycle(cycleOptions.find((cycle) => cycle.id === value) ?? null)}
+            value={selectedCycleId}
+            onChange={escolher}
             placeholder="Busque por projeto ou município"
             showSearch
             filterOption={false}
-            onSearch={setCycleSearch}
+            onSearch={buscar}
             notFoundContent={loadingCycles ? 'Buscando...' : 'Nenhum ciclo encontrado'}
             options={cycleOptions.map((cycle) => ({
               value: cycle.id,
@@ -136,6 +104,11 @@ export default function AcoesTimelinePage(): JSX.Element {
             }))}
             style={{ width: 520, maxWidth: '100%' }}
           />
+          {selectedCycleId && (
+            <div style={{ marginTop: 8 }}>
+              <LinkDeTexto to={`/acoes-notificacao?ciclo=${selectedCycleId}`}>Registrar âncora ou conclusão</LinkDeTexto>
+            </div>
+          )}
         </Card>
 
         <Card loading={loadingActions}>

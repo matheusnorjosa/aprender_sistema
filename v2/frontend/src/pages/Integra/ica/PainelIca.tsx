@@ -274,7 +274,7 @@ export default function PainelIca(): JSX.Element {
       {/* Os campos não saem no papel: sem esta linha, o PDF filtrado parece a equipe toda. */}
       <p className="mb-4 hidden text-sm print:block">Filtros: {filtrosAplicados}</p>
 
-      <ul aria-label="Resumo do ICA" className="m-0 mb-4 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-4">
+      <ul aria-label="Resumo do ICA" className="m-0 mb-4 grid list-none grid-cols-2 gap-2 break-words p-0 lg:grid-cols-4">
         <li className="rounded border border-[#d9d9d9] bg-white p-3">
           <strong className="text-2xl">{filtrados.length}</strong> {filtrados.length === 1 ? 'coordenador' : 'coordenadores'}
         </li>
@@ -289,7 +289,7 @@ export default function PainelIca(): JSX.Element {
         <li className="rounded border border-[#d9d9d9] bg-white p-3">
           Média: <strong>{dispersao.quantidade > 0 ? formatarNumero(arredondarIca(dispersao.media)) : '—'}</strong>
         </li>
-        <li className="rounded border border-[#d9d9d9] bg-white p-3 break-words">
+        <li className="col-span-full rounded border border-[#d9d9d9] bg-white p-3 sm:col-span-1">
           {dispersao.quantidade > 0
             ? `Dispersão: desvio ${formatarNumero(dispersao.desvioPadrao, 1)} · menor ${arredondarIca(dispersao.menor)} · maior ${arredondarIca(dispersao.maior)}`
             : 'Dispersão: —'}
@@ -327,7 +327,7 @@ export default function PainelIca(): JSX.Element {
             {filtrados.map((r) => (
               <li key={r.coordenador.id} className="mb-2 grid items-center gap-x-3 gap-y-1 md:grid-cols-[13rem_13rem_1fr]">
                 <span className="flex flex-wrap items-center justify-between gap-2 md:contents">
-                  <Link to={linkDaFicha(r)} state={estadoDoLink} className="break-words">
+                  <Link to={linkDaFicha(r)} state={estadoDoLink} className="break-words underline">
                     {r.coordenador.nome}
                   </Link>
                   <EtiquetaEstrato estrato={r.conta.estrato} ica={r.conta.icaExibido} semMunicipios={r.semMunicipios} />

@@ -619,6 +619,7 @@ def _trechos(fonte: str) -> list[str]:
     return [trecho for trecho, _expressao, _pais in _acessos_a_grupo(fonte)]
 
 
+@pytest.mark.guarda
 class TestDetectorDaCatraca:
     """O detector lê a árvore sintática, não a linha: o formato do Black, o apelido e o `getattr` não escapam."""
 
@@ -724,6 +725,7 @@ class TestDetectorDaCatraca:
         assert _trechos(fonte) == []
 
 
+@pytest.mark.guarda
 def test_catraca_das_leituras_de_grupo():
     achadas = _trechos_que_tocam_grupo()
     esperadas = Counter((arquivo, trecho) for arquivo, trecho, _motivo in LEITURAS_DE_GRUPO)
@@ -756,6 +758,7 @@ def _sob_o_portao(expressao: ast.AST, pais: dict[ast.AST, ast.AST]) -> bool:
     return False
 
 
+@pytest.mark.guarda
 def test_leituras_que_dao_poder_estao_sob_o_portao():
     """Tirar a leitura de poder do `if`/`and`, mesmo sem mudar o trecho, também fica vermelho."""
     de_poder = [(arquivo, trecho) for arquivo, trecho, motivo in LEITURAS_DE_GRUPO if motivo == PODER]
@@ -769,6 +772,7 @@ def test_leituras_que_dao_poder_estao_sob_o_portao():
             assert _sob_o_portao(expressao, pais), f"{arquivo}:{linha} lê grupo fora de grupos_dao_poder()"
 
 
+@pytest.mark.guarda
 def test_portao_conferido_pela_arvore():
     """Controle do teste acima: a mesma leitura com e sem o portão."""
     leitura = "user.groups.filter(name__in=s).exists()"

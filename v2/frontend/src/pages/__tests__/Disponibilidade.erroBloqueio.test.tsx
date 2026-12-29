@@ -17,6 +17,7 @@ vi.mock('../../api/availability', () => ({
   getBlocks: getBlocksMock,
   createBlock: createBlockMock,
   deleteBlock: vi.fn(),
+  listAlvosBloqueio: vi.fn().mockResolvedValue([]),
 }));
 
 // O formulário real usa DatePicker (frágil em jsdom): aqui só dispara o onSubmit da página.

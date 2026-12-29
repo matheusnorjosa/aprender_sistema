@@ -1,7 +1,7 @@
 ---
 title: dev_tools — Catálogo de Seeds
 status: canonical
-last_verified: 2026-12-15
+last_verified: 2026-12-21
 sources_of_truth:
   - v2/backend/apps/dev_tools/__init__.py
   - v2/backend/apps/dev_tools/apps.py
@@ -13,7 +13,6 @@ sources_of_truth:
   - v2/backend/apps/dev_tools/management/commands/seed_gerentes.py
   - v2/backend/apps/dev_tools/management/commands/seed_produtos.py
   - v2/backend/apps/dev_tools/management/commands/seed_tipos_evento.py
-  - v2/backend/apps/dev_tools/management/commands/seed_projetos_fluxo_from_csv.py
   - v2/backend/apps/dev_tools/management/commands/seed_projetos_fluxo_from_sheets.py
   - v2/backend/apps/dev_tools/management/commands/link_projetos_gerencias.py
   - v2/backend/apps/dev_tools/management/commands/fix_projetos_gerencia.py
@@ -45,7 +44,7 @@ O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOL
 - Gate de inclusão (CP-08): [`v2/backend/config/settings.py`](../../../backend/config/settings.py) — `INCLUDE_DEV_TOOLS = os.getenv("INCLUDE_DEV_TOOLS", "true").lower() == "true"`; **guard rígido de produção** (`if ENVIRONMENT == "production": ... INCLUDE_DEV_TOOLS = False`, com warning no stderr quando alguém pede `true` explicitamente); o app só é anexado via `if INCLUDE_DEV_TOOLS: INSTALLED_APPS.append("apps.dev_tools")`.
 - AppConfig: [`v2/backend/apps/dev_tools/apps.py`](../../../backend/apps/dev_tools/apps.py) (`DevToolsConfig`, sem lógica de gate — o gate vive em `settings.py`).
 - Pacote: [`v2/backend/apps/dev_tools/__init__.py`](../../../backend/apps/dev_tools/__init__.py).
-- Management commands: `v2/backend/apps/dev_tools/management/commands/*.py` — **14 comandos** (15 arquivos `.py` no total, incluindo `__init__.py`). Os 14 estão na tabela abaixo, 1:1 com os arquivos. O `populate_municipio_coords` saiu em 17/11/2026 (FER-66): as coordenadas dos municípios agora vêm do `popular_coordenadas_municipios`, em `apps/core`, que existe em produção.
+- Management commands: `v2/backend/apps/dev_tools/management/commands/*.py` — **13 comandos** (14 arquivos `.py` no total, incluindo `__init__.py`). Os 13 estão na tabela abaixo, 1:1 com os arquivos. O `populate_municipio_coords` saiu em 17/11/2026 (FER-66): as coordenadas dos municípios agora vêm do `popular_coordenadas_municipios`, em `apps/core`, que existe em produção. O `seed_projetos_fluxo_from_csv` saiu em 21/12/2026: não tinha uso, e o teste dele sempre pulava por falta do CSV.
 
 ### Catálogo: comando → o que semeia
 
@@ -58,7 +57,6 @@ O app é **condicional**: só entra em `INSTALLED_APPS` quando `INCLUDE_DEV_TOOL
 | `seed_gerentes` | Vincula gerentes ao grupo função Gerente + `EquipeGerencia.papel=GERENTE`. A lista vem de um JSON do operador guardado **fora do git** (`--arquivo`; sem ele, `CommandError`); a saída identifica as contas por `u<id>`. Desde 16/10/2026 (F5 do scan de segurança) o código não traz CPF, nome nem e-mail de pessoa real. |
 | `seed_produtos` | Seed inicial dos principais produtos. |
 | `seed_tipos_evento` | `TipoEvento` com os tipos padrão. Idempotente. |
-| `seed_projetos_fluxo_from_csv` | Popula `Projeto.fluxo` a partir de CSV. Idempotente. |
 | `seed_projetos_fluxo_from_sheets` | Popula `Projeto.fluxo` a partir de planilhas XLSX. Idempotente. |
 | `link_projetos_gerencias` | Vincula projetos existentes às gerências. |
 | `fix_projetos_gerencia` | Corrige vinculação de projetos a gerências. Idempotente (fixup). |
@@ -106,7 +104,7 @@ O `FreezeTimeMiddleware` (congelava `timezone.now()` pelo header `X-E2E-Frozen-T
 - [`tests/test_seed_e2e_users.py`](../../../backend/apps/dev_tools/tests/test_seed_e2e_users.py) — idempotência e dados criados pelo seed E2E.
 - [`tests/test_seed_gerentes.py`](../../../backend/apps/dev_tools/tests/test_seed_gerentes.py) — vínculo Gerente + `EquipeGerencia`.
 - [`tests/test_seed_frontend_contract_data.py`](../../../backend/apps/dev_tools/tests/test_seed_frontend_contract_data.py) — matriz de contrato funcional.
-- [`tests/test_projetos_fluxo_seed.py`](../../../backend/apps/dev_tools/tests/test_projetos_fluxo_seed.py) — `seed_projetos_fluxo_from_csv`/`_from_sheets`.
+- [`tests/test_projetos_fluxo_seed.py`](../../../backend/apps/dev_tools/tests/test_projetos_fluxo_seed.py) — `seed_projetos_fluxo_from_sheets`.
 
 ## Pontos de atenção / dívidas conhecidas
 

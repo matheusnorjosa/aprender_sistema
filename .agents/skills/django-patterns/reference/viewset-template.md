@@ -89,5 +89,4 @@ def get_permissions(self):
     return [IsAuthenticated()]
 ```
 
-Real reference: `apps/core/views_solicitacao.py` (canonical impl; `views/solicitacao.py`
-is a compat re-export wrapper).
+Real reference: `apps/core/views_solicitacao.py` (canonical impl).

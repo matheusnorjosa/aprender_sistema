@@ -7,7 +7,7 @@
  * - `ehSuperusuario`: só onde a regra É o superusuário (importação pela tela, PA-02 do próprio,
  *   campos que só ele grava, widget de debug). Fora disso, use uma policy.
  *
- * Setor, função e grupos de `/api/me/` são exibição (`useIdentity`): não decidem acesso
+ * Setor, função e grupos de `/api/me/` são exibição: não decidem acesso
  * (trava em `src/test/lint/acessoSoPorPolicy.test.ts`). O backend continua autoritativo.
  */
 import { createContext, useContext } from 'react';

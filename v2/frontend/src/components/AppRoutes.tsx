@@ -16,6 +16,7 @@ const NewSolicitacaoWizard = lazy(() => import('../pages/Solicitacoes/NewSolicit
 const EditSolicitacaoPage = lazy(() => import('../pages/Solicitacoes/EditSolicitacaoPage'));
 const PublicacaoSetorPage = lazy(() => import('../pages/Solicitacoes/PublicacaoSetorPage'));
 const MeusEventosPage = lazy(() => import('../pages/MeusEventos/MeusEventosPage'));
+const TodosEventosPage = lazy(() => import('../pages/Solicitacoes/TodosEventosPage'));
 const ApprovalsPage = lazy(() => import('../pages/Aprovacoes/ApprovalsPage'));
 const PreAgendaPage = lazy(() => import('../pages/PreAgenda/PreAgendaPage'));
 const HomePage = lazy(() => import('../pages/Home/HomePage'));
@@ -133,6 +134,9 @@ export function AppRoutes({ user }: AppRoutesProps): JSX.Element {
         <Route path="/solicitacoes/bloqueios" element={<RequirePolicy policy="access_availability_blocks" policies={policies}><DisponibilidadeBlocks /></RequirePolicy>} />
         <Route path="/solicitacoes/deslocamentos" element={<RequirePolicy policy="access_travel" policies={policies}><DeslocamentosPage /></RequirePolicy>} />
         <Route path="/solicitacoes/meus-eventos" element={<RequirePolicy allow={!!user}><MeusEventosPage /></RequirePolicy>} />
+        {/* Todos os Eventos (22/12/2026): todos os eventos de todos os setores, só leitura. Só o superusuário e o DAT:
+            manage_admin_registries, a policy das telas de administração do DAT (o Controle não a tem). */}
+        <Route path="/solicitacoes/todos-eventos" element={<RequirePolicy policy="manage_admin_registries" policies={policies}><TodosEventosPage /></RequirePolicy>} />
         <Route path="/perfil" element={<RequirePolicy allow={!!user}><PerfilPage user={user} /></RequirePolicy>} />
         <Route path="/politica-privacidade" element={<RequirePolicy allow={!!user}><PoliticaPrivacidadePage /></RequirePolicy>} />
 

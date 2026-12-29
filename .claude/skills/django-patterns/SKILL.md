@@ -13,14 +13,14 @@ AS v2 diverges.
 ## Backend layout (modular)
 
 The only real apps are `apps/core` (39 models, `serializers/`, `services/`) and
-`apps/dev_tools` (14 seed commands, disabled in prod). `apps/core` is split into Python
+`apps/dev_tools` (13 seed commands, disabled in prod). `apps/core` is split into Python
 packages, each with an `__init__.py` that re-exports its public names:
 
 ```
 apps/core/
 ├── models/        # by domain; __init__.py re-exports all models
 ├── serializers/   # by domain; __init__.py re-exports
-├── views/         # compat re-export wrappers (e.g. views/solicitacao.py)
+├── views/         # compat re-export wrappers (e.g. views/availability.py)
 ├── views_*.py     # canonical view modules (views_solicitacao.py, views_availability.py, …)
 ├── views_gcal/    # GCal views
 ├── rbac/          # RBAC SSOT (HasPerm, helpers, matrix, policies)
@@ -28,8 +28,8 @@ apps/core/
 ```
 
 **Re-export discipline**: when you add a model/serializer, re-export it in the package's
-`__init__.py` so existing imports keep working. Note `apps/core/views/solicitacao.py` is a
-thin compat wrapper — the canonical ViewSet lives in `apps/core/views_solicitacao.py`.
+`__init__.py` so existing imports keep working. The canonical ViewSets live in the
+`views_*.py` modules (e.g. `apps/core/views_solicitacao.py`).
 
 ## Quick reference
 

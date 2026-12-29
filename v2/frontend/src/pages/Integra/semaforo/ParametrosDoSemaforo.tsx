@@ -28,7 +28,7 @@ import { BotaoPrincipal, CartaoZona, PilulaCor, Selo } from './componentes/Pecas
 import { CICLOS_POR_ANO, nomeDoCiclo, periodoDoCiclo } from './dados';
 import { usePerfil } from './navegacao';
 import type { Parametros } from './parametros';
-import { JANELA_DAS_OCORRENCIAS } from './regras';
+import { JANELA_DAS_OCORRENCIAS, ROTULO_COR } from './regras';
 import { useSemaforoDemo } from './SemaforoDemoContext';
 import type { ChaveTarefa } from './tipos';
 
@@ -224,7 +224,8 @@ function FaixasDeCor({ parametros, ...campos }: PropsDosCampos & { parametros: P
               </th>
               {textos.map((t, i) => (
                 <td key={colunas[i]} className={CELULA}>
-                  <CorNoCelular cor={cores[i]!}>{colunas[i]!}</CorNoCelular>
+                  {/* Texto fixo, sem número: só o nome da cor ("Verde a partir de nenhuma" não se lê). */}
+                  <CorNoCelular cor={cores[i]!}>{ROTULO_COR[cores[i]!]}</CorNoCelular>
                   <span>{t}</span>
                 </td>
               ))}

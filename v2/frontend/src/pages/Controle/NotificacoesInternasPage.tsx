@@ -1,20 +1,23 @@
 /**
  * Notificações Internas: lembretes e escalonamentos das ações.
  *
- * Sem rolagem horizontal (G30): ResponsiveTable. Sempre na linha o status, o título e as ações
- * (AcoesLinha: "Marcar lida"; no celular, o menu "Mais ações"); Referência sobe a partir de sm,
- * Prioridade de md, Fase de lg e Tipo de xxl. A mensagem fica só na linha expandida, como antes.
+ * Sem rolagem horizontal (G30): ResponsiveTable. Sempre na linha o título (abaixo de sm, com o status
+ * embaixo) e as ações (AcoesLinha: "Abrir o ciclo da ação" e "Marcar lida"; no celular, o menu "Mais
+ * ações"); Status e Referência sobem a partir de sm, Prioridade de md, Fase de lg e Tipo de xxl. A mensagem
+ * fica só na linha expandida, como antes.
  */
 import { useEffect, useState, type JSX } from 'react';
 import { Button, Card, Grid, Space, Tag, Typography, message } from 'antd';
-import { CheckOutlined } from '@ant-design/icons';
+import { CheckOutlined, FolderOpenOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { useNavigate } from 'react-router';
 
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
-import { AcoesLinha, larguraAcoesLinha } from '../../components/AcoesLinha';
+import { AcoesLinha, larguraAcoesLinha, type AcaoDaLinha } from '../../components/AcoesLinha';
 
+import { fetchAPI } from '../../api/config';
 import { listNotificacoesInternas, marcarNotificacaoLida, marcarTodasNotificacoesLidas } from '../../api/acoesNotificacao';
-import type { NotificacaoInterna } from '../../types/acoesNotificacao';
+import type { AcaoInstancia, NotificacaoInterna } from '../../types/acoesNotificacao';
 
 const { Title, Text } = Typography;
 
@@ -42,11 +45,14 @@ const PRIORIDADE_LABELS: Record<string, string> = {
   CRITICA: 'Crítica',
 };
 
+const tagDeLeitura = (lida: boolean): JSX.Element => (lida ? <Tag color="default">Lida</Tag> : <Tag color="blue">Nova</Tag>);
+
 export default function NotificacoesInternasPage(): JSX.Element {
   const [notifications, setNotifications] = useState<NotificacaoInterna[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [markingAll, setMarkingAll] = useState<boolean>(false);
   const acoesCompactas = !Grid.useBreakpoint().sm;
+  const navigate = useNavigate();
 
   const loadNotifications = async () => {
     setLoading(true);
@@ -76,6 +82,16 @@ export default function NotificacoesInternasPage(): JSX.Element {
     }
   };
 
+  // A notificação traz a ação, não o ciclo dela: o ciclo sai do cadastro da ação.
+  const abrirCicloDaAcao = async (acaoId: number) => {
+    try {
+      const acao = await fetchAPI<AcaoInstancia>(`/acoes-instancia/${acaoId}/`);
+      void navigate(`/acoes-notificacao?ciclo=${acao.ciclo}`);
+    } catch (error) {
+      message.error(`Erro ao abrir o ciclo da ação: ${(error as Error).message}`);
+    }
+  };
+
   const handleMarkAllRead = async () => {
     setMarkingAll(true);
     try {
@@ -94,14 +110,21 @@ export default function NotificacoesInternasPage(): JSX.Element {
       title: 'Status',
       dataIndex: 'lida',
       key: 'lida',
+      responsive: VISIVEL_A_PARTIR.sm,
       width: 80,
-      render: (read: boolean) => (read ? <Tag color="default">Lida</Tag> : <Tag color="blue">Nova</Tag>),
+      render: tagDeLeitura,
     },
     {
+      // Identidade: quebra linha em vez de cortar. Abaixo de sm, o status vai embaixo do título.
       title: 'Título',
       dataIndex: 'titulo',
       key: 'titulo',
-      ellipsis: true,
+      render: (titulo: string, record: NotificacaoInterna) => (
+        <>
+          <div>{titulo}</div>
+          {acoesCompactas && tagDeLeitura(record.lida)}
+        </>
+      ),
     },
     {
       title: 'Fase',
@@ -109,7 +132,7 @@ export default function NotificacoesInternasPage(): JSX.Element {
       key: 'fase_disparo',
       responsive: VISIVEL_A_PARTIR.lg,
       width: 168,
-      render: (value: string) => <Tag color="purple">{FASE_LABELS[value] ?? value}</Tag>,
+      render: (value: string) => (value ? <Tag color="purple">{FASE_LABELS[value] ?? value}</Tag> : '-'),
     },
     {
       title: 'Tipo',
@@ -149,18 +172,20 @@ export default function NotificacoesInternasPage(): JSX.Element {
     {
       title: 'Ações',
       key: 'actions',
-      width: larguraAcoesLinha(1, acoesCompactas),
-      // Já lida: nada a fazer na linha (antes, o botão ficava desabilitado).
-      render: (_: unknown, record: NotificacaoInterna) =>
-        record.lida ? null : (
-          <AcoesLinha
-            compacto={acoesCompactas}
-            alvo={record.titulo}
-            acoes={[
-              { chave: 'marcar-lida', rotulo: 'Marcar lida', icone: <CheckOutlined />, onClick: () => void handleMarkRead(record.id) },
-            ]}
-          />
-        ),
+      width: larguraAcoesLinha(2, acoesCompactas),
+      // Só o que dá para fazer: a notificação sem ação ligada não abre ciclo, e a lida não se marca de novo.
+      render: (_: unknown, record: NotificacaoInterna) => {
+        const { acao_instancia: acaoId } = record;
+        const acoes: AcaoDaLinha[] = [
+          ...(acaoId === null
+            ? []
+            : [{ chave: 'abrir-ciclo', rotulo: 'Abrir o ciclo da ação', icone: <FolderOpenOutlined />, onClick: () => void abrirCicloDaAcao(acaoId) }]),
+          ...(record.lida
+            ? []
+            : [{ chave: 'marcar-lida', rotulo: 'Marcar lida', icone: <CheckOutlined />, onClick: () => void handleMarkRead(record.id) }]),
+        ];
+        return acoes.length === 0 ? null : <AcoesLinha compacto={acoesCompactas} alvo={record.titulo} acoes={acoes} />;
+      },
     },
   ];
 

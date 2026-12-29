@@ -26,7 +26,7 @@
  *   linha já cancelada na agenda cujo Excluir marca (`exclui_marcando_cancelado`, a decisão do servidor).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Alert, Button, Card, Checkbox, Empty, Grid, Modal, Space, Tag, Typography, message } from 'antd';
 
 import {
@@ -38,6 +38,7 @@ import {
   resyncSolicitacao,
 } from '../../api/solicitacoes';
 import AvisoAtualizacaoPausada from '../../components/AvisoAtualizacaoPausada';
+import { LinkDeTexto } from '../../components/LinkDeTexto';
 import { MeetLink } from '../../components/MeetLink';
 import ResponsiveTable, { VISIVEL_A_PARTIR, type ColunaResponsiva } from '../../components/ResponsiveTable';
 import GoogleIntegrationCard from '../../components/google/GoogleIntegrationCard';
@@ -378,7 +379,12 @@ export default function PublicacaoSetorPage(): JSX.Element {
         if (!gatilho?.isConnected) focarLista();
       },
       title: `${config.confirmTitle}: ${evento}?`,
-      content: config.confirmDescription,
+      content: (
+        <>
+          <p className="mb-2">Município: {row.municipio_nome || '-'}</p>
+          {config.confirmDescription}
+        </>
+      ),
       okText: config.okText,
       okButtonProps: { danger: config.danger },
       cancelText: config.cancelText ?? 'Cancelar',
@@ -468,13 +474,15 @@ export default function PublicacaoSetorPage(): JSX.Element {
       key: 'evento',
       render: (_, row) => {
         const { tag } = gcalRowActions(row, { ready });
+        // No celular, projeto e município quebram linha: o `title` do texto cortado não aparece no toque.
+        const textoLongo: CSSProperties = celular ? { overflowWrap: 'anywhere' } : UMA_LINHA;
         const acao = acaoEmVoo[row.id];
         const rotulo = (row.gcal_status === 'PENDING' && acao && ROTULO_EM_VOO[acao]) || tag.label;
         return (
           <Space direction="vertical" size={2} className="w-full">
             <div style={UMA_LINHA}>{formatFortaleza(row.inicio)}</div>
-            <div style={UMA_LINHA} title={rotuloDoProjeto(row)}>{rotuloDoProjeto(row)}</div>
-            <div style={UMA_LINHA} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
+            <div style={textoLongo} title={rotuloDoProjeto(row)}>{rotuloDoProjeto(row)}</div>
+            <div style={textoLongo} title={row.municipio_nome || undefined}>{row.municipio_nome || '-'}</div>
             <Tag color={tag.color} style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG_GCAL[tag.color] }}>{rotulo}</Tag>
             {row.atualizacao_pendente && (
               <Tag color="orange" style={{ whiteSpace: 'normal', color: TEXTO_DA_TAG['orange'] }}>Atualização</Tag>
@@ -512,12 +520,15 @@ export default function PublicacaoSetorPage(): JSX.Element {
       key: 'meet',
       responsive: VISIVEL_A_PARTIR.xl,
       width: 170,
-      // Os dois botões do MeetLink quebram linha em vez de passar da célula.
-      render: (href) => (
-        <div className="[&_.ant-space]:flex-wrap">
-          <MeetLink href={href as string | null} />
-        </div>
-      ),
+      // Os dois botões do MeetLink quebram linha em vez de passar da célula. Sem link, "—" (como em Meus Eventos).
+      render: (href) =>
+        href ? (
+          <div className="[&_.ant-space]:flex-wrap">
+            <MeetLink href={href as string} />
+          </div>
+        ) : (
+          <Text type="secondary">—</Text>
+        ),
     },
     {
       title: 'Ações',
@@ -674,12 +685,12 @@ export default function PublicacaoSetorPage(): JSX.Element {
                     ) : soOsProprios ? (
                       <span>
                         Nenhum evento seu para publicar a partir de hoje. Os eventos sem projeto criados em{' '}
-                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui.
+                        <LinkDeTexto to="/solicitacoes/nova">Nova Solicitação</LinkDeTexto> aparecem aqui.
                       </span>
                     ) : (
                       <span>
                         Nenhum evento aprovado do seu setor a partir de hoje. Eventos criados em{' '}
-                        <Link to="/solicitacoes/nova">Nova Solicitação</Link> aparecem aqui depois de
+                        <LinkDeTexto to="/solicitacoes/nova">Nova Solicitação</LinkDeTexto> aparecem aqui depois de
                         aprovados.
                       </span>
                     )

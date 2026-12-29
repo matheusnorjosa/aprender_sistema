@@ -326,6 +326,14 @@ def main(argv: list[str]) -> int:
                 print(f"{rel}:{linha}: {tipo}: {trecho}{extra}")
                 total += 1
 
+    if so_rastreados and not varridos:
+        # Com --tracked-only (o modo da CI), nenhum arquivo varrido e filtro quebrado ou alvo errado:
+        # sair 0 aqui deixaria o gate cego e verde (21/12/2026).
+        print(
+            "ERRO: --tracked-only: nenhum arquivo rastreado pelo git nos alvos; nada foi verificado.", file=sys.stderr
+        )
+        return 1
+
     if total:
         print()
         print(f"FALHOU: {total} achado(s) em {varridos} arquivo(s) varrido(s).")

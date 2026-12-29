@@ -186,7 +186,7 @@ jobs:
               sys.exit(1)
           PY
 
-      # A tag só nasce se as imagens escaneadas sobem, migram e passam no smoke de staging (8 checks).
+      # A tag só nasce se as imagens escaneadas sobem, migram e passam no smoke de staging (9 checks, o último são os cabeçalhos de segurança).
       # Substituiu o staging gate manual do PR e o docker parity da noturna (15/12/2026).
       - name: Smoke das imagens de produção
         uses: ./.github/actions/smoke-producao

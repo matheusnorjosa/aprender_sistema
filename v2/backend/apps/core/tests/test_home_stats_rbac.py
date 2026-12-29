@@ -226,6 +226,7 @@ class TestFailSafeScope:
         _link_to_gerencia(user, world["g1"], "EQUIPE")
         response = _get_home_stats(user)
         assert response.status_code == 200
+        assert response.json()["upcoming_events_escopo"] is None
         assert response.json()["upcoming_events"] is None
 
     def test_gerente_da_diretoria_recebe_null_e_nao_zero(self, world):
@@ -252,6 +253,7 @@ class TestScopedAccess:
         response = _get_home_stats(user)
         assert response.status_code == 200
         # 2 eventos em G1 do mundo + 0 eventos em G2 (não vê)
+        assert response.json()["upcoming_events_escopo"] == "gerencias"
         assert response.json()["upcoming_events"] == 2, "Coordenador G1 vê apenas eventos de G1 (2), não 4."
 
     def test_apoio_com_gerencia_ve_apenas_eventos_da_gerencia(self, world):
@@ -307,6 +309,7 @@ class TestFormadorOwnership:
         response = _get_home_stats(user)
         assert response.status_code == 200
         # Próprio + 1 participação = 2 (mas não 4 nem 5)
+        assert response.json()["upcoming_events_escopo"] == "proprios"
         assert (
             response.json()["upcoming_events"] == 2
         ), f"Formador puro deve ver 2 eventos (próprio + participação), recebeu {response.json()['upcoming_events']}"
@@ -330,6 +333,7 @@ class TestGlobalAccess:
         user = _make_user("admin", [], is_superuser=True)
         response = _get_home_stats(user)
         assert response.status_code == 200
+        assert response.json()["upcoming_events_escopo"] == "organizacao"
         assert response.json()["upcoming_events"] == world["total_events"]
 
     def test_superintendencia_sem_gerencia_ve_todos(self, world):
@@ -352,15 +356,15 @@ class TestGlobalAccess:
 
 
 class TestResponseShape:
-    def test_response_tem_3_chaves(self, world):
-        """Shape da response não muda: pending_approvals, upcoming_events, my_requests."""
+    def test_response_tem_4_chaves(self, world):
+        """Shape da response não muda: pending_approvals, upcoming_events (com o escopo), my_requests."""
         user = _make_user("any", ["Coordenador"])
         _link_to_gerencia(user, world["g1"], "COORDENADOR")
 
         response = _get_home_stats(user)
         assert response.status_code == 200
         body = response.json()
-        assert set(body.keys()) == {"pending_approvals", "upcoming_events", "my_requests"}
+        assert set(body.keys()) == {"pending_approvals", "upcoming_events", "upcoming_events_escopo", "my_requests"}
 
     def test_anonimo_recebe_401(self):
         """IsAuthenticated mantém anonymous fora."""

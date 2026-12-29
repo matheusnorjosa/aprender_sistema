@@ -37,7 +37,11 @@ import AvailabilityConflictAlert, {
 import logger from '../../utils/logger';
 import type { AlertaDeChoque, BlockedParticipant } from '../../types';
 import {
+  acompanhaAoMudarFormadores,
+  acompanhaDoEvento,
+  ajudaDosFormadoresDo,
   eventoDoHorario,
+  formadorOpcionalDo,
   formadoresAvaliaveisDo,
   horarioEstaEmBranco,
   ORDEM_DO_HORARIO,
@@ -242,13 +246,33 @@ export default function HorarioDoEvento({
   const evento = useMemo(() => eventoDoHorario(dados, horario), [dados, horario]);
   const formadoresAvaliaveis = formadoresAvaliaveisDo(evento);
   const perguntaAvaliar = perguntaAvaliarDo(evento);
+  // Decisão de 21/12/2026: em Gestão Escolar + Acompanhamento o formador é opcional e, sem ele, o coordenador acompanha.
+  const formadorOpcional = formadorOpcionalDo(evento);
+  const acompanha = acompanhaDoEvento(evento);
+  const ajudaDosFormadores = ajudaDosFormadoresDo(evento);
   // A agenda de cada pessoa é conferida só no horário dela (decisão do dono, 03/11/2026).
   const participantes = useMemo(() => participantesDo(evento, me, semProjeto), [evento, me, semProjeto]);
+
+  // O Form do antd é quem alimenta a pergunta e a conferência: o Sim automático (e a resposta que some quando a regra
+  // deixa de valer) entra nele, sem a pessoa clicar. A resposta da própria pessoa já está lá e não muda.
+  useEffect(() => {
+    if ((form.getFieldValue('coordenadorAcompanha') ?? null) !== acompanha) {
+      form.setFields([{ name: 'coordenadorAcompanha', value: acompanha ?? undefined, errors: [] }]);
+    }
+  });
+  // Formador que passou a ser opcional: o aviso "selecione pelo menos um formador" que estava na tela sai.
+  useEffect(() => {
+    if (formadorOpcional && form.getFieldError('formadores').length > 0) form.setFields([{ name: 'formadores', errors: [] }]);
+  }, [formadorOpcional, form]);
 
   // Trocar a lista de formadores: se o escolhido para avaliação saiu, a escolha é limpa.
   const handleFormadoresChange = (value: ParticipantType[]): void => {
     const aindaAvaliavel = value.some((f) => f.avaliavel && f.id === horario.formadorAvaliado);
-    mudar({ formadores: value, formadorAvaliado: aindaAvaliavel ? horario.formadorAvaliado : null });
+    mudar({
+      formadores: value,
+      formadorAvaliado: aindaAvaliavel ? horario.formadorAvaliado : null,
+      coordenadorAcompanha: acompanhaAoMudarFormadores(evento, value),
+    });
     if (!value.some((f) => f.avaliavel && f.id === form.getFieldValue('formadorAvaliado'))) {
       form.setFieldsValue({ formadorAvaliado: undefined });
     }
@@ -447,7 +471,8 @@ export default function HorarioDoEvento({
             <Form.Item
               label="Formadores"
               name="formadores"
-              rules={[{ required: true, message: 'Por favor selecione pelo menos um formador' }]}
+              rules={formadorOpcional ? [] : [{ required: true, message: 'Por favor selecione pelo menos um formador' }]}
+              {...(ajudaDosFormadores && { extra: ajudaDosFormadores })}
             >
               <FormadoresPicker
                 value={horario.formadores}

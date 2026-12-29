@@ -24,6 +24,7 @@
 
 import { useState, useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { message } from 'antd';
+import type { ErroHttp } from '../api/config';
 import type { PaginatedResponse } from '../types';
 
 /**
@@ -184,7 +185,9 @@ export function useTableFilters<F extends object, T, S = unknown>({
         }
       } catch (error) {
         if (seq !== seqRef.current) return; // erro de busca obsoleta: não polui a UI atual
-        const err = error as Error;
+        const err = error as ErroHttp;
+        // A página deixou de existir (ex.: o último item dela foi excluído): volta uma.
+        if (err.status === 404 && page > 1) return await fetchData(page - 1, pageSizeOverride);
         message.error(`Erro ao carregar ${entityName}: ${err.message}`);
       } finally {
         if (seq === seqRef.current) setLoading(false);

@@ -8,6 +8,7 @@
  * lá (coluna só do detalhe).
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, test, vi } from 'vitest';
 
 import { definirLarguraTela } from '../../../test/larguraTela';
@@ -97,7 +98,7 @@ function expandida(): ReturnType<typeof within> {
 
 describe('Notificações Internas sem rolagem horizontal (G30)', { timeout: 20000 }, () => {
   test('a 1280 px: colunas por prioridade e "Marcar lida" pelo título; a mensagem na linha expandida', async () => {
-    const { container } = render(<NotificacoesInternasPage />);
+    const { container } = render(<NotificacoesInternasPage />, { wrapper: MemoryRouter });
     const linha = await linhaPelaAcao(`Marcar lida: ${NOTIFICACAO.titulo}`);
 
     expect(cabecalhos()).toEqual(['Status', 'Título', 'Fase', 'Prioridade', 'Referência', 'Ações']);
@@ -107,12 +108,13 @@ describe('Notificações Internas sem rolagem horizontal (G30)', { timeout: 2000
     expect(expandida().getByText('Vencimento')).toBeInTheDocument();
   });
 
-  test('a 360 px: status, título e o menu de ações; "Marcar lida" está no menu e marca', async () => {
+  test('a 360 px: título com o status embaixo e o menu de ações; "Marcar lida" está no menu e marca', async () => {
     definirLarguraTela(360);
-    render(<NotificacoesInternasPage />);
+    render(<NotificacoesInternasPage />, { wrapper: MemoryRouter });
     const linha = await linhaPelaAcao(`Mais ações: ${NOTIFICACAO.titulo}`);
 
-    expect(cabecalhos()).toEqual(['Status', 'Título', 'Ações']);
+    expect(cabecalhos()).toEqual(['Título', 'Ações']);
+    expect(within(linha).getByText('Nova')).toBeInTheDocument();
     fireEvent.click(within(linha).getByRole('button', { name: `Mais ações: ${NOTIFICACAO.titulo}` }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Marcar lida' }));
     await waitFor(() => expect(marcarLida).toHaveBeenCalledWith(1));
@@ -123,7 +125,7 @@ describe('Notificações Internas sem rolagem horizontal (G30)', { timeout: 2000
     vi.mocked(listNotificacoesInternas).mockResolvedValueOnce({
       count: 1, next: null, previous: null, results: [{ ...NOTIFICACAO, lida: true }],
     });
-    render(<NotificacoesInternasPage />);
+    render(<NotificacoesInternasPage />, { wrapper: MemoryRouter });
     await screen.findByText('Lida', {}, { timeout: 15000 });
 
     expect(screen.queryByRole('button', { name: /^Marcar lida:/ })).not.toBeInTheDocument();
@@ -132,7 +134,7 @@ describe('Notificações Internas sem rolagem horizontal (G30)', { timeout: 2000
 
 describe('Ações Internas sem rolagem horizontal (G30)', { timeout: 20000 }, () => {
   test('a 1280 px: todas as colunas, sem largura forçada; Registrar âncora e Concluir pelo nome da ação', async () => {
-    const { container } = render(<AcoesNotificacaoPage />);
+    const { container } = render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     const linha = await linhaPelaAcao(`Concluir: ${ACAO_NOME}`);
 
     expect(cabecalhos()).toEqual(['Ordem', 'Ação', 'Estado', 'Âncora', 'Vencimento', 'Realização', 'Ações']);
@@ -145,7 +147,7 @@ describe('Ações Internas sem rolagem horizontal (G30)', { timeout: 20000 }, ()
 
   test('a 360 px: a ação com o estado e o menu; datas na linha expandida', async () => {
     definirLarguraTela(360);
-    render(<AcoesNotificacaoPage />);
+    render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     const linha = await linhaPelaAcao(`Mais ações: ${ACAO_NOME}`);
 
     expect(cabecalhos()).toEqual(['Ação', 'Ações']);
@@ -159,14 +161,14 @@ describe('Ações Internas sem rolagem horizontal (G30)', { timeout: 20000 }, ()
   test('ação concluída não oferece "Concluir"', async () => {
     const { listAcoesByCiclo } = await import('../../../api/acoesNotificacao');
     vi.mocked(listAcoesByCiclo).mockResolvedValueOnce([{ ...ACAO, estado: 'CONCLUIDA' }]);
-    render(<AcoesNotificacaoPage />);
+    render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     await linhaPelaAcao(`Registrar âncora: ${ACAO_NOME}`);
 
     expect(screen.queryByRole('button', { name: `Concluir: ${ACAO_NOME}` })).not.toBeInTheDocument();
   });
 
   test('mudar a largura reorganiza as colunas', async () => {
-    render(<AcoesNotificacaoPage />);
+    render(<AcoesNotificacaoPage />, { wrapper: MemoryRouter });
     await linhaPelaAcao(`Concluir: ${ACAO_NOME}`);
 
     act(() => definirLarguraTela(768));

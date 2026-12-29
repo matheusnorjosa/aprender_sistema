@@ -152,7 +152,8 @@ export default function Tarefas(): JSX.Element {
       ],
       aoMudar: mudar('cor'),
     },
-    { id: 'tarefas-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS, aoMudar: mudar('tipo') },
+    // Mais larga que as outras: a opção padrão (36 letras) saía cortada em 12rem.
+    { id: 'tarefas-tipo', rotulo: 'Tipo', valor: tipo, opcoes: TIPOS, aoMudar: mudar('tipo'), classe: 'sm:max-w-[20rem] sm:[field-sizing:content]' },
   ];
 
   const baixarPlanilha = (): void =>

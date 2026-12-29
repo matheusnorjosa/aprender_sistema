@@ -103,11 +103,12 @@ export async function listFormadoresDoSetor(): Promise<FormadorOption[]> {
 }
 
 /**
- * Quem o usuário logado pode pôr no campo "Formador" (além de si). Vazio = registra só o próprio.
- * Saída de `GET /api/deslocamentos/alvos/` (PR 8 das permissões, P16).
+ * Quem o usuário logado pode pôr no campo "Formador" ou "Coordenador" (além de si). Vazio = registra só o
+ * próprio. Saída de `GET /api/deslocamentos/alvos/` (PR 8 das permissões, P16). Sem `papel` vêm os formadores
+ * (o contrato de antes); `'coordenador'` pede os coordenadores (decisão do Projeto, 21/12/2026).
  */
-export async function listAlvosDeslocamento(): Promise<FormadorOption[]> {
-  return await fetchAPI<FormadorOption[]>('/deslocamentos/alvos/');
+export async function listAlvosDeslocamento(papel?: 'coordenador'): Promise<FormadorOption[]> {
+  return await fetchAPI<FormadorOption[]>(buildUrl('/deslocamentos/alvos/', { papel }));
 }
 
 /**

@@ -37,6 +37,8 @@ class AvailabilityBlockSerializer(serializers.ModelSerializer):
     # Nome do dono do bloqueio (read-only): `usuario` sai como id, então a tela
     # precisa deste campo para exibir DE QUEM é o bloqueio (o FE já o consome).
     usuario_nome = serializers.SerializerMethodField()
+    # Quem criou o bloqueio (17/12/2026): a lista mostra de quem é e quem lançou. Vazio no registro antigo (NULL).
+    created_by_nome = serializers.SerializerMethodField()
 
     class Meta:
         model = AvailabilityBlock
@@ -45,6 +47,7 @@ class AvailabilityBlockSerializer(serializers.ModelSerializer):
             "usuario",
             "usuario_id",
             "usuario_nome",
+            "created_by_nome",
             "inicio",
             "fim",
             "tipo",
@@ -60,6 +63,10 @@ class AvailabilityBlockSerializer(serializers.ModelSerializer):
         if u is None:
             return ""
         return str(u)  # nome, ou "Usuario #id": nunca o login (CPF)
+
+    def get_created_by_nome(self, obj: AvailabilityBlock) -> str:
+        u = obj.created_by
+        return str(u) if u is not None else ""  # mesmo critério do `usuario_nome`: nunca o login (CPF)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """

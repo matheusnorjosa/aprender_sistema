@@ -54,6 +54,14 @@ describe('AdminDATHomePage: textos dos cartões', { timeout: 20000 }, () => {
     expect(screen.queryByText(/CPF, grupos e perfis/)).not.toBeInTheDocument();
   });
 
+  test('sem termo técnico nem "Disponível" repetido em todos os cartões', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Cadastrar projetos e dizer se o evento deles precisa de aprovação')).toBeInTheDocument();
+    expect(screen.queryByText(/CRUD|SUPER/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Disponível')).not.toBeInTheDocument();
+  });
+
   // 27/11/2026: os cartões eram Card com onClick, fora do alcance do teclado (WCAG 2.1.1).
   test('cada cartão é um link para a sua tela', async () => {
     renderPage();

@@ -208,7 +208,7 @@ describe('Ficha do município — Z2, linha do tempo das cores (T2-05, N12)', { 
   test('um ponto por ciclo publicado, com o ciclo e o nome da cor; o atual é o último', async () => {
     await abrir(HORIZONTE);
     expect(screen.getByRole('heading', { level: 2, name: 'Linha do tempo das cores' })).toBeInTheDocument();
-    expect(screen.getByText('passe o mouse para ver a decisão do Comitê')).toBeInTheDocument();
+    expect(screen.getByText('toque ou passe o mouse em um ponto para ver a decisão do Comitê')).toBeInTheDocument();
     const pontos = within(screen.getByRole('list', { name: LINHA })).getAllByRole('button');
     expect(pontos.map((p) => p.textContent)).toEqual([
       'C2 · 2025,verde',
@@ -675,7 +675,7 @@ describe('Ficha do município — Z4, histórico em 6 abas (T2-07 a T2-09, N13)'
     await abrir(HORIZONTE, COM_RESERVADA);
     expect(linhas('Ocorrências')[0]).toBe('04/12Momento reservadoleve confidencialaberta—');
     await user.click(screen.getByRole('tab', { name: 'Momento reservado · restrito' }));
-    expect(screen.getByText(/visível só para a gestora de referência, a SPE e a Líder do NFP/)).toBeInTheDocument();
+    expect(screen.getByText(/visível só para a gestora de referência do município, a SPE, a Gerente Operacional, a Líder do NFP, a Diretoria e os superusuários/)).toBeInTheDocument();
     expect(linhas('Ocorrências do momento reservado')).toEqual(['04/12leveaberta—']);
   });
 

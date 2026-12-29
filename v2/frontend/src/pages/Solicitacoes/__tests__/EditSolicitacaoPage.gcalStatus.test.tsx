@@ -9,7 +9,7 @@
  * o teste cobre só o cabeçalho.
  */
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock } = vi.hoisted(() => ({ getSolicitacaoMock: vi.fn() }));
@@ -28,6 +28,7 @@ vi.mock('../../../components/DateTimeRange', () => ({ default: () => null }));
 vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 import type { GCalStatus, Solicitacao } from '../../../types';
 
 function makeSolic(gcal_status: GCalStatus): Solicitacao {
@@ -66,11 +67,11 @@ function makeSolic(gcal_status: GCalStatus): Solicitacao {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

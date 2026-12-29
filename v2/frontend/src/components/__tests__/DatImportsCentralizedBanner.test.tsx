@@ -48,6 +48,9 @@ describe('DatImportsCentralizedBanner', () => {
 
     const link = await screen.findByRole('link', { name: 'DAT > Importações' });
     expect(link).toHaveAttribute('href', '/dat/importacoes');
+    // Parece link no meio do texto: o reset do Tailwind tira cor e sublinhado do `<a>`.
+    expect(link).toHaveClass('underline');
+    expect(link.style.color).not.toBe('');
     expect(screen.getByLabelText(DAT_IMPORTS_CENTRALIZED_MESSAGE)).toBeInTheDocument();
   });
 

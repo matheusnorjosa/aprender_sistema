@@ -3,7 +3,7 @@
  * T6-01 a T6-08 da especificação de fidelidade de 02/12/2026 (com o adendo de 03/12), os links N35 a N37 e a D11
  * (roteiro como lista de verificação).
  */
-import { act, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
@@ -494,6 +494,8 @@ describe('Tela 6 · Painel da gestora pedagógica', { timeout: 30000 }, () => {
     const sobral = itens.find((i) => i.textContent?.startsWith('Sobral-CE'))!;
     expect(sobral).toHaveTextContent('Sobral-CE · visita técnica');
     expect(sobral).toHaveTextContent('no semestre');
+    expect(sobral).toHaveTextContent('já saiu do vermelho; a tarefa segue até a conclusão');
+    for (const i of itens) if (i.textContent?.startsWith('Horizonte-CE')) expect(i).not.toHaveTextContent('já saiu do vermelho');
     // Crítica T6-07: o "Registrar" de cada linha fica na tela Tarefas (PR H); o link leva a ela (WCAG 2.4.4).
     expect(within(z5).getByRole('link', { name: 'Tarefas' })).toHaveAttribute('href', `${R}/tarefas`);
   });
@@ -588,5 +590,78 @@ describe('Relatórios do ciclo da gestora pedagógica (X-04, sem desenho)', { ti
       .find((i) => i.textContent?.startsWith(primeiro!.nome))!;
     expect(reaberto).toHaveTextContent('reaberto');
     expect(reaberto).toHaveTextContent('Faltou a frequência de um município.');
+  });
+});
+
+describe('Relatório do ciclo do coordenador, só para leitura (gestora pedagógica)', { timeout: 30000 }, () => {
+  const LEITURA = 'Relatório do ciclo do coordenador';
+  const enviado = COORDENADORES.find((c) => c.nome !== HISTORIA_DOS_RELATORIOS.atrasado.coordenador)!;
+  const main = (): HTMLElement => screen.getByRole('heading', { level: 1 }).closest('.integra-semaforo')!;
+
+  async function abrirLeitura(caminho: string, dados: DadosSemaforo = DADOS): Promise<void> {
+    renderTelaSemaforo(`${R}/pedagogica/relatorios/${caminho}`, dados);
+    await screen.findByRole('heading', { level: 1, name: LEITURA });
+  }
+
+  test('o nome na linha abre o relatório dele, com o "Reabrir" ao lado, e "Voltar aos relatórios" volta à lista', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/pedagogica/relatorios`, DADOS);
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
+    // Durante o ciclo só há a prévia: não há relatório para abrir.
+    expect(within(zona('Ciclo 4 · 2026')).queryByRole('link')).toBeNull();
+    const linha = within(zona('Ciclo 3 · 2026'))
+      .getAllByRole('listitem')
+      .find((i) => i.textContent?.startsWith(enviado.nome))!;
+    expect(within(linha).getByRole('button', { name: /^Reabrir/ })).toBeInTheDocument();
+    await user.click(within(linha).getByRole('link', { name: `${enviado.nome}, abrir o relatório do Ciclo 3 · 2026` }));
+    await screen.findByRole('heading', { level: 1, name: LEITURA });
+    expect(screen.getByRole('heading', { level: 2, name: new RegExp(`Relatório do Ciclo 3 · 2026 · ${enviado.nome}$`) })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Relatórios do ciclo' })).toHaveAttribute('aria-current', 'true');
+    for (const m of municipiosDoCoordenador(DADOS, enviado.id)) {
+      if (DADOS.relatorios_ciclo.some((r) => r.coordenador === enviado.id && r.municipio === m.id && r.ciclo === '2026.3')) {
+        expect(screen.getByRole('rowheader', { name: nomeDe(m) })).toBeInTheDocument();
+      }
+    }
+    await user.click(screen.getByRole('link', { name: 'Voltar aos relatórios' }));
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios do ciclo' });
+  });
+
+  test('só leitura: sem campo, sem envio e sem os links para os registros, também no não enviado com atividade não realizada', async () => {
+    const atrasado = COORDENADORES.find((c) => c.nome === HISTORIA_DOS_RELATORIOS.atrasado.coordenador)!;
+    // Sem os registros do Ciclo 3, o que estava previsto fica por justificar.
+    const dados: DadosSemaforo = {
+      ...DADOS,
+      registros: DADOS.registros.filter((r) => !(r.coordenador === atrasado.id && cicloDaData(r.data) === '2026.3')),
+    };
+    await abrirLeitura(`${atrasado.id}?ciclo=2026.3`, dados);
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getAllByText('Sem justificativa registrada.').length).toBeGreaterThan(0);
+    expect(within(zona('Situação do envio')).getByText('O coordenador ainda não enviou este relatório.')).toBeInTheDocument();
+    expect(within(main()).queryByRole('textbox')).toBeNull();
+    expect(within(main()).queryByRole('checkbox')).toBeNull();
+    expect(main().querySelector('input')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Enviar relatório|Reabrir/ })).toBeNull();
+    expect(main().querySelector('a[href*="coordenador/registros"]')).toBeNull();
+    expect(screen.queryByText(/clique em um número/)).toBeNull();
+  });
+
+  test('coordenador que não responde a ela, ciclo que não existe e ciclo em andamento não mostram relatório', async () => {
+    const deFora = DADOS.coordenadores.find(
+      (c) => !COORDENADORES.some((x) => x.id === c.id) && DADOS.relatorios_ciclo.some((r) => r.coordenador === c.id && r.ciclo === '2026.3'),
+    )!;
+    expect(deFora).toBeDefined();
+    const casos = [
+      [`${deFora.id}?ciclo=2026.3`, /^Não há relatório para mostrar/],
+      [`${enviado.id}?ciclo=xx`, /^Não há relatório para mostrar/],
+      [`${enviado.id}?ciclo=2026.4`, 'O relatório do Ciclo 4 · 2026 é montado no fim do ciclo, em 02/01.'],
+    ] as const;
+    for (const [caminho, texto] of casos) {
+      await abrirLeitura(caminho);
+      expect(screen.getByText(texto)).toBeInTheDocument();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.queryByText(new RegExp(deFora.nome))).toBeNull();
+      expect(screen.getByRole('link', { name: 'Voltar aos relatórios' })).toHaveAttribute('href', `${R}/pedagogica/relatorios`);
+      cleanup();
+    }
   });
 });

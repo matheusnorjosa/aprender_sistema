@@ -256,7 +256,10 @@ export function resumoDoMenu(policies: readonly string[]): { itens: string[]; fr
   if (caps.canAccessDemandasMunicipio) itens.push('Relacionamento');
   if (caps.canManageAdminRegistries) itens.push('DAT');
   if (caps.canAccessMonthlyAvailability) itens.push('Grade Mensal');
-  if (caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) itens.push('Solicitações');
+  // O submenu também abre para quem só tem a policy do DAT: "Todos os Eventos" (22/12/2026) mora nele.
+  if (caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canManageAdminRegistries) {
+    itens.push('Solicitações');
+  }
   if (caps.canPublishSetorSolicitacao) itens.push('Publicar na agenda');
   const basico = itens.join('|');
   const frase =

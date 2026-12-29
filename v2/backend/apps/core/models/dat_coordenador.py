@@ -117,13 +117,3 @@ class DATCoordenador(models.Model):
 
     def __str__(self) -> str:
         return f"{self.nome} ({self.area})"
-
-    @property
-    def total_municipios(self) -> int:
-        """Conta municipios unicos das acoes atribuidas."""
-        return self.dat_acoes.values("municipio").distinct().count()
-
-    @property
-    def total_projetos(self) -> int:
-        """Conta projetos unicos das acoes atribuidas."""
-        return self.dat_acoes.values("projeto").distinct().count()

@@ -35,26 +35,17 @@ from apps.core.views.dat_module import (
 from apps.core.views.imports import ImportJobBloqueiosUploadView, ImportJobDetailView, ImportJobListView
 from apps.core.views.me import MeEventsListView
 from apps.core.views.plano_formacoes import PlanoFormacoesViewSet
-from apps.core.views.solicitacao import SolicitacaoViewSet
 from apps.core.views.stats import HomeStatsView
-from apps.core.views.utils import _get_client_ip
-from apps.core.views_basic import CurrentUserView
 
 __all__ = [
     # Acoes/Notificacoes internas
     "CicloAcoesViewSet",
     "AcaoInstanciaViewSet",
     "NotificacaoInternaViewSet",
-    # Utils
-    "_get_client_ip",
-    # Solicitacao
-    "SolicitacaoViewSet",
     # Availability
     "AvailabilityBlockViewSet",
     "AvailabilityCheckView",
     "AvailabilityCheckManyView",
-    # User
-    "CurrentUserView",
     # Admin
     "MunicipioViewSet",
     "ProjetoViewSet",

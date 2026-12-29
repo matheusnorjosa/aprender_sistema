@@ -86,10 +86,6 @@ def _repo_base(tmp_path: pathlib.Path) -> pathlib.Path:
     return raiz
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_agent_instructions.py nao encontrado em {SCRIPT}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     """Sem isto o gate nasce vermelho e alguem o desliga."""
     raiz = _repo_base(tmp_path)

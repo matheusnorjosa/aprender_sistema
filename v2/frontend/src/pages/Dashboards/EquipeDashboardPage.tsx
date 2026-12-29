@@ -43,6 +43,7 @@ import {
 } from '@ant-design/icons';
 import logger from '../../utils/logger';
 import { buildCsvRow } from '../../utils/csvSanitize';
+import { contagem, numero } from '../../utils/formato';
 import {
   getTeamProductivity,
   getTeamFormadores,
@@ -56,12 +57,43 @@ import {
 const { Title, Text } = Typography;
 const { Option } = Select;
 
+/** O servidor manda também quantos foram publicados, que diz se o tempo de publicação tem base. */
+interface ProdutividadeComBase extends TeamProductivityData {
+  gcal_published?: number;
+}
+
+const SEM_DADOS = 'Sem dados';
+
+/** Cartão de uma taxa com meta (quanto menor, melhor). `valor` nulo: nenhum evento no período. */
+function CartaoDeTaxa({ titulo, valor, meta }: { titulo: string; valor: number | null; meta: number }): JSX.Element {
+  const naMeta = valor !== null && valor <= meta;
+  return (
+    <Card bordered={false}>
+      {valor === null ? (
+        <Statistic title={titulo} value={SEM_DADOS} />
+      ) : (
+        <>
+          <Statistic
+            title={titulo}
+            value={numero(valor, 1)}
+            suffix="%"
+            prefix={naMeta ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
+            valueStyle={{ color: naMeta ? '#237804' : '#cf1322' }}
+          />
+          <Progress percent={valor} status={naMeta ? 'success' : 'exception'} size="small" className="mt-2" />
+        </>
+      )}
+      <Text type="secondary" style={{ fontSize: '12px' }}>Meta: ≤ {meta}%</Text>
+    </Card>
+  );
+}
+
 export default function EquipeDashboardPage(): JSX.Element {
   const [days, setDays] = useState<number>(7);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [productivityData, setProductivityData] = useState<TeamProductivityData | null>(null);
+  const [productivityData, setProductivityData] = useState<ProdutividadeComBase | null>(null);
   const [formadoresData, setFormadoresData] = useState<TeamFormadoresData | null>(null);
   const [qualityData, setQualityData] = useState<TeamQualityData | null>(null);
 
@@ -103,41 +135,38 @@ export default function EquipeDashboardPage(): JSX.Element {
     const rows = formadoresData.formadores.map((f) => [
       f.nome,
       f.eventos,
-      f.horas_trabalhadas,
+      String(f.horas_trabalhadas).replace('.', ','),
       f.municipios_atendidos,
     ]);
 
     // Gerar CSV (sanitizado contra formula injection — SEC-007)
     const csvContent = [
-      buildCsvRow(headers, ','),
-      ...rows.map((row) => buildCsvRow(row, ',')),
+      buildCsvRow(headers),
+      ...rows.map((row) => buildCsvRow(row)),
     ].join('\n');
 
-    // Download
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    // A marca UTF-8 no começo: sem ela, o Excel quebra os acentos.
+    const blob = new Blob(['\uFEFF', csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `formadores_ranking_${days}d.csv`;
     link.click();
 
-    message.success(`CSV exportado (${rows.length} formadores)`);
+    message.success(`CSV exportado (${contagem(rows.length, 'formador', 'formadores')})`);
   };
 
-  // Helper para threshold de cores
-  const getThresholdStatus = (value: number, goodThreshold: number, direction: 'lower' | 'higher' = 'lower'): 'success' | 'exception' => {
-    if (direction === 'lower') {
-      // Valores BAIXOS são bons (ex: taxa de rejeição)
-      return value <= goodThreshold ? 'success' : 'exception';
-    }
-    // Valores ALTOS são bons (ex: taxa de aprovação)
-    return value >= goodThreshold ? 'success' : 'exception';
-  };
+  // Média ou taxa sem nenhum evento na conta vem 0 do servidor: a tela diz "Sem dados", não 0.
+  const temEventos = (productivityData?.events_created ?? 0) > 0;
+  const temAprovados = (productivityData?.approval_rate ?? 0) > 0;
+  const temPublicados = (productivityData?.gcal_published ?? 0) > 0;
+  const erroGcal = productivityData?.gcal_error_rate ?? 0;
 
   // Columns for formadores table
   const formadoresColumns: ColunaResponsiva<TeamFormadorRecord>[] = [
     {
       title: '#',
       key: 'rank',
+      responsive: VISIVEL_A_PARTIR.sm,
       width: 48,
       align: 'center',
       render: (_, __, index) => <Text type="secondary">{index + 1}</Text>,
@@ -152,7 +181,7 @@ export default function EquipeDashboardPage(): JSX.Element {
       title: 'Eventos',
       dataIndex: 'eventos',
       key: 'eventos',
-      width: 80,
+      width: 100, // o título e as setas de ordenar cabem sem partir a palavra
       align: 'right',
       sorter: (a, b) => b.eventos - a.eventos,
       render: (val: number) => <Text strong>{val}</Text>,
@@ -165,14 +194,14 @@ export default function EquipeDashboardPage(): JSX.Element {
       width: 80,
       align: 'right',
       sorter: (a, b) => b.horas_trabalhadas - a.horas_trabalhadas,
-      render: (val: number) => `${val}h`,
+      render: (val: number) => `${val.toLocaleString('pt-BR')}h`,
     },
     {
       title: 'Municípios',
       dataIndex: 'municipios_atendidos',
       key: 'municipios',
       responsive: VISIVEL_A_PARTIR.xl,
-      width: 96,
+      width: 120,
       align: 'right',
       sorter: (a, b) => b.municipios_atendidos - a.municipios_atendidos,
     },
@@ -251,6 +280,7 @@ export default function EquipeDashboardPage(): JSX.Element {
                 <Statistic
                   title={<span style={{ color: 'white' }}>Eventos Criados</span>}
                   value={productivityData?.events_created || 0}
+                  groupSeparator="."
                   prefix={<RiseOutlined />}
                   valueStyle={{ color: 'white' }}
                 />
@@ -260,29 +290,30 @@ export default function EquipeDashboardPage(): JSX.Element {
             <Col xs={24} sm={12} md={8}>
               <Card bordered={false} style={{ background: 'linear-gradient(135deg, #722ed1 0%, #531dab 100%)' }}>
                 <Statistic
-                  title={<span style={{ color: 'white' }}>Tempo Médio de Aprovação</span>}
-                  value={productivityData?.avg_approval_time_hours || 0}
-                  suffix="h"
+                  title={<span style={{ color: 'white' }}>Tempo Médio até a Última Alteração</span>}
+                  value={temAprovados ? numero(productivityData?.avg_approval_time_hours ?? 0, 1) : SEM_DADOS}
+                  suffix={temAprovados ? 'h' : null}
                   prefix={<ClockCircleOutlined />}
                   valueStyle={{ color: 'white' }}
-                  precision={1}
                 />
+                <Text style={{ color: 'white', fontSize: '12px' }}>Eventos aprovados: da criação à última alteração</Text>
               </Card>
             </Col>
 
             <Col xs={24} sm={12} md={8}>
               <Card bordered={false} style={{
-                background: productivityData && productivityData.gcal_error_rate <= 5
-                  ? 'linear-gradient(135deg, #52c41a 0%, #237804 100%)'
-                  : 'linear-gradient(135deg, #f5222d 0%, #cf1322 100%)'
+                background: !temAprovados
+                  ? 'linear-gradient(135deg, #6b7785 0%, #505965 100%)'
+                  : erroGcal <= 5
+                    ? 'linear-gradient(135deg, #52c41a 0%, #237804 100%)'
+                    : 'linear-gradient(135deg, #f5222d 0%, #cf1322 100%)'
               }}>
                 <Statistic
                   title={<span style={{ color: 'white' }}>Taxa de Erro GCal</span>}
-                  value={productivityData?.gcal_error_rate || 0}
-                  suffix="%"
-                  prefix={productivityData && productivityData.gcal_error_rate <= 5 ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
+                  value={temAprovados ? numero(erroGcal, 1) : SEM_DADOS}
+                  suffix={temAprovados ? '%' : null}
+                  prefix={!temAprovados ? null : erroGcal <= 5 ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
                   valueStyle={{ color: 'white' }}
-                  precision={1}
                 />
                 <Text style={{ color: 'white', fontSize: '12px' }}>Meta: ≤ 5%</Text>
               </Card>
@@ -312,12 +343,12 @@ export default function EquipeDashboardPage(): JSX.Element {
 
                     return (
                       <div key={formador.id}>
-                        <div className="flex justify-between mb-1">
+                        <div className="flex justify-between gap-2 mb-1">
                           <Space>
                             <Tag color={index < 3 ? 'gold' : 'default'}>{index + 1}º</Tag>
                             <Text>{formador.nome}</Text>
                           </Space>
-                          <Text strong>{formador.eventos} eventos</Text>
+                          <Text strong className="shrink-0 whitespace-nowrap">{contagem(formador.eventos, 'evento', 'eventos')}</Text>
                         </div>
                         <Progress
                           percent={percent}
@@ -354,83 +385,33 @@ export default function EquipeDashboardPage(): JSX.Element {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={6}>
+              <CartaoDeTaxa titulo="Taxa de Rejeição" valor={temEventos ? (qualityData?.rejection_rate ?? null) : null} meta={10} />
+            </Col>
+
+            <Col xs={24} sm={12} md={6}>
+              {/* O servidor só procura a palavra "conflict" nas observações: o número não mede conflito de agenda. */}
               <Card bordered={false}>
-                <Statistic
-                  title="Taxa de Rejeição"
-                  value={qualityData?.rejection_rate || 0}
-                  suffix="%"
-                  prefix={qualityData && qualityData.rejection_rate <= 10 ? <CheckCircleOutlined style={{ color: '#52c41a' }} /> : <CloseCircleOutlined style={{ color: '#f5222d' }} />}
-                  valueStyle={{
-                    color: qualityData && qualityData.rejection_rate <= 10 ? '#52c41a' : '#f5222d'
-                  }}
-                  precision={1}
-                />
-                <Progress
-                  percent={qualityData?.rejection_rate || 0}
-                  status={getThresholdStatus(qualityData?.rejection_rate || 0, 10, 'lower')}
-                  size="small"
-                  className="mt-2"
-                />
-                <Text type="secondary" style={{ fontSize: '12px' }}>Meta: ≤ 10%</Text>
+                <Statistic title="Taxa de Conflitos" value="Sem medição" />
+                <Text type="secondary" className="block mt-2" style={{ fontSize: '12px' }}>
+                  O sistema ainda não conta os conflitos de agenda
+                </Text>
               </Card>
+            </Col>
+
+            <Col xs={24} sm={12} md={6}>
+              <CartaoDeTaxa titulo="Taxa de Re-trabalho" valor={temEventos ? (qualityData?.rework_rate ?? null) : null} meta={15} />
             </Col>
 
             <Col xs={24} sm={12} md={6}>
               <Card bordered={false}>
                 <Statistic
-                  title="Taxa de Conflitos"
-                  value={qualityData?.conflict_rate || 0}
-                  suffix="%"
-                  prefix={qualityData && qualityData.conflict_rate <= 5 ? <CheckCircleOutlined style={{ color: '#52c41a' }} /> : <CloseCircleOutlined style={{ color: '#f5222d' }} />}
-                  valueStyle={{
-                    color: qualityData && qualityData.conflict_rate <= 5 ? '#52c41a' : '#f5222d'
-                  }}
-                  precision={1}
-                />
-                <Progress
-                  percent={qualityData?.conflict_rate || 0}
-                  status={getThresholdStatus(qualityData?.conflict_rate || 0, 5, 'lower')}
-                  size="small"
-                  className="mt-2"
-                />
-                <Text type="secondary" style={{ fontSize: '12px' }}>Meta: ≤ 5%</Text>
-              </Card>
-            </Col>
-
-            <Col xs={24} sm={12} md={6}>
-              <Card bordered={false}>
-                <Statistic
-                  title="Taxa de Re-trabalho"
-                  value={qualityData?.rework_rate || 0}
-                  suffix="%"
-                  prefix={qualityData && qualityData.rework_rate <= 15 ? <CheckCircleOutlined style={{ color: '#52c41a' }} /> : <CloseCircleOutlined style={{ color: '#f5222d' }} />}
-                  valueStyle={{
-                    color: qualityData && qualityData.rework_rate <= 15 ? '#52c41a' : '#f5222d'
-                  }}
-                  precision={1}
-                />
-                <Progress
-                  percent={qualityData?.rework_rate || 0}
-                  status={getThresholdStatus(qualityData?.rework_rate || 0, 15, 'lower')}
-                  size="small"
-                  className="mt-2"
-                />
-                <Text type="secondary" style={{ fontSize: '12px' }}>Meta: ≤ 15%</Text>
-              </Card>
-            </Col>
-
-            <Col xs={24} sm={12} md={6}>
-              <Card bordered={false}>
-                <Statistic
-                  title="Tempo Médio de Publicação"
-                  value={qualityData?.avg_publish_time_minutes || 0}
-                  suffix="min"
-                  prefix={<ClockCircleOutlined style={{ color: '#1890ff' }} />}
-                  valueStyle={{ color: '#1890ff' }}
-                  precision={1}
+                  title="Tempo Médio até a Sincronização"
+                  value={temPublicados ? numero(qualityData?.avg_publish_time_minutes ?? 0, 1) : SEM_DADOS}
+                  suffix={temPublicados ? 'min' : null}
+                  prefix={<ClockCircleOutlined />}
                 />
                 <Text type="secondary" className="block mt-2" style={{ fontSize: '12px' }}>
-                  Tempo entre aprovação e publicação no GCal
+                  Eventos publicados: da última alteração à última sincronização com o Google
                 </Text>
               </Card>
             </Col>

@@ -1,7 +1,6 @@
 """
 Guard rails arquiteturais para apps.core.
 
-- apps.dat_ingest foi removido (#967, #971).
 - Escritas de dominio de Solicitacao/Participation ficam no caminho canonico da
   API (Onda 2, monolito modular): um writer novo que dribla o serializer/ViewSet
   falha aqui antes do merge; a divida conhecida (import de eventos) e #1884.
@@ -12,13 +11,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 CORE = Path(__file__).resolve().parents[1]  # apps/core/
 
-
-def test_dat_ingest_module_removed() -> None:
-    """apps.dat_ingest should not exist (removed in #971)."""
-    dat_ingest_dir = CORE / "dat_ingest"
-    assert not dat_ingest_dir.exists(), f"apps.dat_ingest should be removed but found at {dat_ingest_dir}"
+# Leem o código-fonte como texto: o testmon não os liga ao arquivo varrido (ver o marker em pytest.ini).
+pytestmark = pytest.mark.guarda
 
 
 # --------------------------------------------------------------------------

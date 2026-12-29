@@ -147,6 +147,12 @@ export default function MonthlyPage(): JSX.Element {
   // Falha ao atualizar com a grade na tela (uma mensagem só para as duas grades).
   const erroAtualizacao = formadores.erroAtualizacao ?? coordenadores.erroAtualizacao;
 
+  // O horário vale para as duas grades: o da atualização mais antiga (sem uma delas, o da outra).
+  const maisAntiga =
+    formadores.lastUpdated !== null && coordenadores.lastUpdated !== null
+      ? Math.min(formadores.lastUpdated, coordenadores.lastUpdated)
+      : (formadores.lastUpdated ?? coordenadores.lastUpdated);
+
   /**
    * Handler de mudança de filtros.
    */
@@ -168,9 +174,13 @@ export default function MonthlyPage(): JSX.Element {
           </p>
           <div className="mt-2">
             <SyncIndicator
-              lastUpdated={formadores.lastUpdated}
-              loading={formadores.loading || formadores.atualizando}
-              onRefresh={formadores.refetch}
+              lastUpdated={maisAntiga}
+              loading={formadores.loading || formadores.atualizando || coordenadores.loading || coordenadores.atualizando}
+              onRefresh={() => {
+                void formadores.refetch();
+                void coordenadores.refetch();
+              }}
+              nomeDoBotao="Atualizar a grade"
             />
           </div>
         </header>

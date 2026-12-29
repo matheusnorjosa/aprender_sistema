@@ -115,11 +115,6 @@ def _run(tmp_path: pathlib.Path, artefatos: pathlib.Path, *, ref=MAIN, extra="",
     return json.loads(saida_json.read_text(encoding="utf-8")), saida_md.read_text(encoding="utf-8")
 
 
-def test_script_existe():
-    script = _script()
-    assert script.exists(), f"xdist_canary_report.py nao encontrado em {script}"
-
-
 def test_limpo_completo_na_main_fecha(tmp_path):
     art = tmp_path / "art"
     _matriz_limpa(art)

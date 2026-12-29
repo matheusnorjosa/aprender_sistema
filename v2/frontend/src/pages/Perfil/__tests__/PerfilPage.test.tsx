@@ -268,3 +268,9 @@ describe('PerfilPage', { timeout: 20000 }, () => {
     ).toBeInTheDocument();
   });
 });
+
+test('o link da Política de Privacidade fica escondido enquanto o texto tem [A PREENCHER]', async () => {
+  renderPage();
+  expect(await screen.findByRole('button', { name: /Exportar meus dados/ })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Política de Privacidade' })).not.toBeInTheDocument();
+});

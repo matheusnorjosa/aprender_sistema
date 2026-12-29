@@ -21,7 +21,7 @@ vi.mock("../../../api/gcal", () => ({
         results: [
             {
                 id: 7,
-                summary: "Formação em Sobral",
+                municipio_nome: "Formação em Sobral",
                 gcal_status: "PUBLISHED",
                 gcal_last_sync_at: null,
                 gcal_last_error: null,

@@ -8,7 +8,7 @@
  * criou (o responsável para o backend) e salvar sem trocar o 1º não manda `coordenador`.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -59,6 +59,7 @@ vi.mock('../../../components/CoordenadoresPicker', () => ({
 }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const pessoa = (id: number, first: string, last: string) => ({
   id,
@@ -96,11 +97,11 @@ const ACOMPANHA = /O coordenador responsável vai acompanhar o evento\?/;
 
 function renderPage(): void {
   render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

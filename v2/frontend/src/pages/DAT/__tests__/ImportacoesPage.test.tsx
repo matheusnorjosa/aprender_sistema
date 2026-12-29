@@ -62,6 +62,13 @@ describe('ImportacoesPage — DAT > Importações (PR-B)', () => {
     expect(within(section).getByText(/Importar VÍNCULOS/)).toBeInTheDocument();
   });
 
+  test('Vínculos: a instrução cita as colunas que o importador lê (equipe_gerencia_import._normalize_row)', () => {
+    render(<ImportacoesPage />);
+    const texto = screen.getByText(/usuario_cpf ou usuario_email/);
+    expect(texto).toHaveTextContent('para APOIO, também coordenador_supervisor');
+    expect(screen.queryByText(/usuario \(cpf ou email\)/)).not.toBeInTheDocument();
+  });
+
   test('Operacional contém 2 cards (Ações, Produtos)', () => {
     render(<ImportacoesPage />);
     const section = screen.getByRole('region', { name: 'Operacional' });

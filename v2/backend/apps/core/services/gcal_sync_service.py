@@ -17,13 +17,10 @@ For new code, prefer importing directly from:
 
 from __future__ import annotations
 
-from apps.core.services.gcal import (  # Types; Utils; Client; Validation; Payload; Sync
-    Action,
+from apps.core.services.gcal import (  # Types; Client; Validation; Payload; Sync
     CalendarClientAdapter,
     SyncOutcome,
     _event_id_for,
-    _payload_hash,
-    _validate_event_id,
     apply_one_solicitacao,
     build_attendees_for_solicitacao,
     build_event_payload,
@@ -37,15 +34,11 @@ from apps.core.services.gcal import (  # Types; Utils; Client; Validation; Paylo
 
 __all__ = [
     # Types
-    "Action",
     "SyncOutcome",
-    # Utils
-    "_payload_hash",
     # Client
     "CalendarClientAdapter",
     # Validation
     "_event_id_for",
-    "_validate_event_id",
     # Payload
     "build_attendees_for_solicitacao",
     "build_event_payload",

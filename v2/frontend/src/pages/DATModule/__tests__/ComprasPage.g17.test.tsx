@@ -101,7 +101,7 @@ describe('Compras: editar não apaga a observação', () => {
 describe('Compras: editar a carga importada', () => {
   test('mudar só a quantidade salva sem pedir UF, produto, tipo ou ano', async () => {
     renderPagina();
-    const dialogo = await abrirEdicao('ACERTA 2 · Crato - CE');
+    const dialogo = await abrirEdicao('Kit importado · Crato - CE');
     expect(within(dialogo).queryByText('Selecione a UF')).not.toBeInTheDocument();
 
     fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '70' } });
@@ -178,7 +178,7 @@ describe('Compras: filtro de status e ordenação', () => {
 describe('Compras: etiqueta e legenda de status', () => {
   test('a compra devolvida mostra Devolvido e a legenda não promete Baixo Estoque', async () => {
     renderPagina();
-    await screen.findByRole('button', { name: 'Editar: ACERTA 2 · Crato - CE' }, { timeout: 15000 });
+    await screen.findByRole('button', { name: 'Editar: Kit importado · Crato - CE' }, { timeout: 15000 });
     const legenda = screen.getByRole('complementary', { name: 'Legenda de status' });
     expect(within(legenda).queryByText('Baixo Estoque')).not.toBeInTheDocument();
     expect(within(legenda).getByText('Devolvido')).toBeInTheDocument();

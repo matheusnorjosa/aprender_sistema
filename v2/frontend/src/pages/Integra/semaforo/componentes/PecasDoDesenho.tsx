@@ -444,6 +444,18 @@ export function BotaoSecundario(props: Omit<ButtonProps, 'type' | 'size'>): JSX.
   );
 }
 
+/** O fim da lista que abre aos poucos (`useAosPoucos`); some quando tudo aparece. */
+export function BotaoMostrarMais({ visiveis, total, aoClicar }: { visiveis: number; total: number; aoClicar: () => void }): JSX.Element | null {
+  if (visiveis >= total) return null;
+  return (
+    <div className="mt-3 text-center print:hidden">
+      <BotaoSecundario onClick={aoClicar}>
+        Mostrar mais ({visiveis} de {total})
+      </BotaoSecundario>
+    </div>
+  );
+}
+
 /** L7: o link com cara de botão secundário: leva a outra tela, por isso é link e não botão. */
 export function LinkBotao({ to, rotulo, children }: { to: string; rotulo?: string; children: ReactNode }): JSX.Element {
   return (

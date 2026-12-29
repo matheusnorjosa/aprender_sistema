@@ -434,6 +434,9 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     expect(linha).toHaveTextContent('100% · Verde');
     const total = within(tabela).getByRole('row', { name: /^Total/ });
     expect(within(total).queryByRole('link')).toBeNull();
+    // O "0 / 0" não tem registro para abrir: fica em texto.
+    expect(within(tabela).getAllByText('0 / 0', { selector: 'td span' }).length).toBeGreaterThan(0);
+    expect(within(tabela).queryByRole('link', { name: /: 0 \/ 0;/ })).toBeNull();
     expect(total).toHaveTextContent(/(\d+) de \1$/);
   });
 
@@ -521,6 +524,22 @@ describe('Tela 7.3 · Relatório do ciclo: conferir e enviar', { timeout: 30000 
     await user.click(screen.getByRole('button', { name: 'Abrir' }));
     await screen.findByRole('heading', { level: 1, name: 'Painel da gestora pedagógica' });
     expect(dela()).toHaveTextContent('Reaberto em 07/12/2026 pela gestora pedagógica: Faltou a evidência. · reenviado pelo coordenador em 07/12/2026');
+  });
+
+  test('sem nada a justificar, só "Conferi os números" libera o envio (Matheus, 22/12/2026)', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/relatorio`, DADOS);
+    expect(await screen.findByText(/^Nada a justificar/)).toBeInTheDocument();
+    const z5 = zona(/Conferir e enviar/);
+    expect(within(z5).getAllByRole('checkbox')).toHaveLength(1);
+    const enviar = within(z5).getByRole('button', { name: 'Enviar relatório do ciclo' });
+    expect(enviar).toHaveAttribute('aria-disabled', 'true');
+    expect(enviar).toHaveAccessibleDescription('Para enviar, marque "Conferi os números com os meus registros".');
+
+    await user.click(within(z5).getByLabelText('Conferi os números com os meus registros'));
+    expect(enviar).toHaveAttribute('aria-disabled', 'false');
+    await user.click(enviar);
+    expect(within(z5).getByText('Relatório enviado em 07/12/2026.')).toHaveFocus();
   });
 
   test('WCAG 1.3.1: com 2 atividades não realizadas, cada campo diz de qual ação e município é', async () => {
@@ -631,5 +650,22 @@ describe('Resultados dos meus municípios (X-05) e Registros do ciclo (X-08)', {
     expect(within(linhas[0]!).getByText(FAMILIAS.A.nome, { selector: '[aria-hidden="true"]' })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Família'), '');
     expect(within(screen.getByRole('table')).getAllByRole('row').length - 1).toBeGreaterThan(linhas.length);
+    // A coluna traz presença, etapa concluída ou nada, conforme a família.
+    expect(screen.getByRole('columnheader', { name: 'Resultado' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voltar ao relatório do ciclo' })).toHaveAttribute('href', `${R}/coordenador/relatorio`);
+  });
+
+  test('X-08: 20 registros e o "Mostrar mais"; filtro sem resultado diz isso e oferece "Limpar filtros"', async () => {
+    const user = userEvent.setup();
+    renderTelaSemaforo(`${R}/coordenador/registros?municipio=0`, DADOS);
+    expect(await screen.findByText('Nenhum registro do ciclo com estes filtros.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByText(/^\d+ registros$/)).toHaveFocus();
+    const linhas = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(linhas()).toHaveLength(20);
+    await user.click(screen.getByRole('button', { name: /^Mostrar mais \(20 de \d+\)$/ }));
+    expect(linhas().length).toBeGreaterThan(20);
+    expect(linhas()[20]).toHaveFocus();
   });
 });

@@ -39,6 +39,7 @@ const ROUTE_TO_MENU_KEY: Record<string, string> = {
   '/solicitacoes/meus-eventos': 'meus-eventos',
   '/solicitacoes/nova': 'nova-solicitacao',
   '/solicitacoes/publicacao': 'publicacao-setor',
+  '/solicitacoes/todos-eventos': 'todos-eventos',
   // Backward-compat: rotas legadas redirecionam, mas o menu key segue válido para deep-links cacheados
   '/aprovacoes': 'aprovacoes',
   '/bloqueios': 'bloqueios',
@@ -105,13 +106,15 @@ const MENU_KEY_TO_PARENT: Record<string, string> = {
   'relacionamento-municipios': 'relacionamento-submenu',
   'nova-solicitacao': 'solicitacoes-submenu',
   'publicacao-setor': 'solicitacoes-submenu',
+  'todos-eventos': 'solicitacoes-submenu',
 };
 
 // ============================================================================
 // Internal hooks (moved from App.tsx)
 // ============================================================================
 
-function useSelectedMenuKey(): string {
+/** Item marcado no menu; `undefined` nas telas fora dele (Perfil, Política de Privacidade). */
+function useSelectedMenuKey(): string | undefined {
   const location = useLocation();
   return useMemo(() => {
     const exact = ROUTE_TO_MENU_KEY[location.pathname];
@@ -123,7 +126,7 @@ function useSelectedMenuKey(): string {
         return key;
       }
     }
-    return 'home';
+    return /^\/solicitacoes\/\d+\/editar$/.test(location.pathname) ? 'meus-eventos' : undefined;
   }, [location.pathname]);
 }
 
@@ -160,7 +163,7 @@ function SidebarMenu({ recolhido, openKeys, onOpenChange, onItemClick, children 
 
   // Abre o submenu pai da página atual também ao expandir (sair de recolhido): recolher fecha todos.
   useEffect(() => {
-    const parentKey = MENU_KEY_TO_PARENT[selectedKey];
+    const parentKey = selectedKey && MENU_KEY_TO_PARENT[selectedKey];
     if (parentKey && !recolhido && !openKeys.includes(parentKey)) {
       onOpenChange([parentKey]);
     }
@@ -170,7 +173,7 @@ function SidebarMenu({ recolhido, openKeys, onOpenChange, onItemClick, children 
     <Menu
       theme="dark"
       mode="inline"
-      selectedKeys={[selectedKey]}
+      selectedKeys={selectedKey ? [selectedKey] : []}
       openKeys={openKeys}
       onOpenChange={onOpenChange}
       {...(onItemClick !== undefined && { onClick: onItemClick })}
@@ -367,7 +370,7 @@ export function AppSidebar({
             {caps.canManageInternalActions && (
               <SubMenu
                 key="acoes-notificacao-submenu"
-                icon={<Badge count={unreadNotifications} size="small" offset={[6, 0]}><BellOutlined /></Badge>}
+                icon={<Badge count={unreadNotifications} size="small" offset={[-2, 0]}><BellOutlined /></Badge>}
                 title="Ações Internas"
               >
                 <Menu.Item key="acoes-notificacao-ciclo"><Link to="/acoes-notificacao">Ciclos e Ações</Link></Menu.Item>
@@ -458,13 +461,20 @@ export function AppSidebar({
             {/* #1656: cada item pelo próprio gate; "Publicar na agenda" é da Apoio de
                 Coordenação (publish_setor_solicitacao), não de quem cria solicitação, e de quem cria
                 evento sem projeto, que publica o próprio (17/12/2026). */}
-            {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject || caps.canPublishSetorSolicitacao) && (
+            {(caps.canCreateSolicitation ||
+              caps.canCreateSolicitationWithoutProject ||
+              caps.canPublishSetorSolicitacao ||
+              caps.canManageAdminRegistries) && (
               <SubMenu key="solicitacoes-submenu" icon={<FileTextOutlined />} title="Solicitações">
                 {(caps.canCreateSolicitation || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="nova-solicitacao"><Link to="/solicitacoes/nova">Nova Solicitação</Link></Menu.Item>
                 )}
                 {(caps.canPublishSetorSolicitacao || caps.canCreateSolicitationWithoutProject) && (
                   <Menu.Item key="publicacao-setor"><Link to="/solicitacoes/publicacao">Publicar na agenda</Link></Menu.Item>
+                )}
+                {/* Todos os Eventos (22/12/2026): superusuário e DAT (manage_admin_registries); o Controle não. */}
+                {caps.canManageAdminRegistries && (
+                  <Menu.Item key="todos-eventos"><Link to="/solicitacoes/todos-eventos">Todos os Eventos</Link></Menu.Item>
                 )}
               </SubMenu>
             )}

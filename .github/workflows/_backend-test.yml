@@ -87,7 +87,7 @@ on:
         type: number
         default: 7
       testmon_selecionar:
-        description: "Se true, restaura o .testmondata da main (cache testmon-v1-*) e roda com --testmon --testmon-forceselect --testmon-nocollect: so os testes ligados ao codigo alterado. Sem cache, o testmon nao tem mapa e roda todos. Nenhum teste selecionado (exit 5) conta como sucesso."
+        description: "Se true, restaura o .testmondata da main (cache testmon-v1-*) e roda com --testmon --testmon-forceselect --testmon-nocollect: so os testes ligados ao codigo alterado. Sem cache, o testmon nao tem mapa e roda todos. Nenhum teste selecionado (exit 5) conta como sucesso. Depois roda, fora do testmon, todos os testes com o marker guarda (leem o codigo como texto)."
         type: boolean
         default: false
       testmon_coletar:
@@ -316,6 +316,30 @@ jobs:
           if [ "${TESTMON_SELECIONAR}" = "true" ] && [ "${TEST_EXIT}" = "5" ]; then
             echo "Nenhum teste afetado pelo que mudou."
             TEST_EXIT=0
+          fi
+
+          # Guardas (marker `guarda`, pytest.ini) leem o código como texto ou o rodam em subprocesso. O testmon
+          # só liga um teste às linhas que ele executa, então não as seleciona quando o arquivo lido muda (21/12/2026: o
+          # PR #2447 mexeu em views_lookup.py e a sentinela que lê esse arquivo não rodou). Rodam todas
+          # aqui, fora do testmon. Nenhum arquivo marcado ou nenhum teste coletado é erro, não verde.
+          if [ "${TESTMON_SELECIONAR}" = "true" ]; then
+            # Qualquer grafia do marker (decorator, pytestmark sozinho ou em lista, `from pytest import mark`)
+            # nos arquivos que o pytest.ini coleta; o `-m guarda` abaixo filtra o que for só menção.
+            mapfile -t GUARDAS < <(grep -rlE --include='test_*.py' --include='*_tests.py' --include='tests.py' 'mark\.guarda\b' apps | sort)
+            if [ "${#GUARDAS[@]}" -eq 0 ]; then
+              echo "::error::Nenhum arquivo de teste com o marker guarda: a busca não achou o que devia rodar."
+              GUARDA_EXIT=1
+            else
+              echo "🛡️ Guardas que leem o código (${#GUARDAS[@]} arquivos), fora do testmon:"
+              set +e
+              pytest -q --tb=short --no-migrations -m guarda "${GUARDAS[@]}"
+              GUARDA_EXIT=$?
+              set -e
+            fi
+            if [ "${GUARDA_EXIT}" != "0" ] && [ "${TEST_EXIT}" = "0" ]; then
+              echo "::error::As guardas que leem o código falharam (saída ${GUARDA_EXIT})."
+              TEST_EXIT="${GUARDA_EXIT}"
+            fi
           fi
 
           END_TS=$(date +%s)

@@ -5,7 +5,7 @@
  * partir de sm, Destino e Data Fim de md, Origem de lg; a Observação (texto longo) só entra na linha
  * de xxl. O que some da linha vai para a linha expandida.
  */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Modal } from 'antd';
 import { MemoryRouter } from 'react-router';
@@ -38,6 +38,7 @@ vi.mock('../../../api/deslocamentos', () => ({
 }));
 vi.mock('../../../components/DatImportsCentralizedBanner', () => ({ default: () => null }));
 
+import { listDeslocamentos } from '../../../api/deslocamentos';
 import DeslocamentosPage from '../DeslocamentosPage';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -134,4 +135,39 @@ describe('DeslocamentosPage sem rolagem horizontal (G30)', { timeout: 20000 }, (
     expect(String(confirmar.mock.calls[0]![0].content)).toContain('Fulano de Tal, de Fortaleza a Sobral');
     confirmar.mockRestore();
   });
+});
+
+test('no celular, a célula do nome diz o período e a viagem: só o nome não a identifica', async () => {
+  definirLarguraTela(390);
+  renderPage();
+
+  const tr = await linha('Mais ações');
+  expect(tr).toHaveTextContent('10/11/2026 a 12/11/2026');
+  expect(tr).toHaveTextContent('Fortaleza → Sobral');
+});
+
+test('falha ao carregar: o motivo e "Tentar de novo", não uma lista vazia', async () => {
+  vi.mocked(listDeslocamentos).mockRejectedValueOnce(new Error('Sem conexão com o servidor.'));
+  renderPage();
+
+  expect(await screen.findByText('Sem conexão com o servidor.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+
+  expect(await linha()).toBeInTheDocument();
+  expect(screen.queryByText('Sem conexão com o servidor.')).not.toBeInTheDocument();
+});
+
+test('a página que deixou de existir volta uma, sem travar em "Tentar de novo"', async () => {
+  const pagina = { count: 51, next: null, previous: null, results: [LINHA] };
+  vi.mocked(listDeslocamentos).mockClear();
+  vi.mocked(listDeslocamentos)
+    .mockResolvedValueOnce(pagina as never)
+    .mockRejectedValueOnce(Object.assign(new Error('Página inválida.'), { status: 404 }));
+  renderPage();
+  await linha();
+  await userEvent.click(screen.getByRole('listitem', { name: '2' }));
+
+  await waitFor(() => expect(vi.mocked(listDeslocamentos).mock.calls.map(([f]) => f?.page)).toEqual([1, 2, 1]));
+  expect(await linha()).toBeInTheDocument();
+  expect(screen.queryByText('Página inválida.')).not.toBeInTheDocument();
 });

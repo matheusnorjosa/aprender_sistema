@@ -139,6 +139,7 @@ def test_writes_nao_sao_capados_seguem_em_num_retries_google(monkeypatch, settin
     assert not hasattr(client, "_retry_with_backoff"), "retry numa camada so (FER-60)"
 
 
+@pytest.mark.guarda
 def test_oauth_requests_usam_setting_de_timeout_nao_literal():
     """Os requests do fluxo OAuth (exchange/userinfo/refresh/revoke) nao hardcodam timeout."""
     base = Path(django_settings.BASE_DIR) / "apps" / "core" / "services" / "oauth"

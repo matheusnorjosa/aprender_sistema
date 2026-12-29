@@ -79,10 +79,6 @@ def _run(raiz: pathlib.Path, *extra: str, env: dict[str, str] | None = None):
 # --------------------------------------------------------------------------
 # B.1 — ancora em commit
 # --------------------------------------------------------------------------
-def test_script_existe():
-    assert SCRIPT.exists(), f"doc_drift_report.py nao encontrado em {SCRIPT}"
-
-
 def test_ancora_sem_commit_posterior_nao_acusa(tmp_path):
     raiz = _repo(tmp_path)
     _escreve(raiz, "v2/backend/apps/core/services/pagamento.py", "x = 1\n")
@@ -96,7 +92,7 @@ def test_ancora_sem_commit_posterior_nao_acusa(tmp_path):
 
     r = _run(raiz)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "0 commit" in r.stdout or "sem drift" in r.stdout.lower(), r.stdout
+    assert "0 em drift" in r.stdout, r.stdout
 
 
 def test_ancora_com_commit_posterior_acusa_com_contagem(tmp_path):
@@ -114,7 +110,7 @@ def test_ancora_com_commit_posterior_acusa_com_contagem(tmp_path):
     r = _run(raiz)
     assert r.returncode == 0, "drift sozinho nunca reprova"
     assert "pagamento.spec.md" in r.stdout
-    assert "3" in r.stdout, f"deveria contar 3 commits de drift:\n{r.stdout}"
+    assert "3 commit(s) depois da ancora" in r.stdout, f"deveria contar 3 commits de drift:\n{r.stdout}"
 
 
 def test_commit_no_mesmo_dia_nao_acusa(tmp_path):
@@ -345,7 +341,7 @@ def test_gh_summary_e_markdown_com_specs_e_contagens(tmp_path):
     assert md.lstrip().startswith("#"), f"gh-summary deveria abrir com titulo:\n{md[:200]}"
     assert "|" in md, "gh-summary deveria trazer tabela"
     assert "pagamento.spec.md" in md
-    assert "1" in md
+    assert "**1** em drift" in md, md
 
 
 # --------------------------------------------------------------------------

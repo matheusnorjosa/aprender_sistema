@@ -26,7 +26,7 @@ nunca o contrário. Aplique `findings-crosscheck`: cada suposição de drift é 
 ## Não-duplicar (fora do escopo — já há gate per-PR que bloqueia)
 
 NÃO reporte o que estes já pegam no PR: links quebrados / shape de frontmatter
-(`check_doc_links`, `check_doc_frontmatter`); issue FECHADA citada como aberta (`check_issue_drift`);
+(`check_doc_links`, `check_doc_frontmatter`);
 PR que resolve issue e deixa doc stale, encolhimento de `sources_of_truth`, rebaixe de status
 (`check_doc_impact`); colisão de ADR (`check_adr_numbers`); matriz RBAC (`[guardrails] drift da matriz RBAC`, em `pr-guardrails.yml`).
 NÃO reimplemente o `doc_drift_report.py` — consuma-o.
@@ -37,7 +37,7 @@ NÃO reimplemente o `doc_drift_report.py` — consuma-o.
    (nomes de campo/função/endpoint, contagens, "faz X"), e confira contra os `sources_of_truth` atuais
    (`Grep`/`Read`). Claim que não bate mais = drift. (É o gap sem nenhum dono.)
 2. **Issue ABERTA cujo fix já mergeou** — **HIGH**. Para issues abertas citadas em specs/memórias, cheque
-   `gh issue view` + procure o fix no código/PR mergeado (o inverso do `check_issue_drift`). Ver a memória
+   `gh issue view` + procure o fix no código/PR mergeado E o contrário: issue FECHADA citada como aberta (o `check_issue_drift`, que vigiava isso, saiu em 21/12/2026). Ver a memória
    `feedback-verify-issue-not-already-resolved`.
 3. **`last_verified` vencido × commit-drift (correlacionado)** — **MED**. Cruze a idade do `last_verified`
    com a saída do `doc_drift_report.py`: spec **velha E** com `sources_of_truth` alterado desde o anchor = alvo.

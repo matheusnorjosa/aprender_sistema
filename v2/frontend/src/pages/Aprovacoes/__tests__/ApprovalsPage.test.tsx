@@ -179,6 +179,27 @@ describe('ApprovalsPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  test.each([
+    [1, '1 solicitação aguardando aprovação'],
+    [2, '2 solicitações aguardando aprovação'],
+  ])('contador com %i: "%s"', async (count, texto) => {
+    vi.mocked(listSolicitacoes).mockResolvedValue({ count, next: null, previous: null, results: [pendingRow()] });
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByRole('complementary', { name: 'Contador de pendentes' })).toHaveTextContent(texto),
+    );
+  });
+
+  test('a busca tem largura para a dica inteira', () => {
+    renderPage();
+
+    expect(screen.getByRole('searchbox', { name: 'Buscar solicitações' }).closest('.ant-input-search')).toHaveStyle({
+      width: '400px',
+      maxWidth: '100%',
+    });
+  });
+
   // Pedido do dono (03/11/2026): o evento sem compra vai para aprovação e a linha diz isso.
   test('linha sem compra leva a Tag "Sem compra"; a com compra não', async () => {
     vi.mocked(listSolicitacoes).mockResolvedValue({

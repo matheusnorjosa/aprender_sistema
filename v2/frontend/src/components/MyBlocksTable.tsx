@@ -7,6 +7,9 @@
  * - Formatação de datas legíveis
  * - Estados de vazio e loading
  *
+ * Quem delega (`mostrarAutoria`, decisão de 17/12/2026) vê também "De quem" e "Criado por", só na linha expandida:
+ * o cartão divide a largura com o formulário em telas largas e não comportaria mais colunas.
+ *
  * Sem rolagem horizontal (G30, padrão responsivo): ResponsiveTable. Sempre na linha o início, o
  * status e as ações (AcoesLinha; no celular, o menu "Mais ações"). O Fim aparece a partir de sm
  * (abaixo disso, o status vai junto do início) e Tipo e Motivo a partir de md; o que some da
@@ -43,6 +46,8 @@ export interface BlockRecord {
   tipo: BlockType;
   status: BlockStatus;
   motivo?: string;
+  usuario_nome?: string;
+  created_by_nome?: string;
 }
 
 /**
@@ -52,6 +57,11 @@ export interface MyBlocksTableProps {
   blocks: BlockRecord[];
   onDelete: (id: ID) => void;
   loading: boolean;
+  /** Falha ao carregar: o motivo no lugar das linhas, com "Tentar de novo" (não "Nenhum bloqueio"). */
+  erro?: string | null;
+  onTentarDeNovo?: () => void;
+  /** Mostra "De quem" e "Criado por" na linha expandida (quem lança bloqueio de outra pessoa). */
+  mostrarAutoria?: boolean;
 }
 
 /**
@@ -84,7 +94,7 @@ function tagDoStatus(status: BlockStatus): JSX.Element {
   );
 }
 
-export default function MyBlocksTable({ blocks, onDelete, loading }: MyBlocksTableProps): JSX.Element {
+export default function MyBlocksTable({ blocks, onDelete, loading, erro, onTentarDeNovo, mostrarAutoria = false }: MyBlocksTableProps): JSX.Element {
   const telas = Grid.useBreakpoint();
   const acoesCompactas = !telas.sm;
 
@@ -167,6 +177,24 @@ export default function MyBlocksTable({ blocks, onDelete, loading }: MyBlocksTab
       ellipsis: true,
       render: (_, record) => record.motivo || '-',
     },
+    ...(mostrarAutoria
+      ? [
+          {
+            title: 'De quem',
+            dataIndex: 'usuario_nome',
+            key: 'usuario_nome',
+            responsive: VISIVEL_A_PARTIR.detalhe,
+            render: (_: unknown, record: BlockRecord) => record.usuario_nome || '-',
+          },
+          {
+            title: 'Criado por',
+            dataIndex: 'created_by_nome',
+            key: 'created_by_nome',
+            responsive: VISIVEL_A_PARTIR.detalhe,
+            render: (_: unknown, record: BlockRecord) => record.created_by_nome || '-',
+          },
+        ]
+      : []),
     {
       title: 'Ações',
       key: 'actions',
@@ -193,7 +221,7 @@ export default function MyBlocksTable({ blocks, onDelete, loading }: MyBlocksTab
   /**
    * Renderiza estado vazio.
    */
-  if (!loading && blocks.length === 0) {
+  if (!loading && !erro && blocks.length === 0) {
     return (
       <Empty
         description="Nenhum bloqueio cadastrado"
@@ -209,6 +237,8 @@ export default function MyBlocksTable({ blocks, onDelete, loading }: MyBlocksTab
       rowKey="id"
       loading={loading}
       nomeDaLinha={nomeDoBloqueio}
+      {...(erro && { erro })}
+      {...(onTentarDeNovo && { onTentarDeNovo })}
       pagination={{
         pageSize: 5,
         size: 'small',

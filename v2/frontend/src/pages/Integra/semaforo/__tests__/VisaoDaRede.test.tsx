@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
 
@@ -463,6 +463,52 @@ describe('Tela 5 — modo Lista (T5-08, N33) e a tela Municípios (X-02)', { tim
     expect(screen.queryByRole('region', { name: 'Mudaram de cor' })).toBeNull();
     expect(screen.queryByText(LINHA_DA_ZONA_3)).toBeNull();
     expect(screen.queryByText(/entra no Marco/)).toBeNull();
+  });
+});
+
+describe('Municípios — busca pelo nome', { timeout: 60000 }, () => {
+  test('acha sem acento nem maiúscula, fica no endereço, diz o vazio e o menu limpa', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/municipios`);
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    const campo = screen.getByRole('searchbox', { name: 'Buscar município' });
+    // Antes dos filtros, na leitura e no Tab.
+    expect(campo.compareDocumentPosition(screen.getByLabelText('Gestora de referência')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.type(campo, 'JEQUIE');
+    expect(linksDaTabela()).toEqual([`${R}/municipio/${RETRATO.find((q) => q.municipio.nome === 'Jequié')!.municipio.id}`]);
+    expect(endereco()).toBe(`${R}/municipios?nome=JEQUIE`);
+    await user.type(campo, 'zz');
+    expect(campo).toHaveValue('JEQUIEzz');
+    expect(screen.getAllByText('Nenhum município com essa busca e esses filtros.')).toHaveLength(2);
+    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Municípios' }));
+    expect(linksDaTabela()).toHaveLength(RETRATO.length);
+    expect(campo).toHaveValue('');
+  });
+
+  test('o "voltar" do navegador com o foco no campo devolve a busca de antes ao campo e à lista', async () => {
+    const user = userEvent.setup();
+    abrir(`${R}/municipios?nome=jequie`);
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    const campo = screen.getByRole('searchbox', { name: 'Buscar município' });
+    await user.click(within(screen.getByRole('navigation', { name: 'Telas do Semáforo' })).getByRole('link', { name: 'Municípios' }));
+    await user.type(campo, 'sobral');
+    expect(campo).toHaveFocus();
+    act(() => voltarDoNavegador());
+    expect(endereco()).toBe(`${R}/municipios?nome=jequie`);
+    expect(campo).toHaveValue('jequie');
+    expect(linksDaTabela()).toHaveLength(1);
+  });
+
+  test('a volta da Ficha chega com a busca preenchida; a Tela 5 não tem o campo e ignora o nome do endereço', async () => {
+    abrir(`${R}/municipios?nome=jequi%C3%A9-ba`);
+    await screen.findByRole('heading', { level: 1, name: 'Municípios' });
+    expect(screen.getByRole('searchbox', { name: 'Buscar município' })).toHaveValue('jequié-ba');
+    expect(linksDaTabela()).toHaveLength(1);
+    cleanup();
+    abrir(`${R}/rede?nome=jequie`);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(quadros()).toHaveLength(24);
   });
 });
 

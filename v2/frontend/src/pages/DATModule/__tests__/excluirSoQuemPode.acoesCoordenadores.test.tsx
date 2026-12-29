@@ -142,9 +142,9 @@ describe('Gestão de Coordenadores', { timeout: 45000 }, () => {
   test('o Controle não vê Excluir no cartão, na lista nem no modal', async () => {
     renderCoordenadores(CONTROLE);
     await screen.findByText('Ana', {}, { timeout: 15000 });
-    // Cartões (vista padrão): os ícones das ações são ícones do AntD (role img, nome do ícone).
-    expect(screen.getByRole('img', { name: 'edit' })).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'delete' })).not.toBeInTheDocument();
+    // Cartões (vista padrão): botões com o nome da ação e do coordenador.
+    expect(screen.getByRole('button', { name: 'Editar: Ana' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Visualizar como lista'));
     const editar = await screen.findByLabelText('Editar: Ana', {}, { timeout: 15000 });
@@ -158,7 +158,7 @@ describe('Gestão de Coordenadores', { timeout: 45000 }, () => {
   test('o DAT vê Excluir no cartão, na lista e no modal', async () => {
     renderCoordenadores(DAT);
     await screen.findByText('Ana', {}, { timeout: 15000 });
-    expect(screen.getByRole('img', { name: 'delete' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir: Ana' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Visualizar como lista'));
     const editar = await screen.findByLabelText('Editar: Ana', {}, { timeout: 15000 });

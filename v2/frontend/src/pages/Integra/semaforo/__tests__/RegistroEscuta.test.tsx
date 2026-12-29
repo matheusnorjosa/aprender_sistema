@@ -327,7 +327,7 @@ describe('Tela 9 — Registro da reunião de escuta e do momento reservado', { t
       expect(z6.querySelector('.anticon-lock')).toHaveAttribute('aria-hidden', 'true');
       expect(z6).toHaveTextContent('15 min ao final, só com o articulador, sem o coordenador. Registro no mesmo dia.');
       expect(within(z6).getByText('sem o coordenador').tagName).toBe('STRONG');
-      expect(z6).toHaveTextContent('Visível só para a gestora de referência, a SPE e a Líder do NFP. Nunca aparece para o coordenador.');
+      expect(z6).toHaveTextContent('Visível só para a gestora de referência do município, a SPE, a Gerente Operacional, a Líder do NFP, a Diretoria e os superusuários. Nunca aparece para o coordenador.');
     }
   });
 

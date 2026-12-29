@@ -394,6 +394,7 @@ test.describe('Checklist: Acessibilidade — telas do Programa C (axe-core, back
     '/dat/admin/projetos', // marca de série (01/10/2026)
     '/solicitacoes/nova', // página única (28/10/2026)
     '/solicitacoes/meus-eventos',
+    '/solicitacoes/todos-eventos', // Todos os Eventos (22/12/2026)
     '/solicitacoes/aprovacoes',
     '/solicitacoes/publicacao',
     '/controle/pre-agenda',

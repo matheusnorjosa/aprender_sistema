@@ -6,7 +6,7 @@
  * se cruza: o evento sem projeto só troca para tipo que não exige projeto, e o com projeto só para tipo que exige.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import message from 'antd/es/message';
 
@@ -59,6 +59,7 @@ vi.mock('../../../components/CoordenadoresPicker', () => ({ default: () => <div 
 
 import { ComAcesso } from '../../../test/comAcesso';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 import type { Solicitacao } from '../../../types';
 
 const COM_PROJETO = { id: 2, label: 'Formação', exige_projeto: true };
@@ -105,13 +106,13 @@ function makeSolic(extra: Partial<Solicitacao> = {}): Solicitacao {
 
 function renderPage(policies: readonly string[] = []) {
   return render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <ComAcesso policies={policies}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
       </ComAcesso>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

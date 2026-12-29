@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 
 import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
 import FichaCoordenador from '../FichaCoordenador';
+import { vindoDe, voltaDaFicha } from '../voltarDaFicha';
 import { PESOS_DE_TESTE } from './pesosDeTeste';
 import { renderTelaIca } from './telaIca';
 
@@ -170,5 +171,27 @@ describe('Ficha do coordenador', { timeout: 60000 }, () => {
     await abrir('/integra/ica/coordenador/1');
     expect(screen.getByText('Coordenador não encontrado.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar ao painel' })).toHaveAttribute('href', '/integra/ica');
+  });
+
+  test.each([
+    ['/integra/ica/alertas', 'Voltar aos alertas'],
+    ['/integra/ica/gerencias', 'Voltar à visão por gerência'],
+    ['/integra/ica/historico', 'Voltar ao histórico'],
+  ])('aberta em %s, a ficha volta para lá, já no alto', async (rota, voltar) => {
+    renderTelaIca(rota);
+    await userEvent.click((await screen.findAllByRole('link', { name: /Lucinéia Barreto/ }))[0]!);
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'Ficha do coordenador' });
+    const links = screen.getAllByRole('link', { name: voltar });
+    expect(links).toHaveLength(2);
+    for (const l of links) expect(l).toHaveAttribute('href', rota);
+    expect(titulo.nextElementSibling).toContainElement(links[0]!);
+    expect(screen.queryByRole('link', { name: 'Voltar ao painel' })).toBeNull();
+  });
+
+  test('aberta pelo Mobiliza, volta à soma por coordenador; origem desconhecida volta ao painel', () => {
+    expect(voltaDaFicha(vindoDe('soma'))).toEqual({ para: '/integra/deslocamento/coordenadores', texto: 'Voltar à soma por coordenador' });
+    for (const state of [null, { origemDaFicha: 'toString' }, { buscaDoPainel: 'https://exemplo.com' }]) {
+      expect(voltaDaFicha(state)).toEqual({ para: '/integra/ica', texto: 'Voltar ao painel' });
+    }
   });
 });

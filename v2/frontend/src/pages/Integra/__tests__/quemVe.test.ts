@@ -187,7 +187,6 @@ describe('quem vê cada tela na versão real', () => {
     expect(quem.coordenador).toMatchObject({ faz: 'registra', foraDaTela: true });
     expect(aviso.split('.')[0]).toBe('Na versão real, quem vê esta tela: Gerentes Pedagógicas, Relacionamento, Comercial e superusuários');
     expect(aviso).toMatch(/veem as ocorrências na Ficha do município/);
-    expect(aviso).toMatch(/A decisão 22 \(registro por link, sem conta\) caiu no plano de 02\/12/);
   });
 
   test('"Minhas ocorrências" (X-03): só o Relacionamento e o superusuário; a gestora de referência vê as dela na zona 5 da Tela 8', () => {
@@ -218,7 +217,13 @@ describe('quem vê cada tela na versão real', () => {
       'Na versão real, quem vê esta tela: SPE, Gerente Operacional, Gerentes Pedagógicas, Líder do NFP, Diretoria e superusuários',
     );
     expect(aviso).toMatch(/Só a gestora de referência do município registra\./);
-    expect(aviso).toMatch(/pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\.$/);
+    expect(aviso).toMatch(/pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários\.$/);
+  });
+
+  test('o aviso do Semáforo não cita página do desenho, número de decisão nem "Tela N": a origem fica no código', () => {
+    for (const t of TELAS.filter((x) => QUEM_VE[x].modulo === 'Semáforo')) {
+      expect(QUEM_VE[t].aviso, t).not.toMatch(/d3 p|decis(ão|ões) \d|Tela \d|zona \d/);
+    }
   });
 
   test('o que ainda está em aberto aparece no aviso como "em aberto"', () => {
@@ -448,7 +453,7 @@ describe('quem vê cada tela na versão real', () => {
     expect(PAPEIS).toHaveLength(conferidos.length);
     // O aviso da Ficha do município diz quem lê o momento reservado (a tela mostra as queixas do momento reservado).
     expect(QUEM_VE.municipio.aviso).toMatch(
-      /O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários \(d3 p4 e p5; decisões 62 e 78, revistas em 04\/12\)\./,
+      /O momento reservado só é lido pela gestora de referência do município, pela SPE, pela Gerente Operacional, pela Líder do NFP, pela Diretoria e pelos superusuários\./,
     );
     // A "gestora principal e compartilhada" saiu (decisão do dono de 04/12): só o texto original da decisão 62 a cita.
     const textos = [

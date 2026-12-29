@@ -134,8 +134,13 @@ class Aviso(Conflict):
     outro_online: bool = False
 
     def publico(self) -> dict[str, object]:
-        """O que sai na resposta da API."""
-        return {k: v for k, v in self.__dict__.items() if k not in ("impressao", "outro_online")}
+        """O que sai na resposta da API. O `caso` vazio não sai: o aviso de um evento de histórico que quem lê não vê não diz
+        se o outro evento é online ou da mesma cidade (`solicitacao_historico.sem_o_historico`)."""
+        return {
+            k: v
+            for k, v in self.__dict__.items()
+            if k not in ("impressao", "outro_online") and not (k == "caso" and not v)
+        }
 
 
 @dataclass

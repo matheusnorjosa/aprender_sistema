@@ -110,10 +110,6 @@ O defeito #1610 continua **aberto**: o calculo ignora desconto.
 """
 
 
-def test_script_existe():
-    assert SCRIPT.exists(), f"check_doc_impact.py nao encontrado em {SCRIPT}"
-
-
 def test_baseline_limpo_passa(tmp_path):
     """PR que nao toca codigo declarado nem resolve issue citada."""
     _monta(tmp_path, {"v2/docs/specs/backend/pagamento.spec.md": SPEC})
@@ -650,10 +646,10 @@ def test_spec_atualizada_no_mesmo_pr_dispensa_o_checkbox(tmp_path):
 # ==========================================================================
 # DETECTOR 4 — REBAIXAMENTO DE STATUS (evasao, nao drift)
 #
-# O MESMO INCENTIVO PERVERSO DA B.4, num campo que ela nao cobria. Tres gates
+# O MESMO INCENTIVO PERVERSO DA B.4, num campo que ela nao cobria. Gates que
 # pulam um doc quando o `status` esta em {historical, stale, superseded,
-# deprecated}: doc_drift_report, check_issue_drift e o detector 1. Trocar UMA
-# palavra faz a spec sumir dos tres.
+# deprecated}: doc_drift_report e o detector 1 (e o check_issue_drift, ate sair
+# em 21/12/2026). Trocar UMA palavra faz a spec sumir deles.
 #
 # Medido em 2026-08-26 com rbac.spec.md: o achado do check_issue_drift some
 # (54 -> 53), o doc_drift_report para de ve-la, e o ratchet responde OK e ainda

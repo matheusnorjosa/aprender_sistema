@@ -42,6 +42,9 @@ const { acaoRow, registroRow } = vi.hoisted(() => ({
     ano: 2026,
     turma_formar_status: 'criada',
     obs_formar: 'Observação do FORMAR',
+    chaves_inscricao_status: 'pendente',
+    envio_codigos_status: 'em_andamento',
+    alunos_importados_status: 'erro',
   },
 }));
 
@@ -224,6 +227,18 @@ describe('Registros de Turmas sem rolagem horizontal', () => {
     for (const texto of ['Coleção Y', 'Observação do FORMAR', 'Obs. AVALIAR', 'Importados']) {
       expect(expandida.getByText(texto)).toBeInTheDocument();
     }
+  });
+
+  test('o status vem escrito (na linha e ao lado do ícone na linha aberta), sem legenda de ícones', async () => {
+    renderPagina('registros');
+    const linha = await linhaPelaAcao(`Editar: ${REGISTRO}`);
+    expect(within(linha).getByText('Pendente')).toBeInTheDocument();
+
+    fireEvent.click(within(linha).getByRole('button', { name: `Expandir linha de ${REGISTRO}` }));
+    const expandida = within(document.querySelector<HTMLElement>('.ant-table-expanded-row')!);
+    expect(expandida.getByText('Em Andamento')).toBeInTheDocument();
+    expect(expandida.getByText('Erro')).toBeInTheDocument();
+    expect(screen.queryByText('Legenda de Ícones:')).not.toBeInTheDocument();
   });
 
   test('a 1700 px (DEF-23): a cidade não fica espremida; etapas e observações na linha expandida', async () => {

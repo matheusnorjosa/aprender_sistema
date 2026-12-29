@@ -362,6 +362,7 @@ class TestRegraUnica:
         perm = PermissaoFuncional.objects.get(codename="create_solicitation_without_purchase")
         assert not perm.groups.exists()
 
+    @pytest.mark.guarda
     def test_pontos_da_regra_usam_o_service(self):
         """Sentinela estreita: os módulos da regra não leem nenhuma lista de compras por conta própria."""
         modulos = ("serializers/solicitacao.py", "views_validate.py", "views_lookup.py", "views_options.py")

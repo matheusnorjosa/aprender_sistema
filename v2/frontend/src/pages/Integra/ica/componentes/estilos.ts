@@ -70,3 +70,9 @@ export function formatarDia(data: string): string {
   const [ano, mes, dia] = data.slice(0, 10).split('-');
   return `${dia}/${mes}/${ano}`;
 }
+
+/** O prazo na tela: DD/MM; com o ano quando não é o de `hoje` ("31/05/2027"), para não parecer uma data que já passou. */
+export function formatarPrazo(prazo: string, hoje: string): string {
+  const dia = formatarDia(prazo);
+  return prazo.slice(0, 4) === hoje.slice(0, 4) ? dia.slice(0, 5) : dia;
+}

@@ -36,10 +36,11 @@ import { lookupTiposEvento, type LookupItem } from '../../api/lookup';
 import { useAcesso } from '../../contexts/AcessoContext';
 import logger from '../../utils/logger';
 import { tipoExigeProjeto } from '../../utils/semProjeto';
-import { lerAvisoDoLogin, storageKeys } from '../../utils/storage';
 import type { ID, SolicitacaoPayload } from '../../types';
+import { useAvisoAoFechar } from './useAvisoAoFechar';
 import CartaoEvento, { type CartaoEventoHandle } from './CartaoEvento';
 import {
+  acompanhaDoEvento,
   coordenadoresExtrasDo,
   ehSemProjetoDoCartao,
   estaEmBranco,
@@ -303,9 +304,11 @@ function payloadDo(dados: EventoDeUmHorario, setores: SetoresDoEvento, soSemProj
       isOnline: !!dados.is_online,
     });
   }
+  // Onde o formador é opcional e não há nenhum, a resposta é Sim sozinha (decisão de 21/12/2026).
+  const acompanha = acompanhaDoEvento(dados);
   if (
     !dados.projeto || !dados.tipoEvento || !dados.municipio || !dados.inicio || !dados.fim ||
-    dados.coordenadorAcompanha === null
+    acompanha === null
   ) {
     return null;
   }
@@ -325,7 +328,7 @@ function payloadDo(dados: EventoDeUmHorario, setores: SetoresDoEvento, soSemProj
     // #1666: FK do coordenador responsável, o 1º da caixa (null → quem cria, se coordenador).
     coordenadorResponsavelId: dados.coordenadores[0]?.id ?? null,
     coordenadorExtraIds: coordenadoresExtrasDo(dados).map((c) => c.id),
-    coordenadorAcompanha: dados.coordenadorAcompanha,
+    coordenadorAcompanha: acompanha,
     avaliar: perguntaAvaliarDo(dados)
       ? { pretende: dados.pretendeAvaliar === true, formadorAvaliadoId: dados.formadorAvaliado }
       : null,
@@ -514,25 +517,7 @@ export default function NewSolicitacaoWizard(): JSX.Element {
     void navigate('/solicitacoes/meus-eventos');
   };
 
-  // Recarregar ou fechar a aba não passa pelo roteador: com algo preenchido, o aviso do próprio
-  // navegador (`beforeunload`).
-  useEffect(() => {
-    if (!preenchido) return undefined;
-    const aoDescarregar = (e: BeforeUnloadEvent): void => {
-      // O reload do próprio app leva ao login e não é segurado: a sessão encerrada guarda o
-      // motivo para o login; o "Sair" apaga o horário comum às abas (App.tsx). Com Cancelar, a
-      // aba ficaria na página sem sessão e o app não a levaria mais ao login.
-      if (lerAvisoDoLogin() !== null) return;
-      try {
-        if (localStorage.getItem(storageKeys.sessaoUltimaResposta) === null) return;
-      } catch {
-        // storage bloqueado: sem como saber, segue perguntando
-      }
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', aoDescarregar);
-    return () => window.removeEventListener('beforeunload', aoDescarregar);
-  }, [preenchido]);
+  useAvisoAoFechar(preenchido);
 
   // O /me (quem cria e os vínculos dela) e, para o superusuário, as gerências ativas. Devolve se carregou: a falha
   // fica na tela (com "Tentar de novo") até a resposta.

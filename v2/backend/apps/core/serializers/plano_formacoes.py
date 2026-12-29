@@ -11,17 +11,22 @@ Type-checked with Pyright (strict mode).
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
-from django.utils import timezone
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import Acompanhamento, Formacao, PlanoFormacoes, Prova
+from apps.core.serializers.ano_historico import ano_gravavel
+from apps.core.services.visibilidade_ano import ano_vigente
 
 
 def _ano_vigente() -> int:
-    """Ano vigente em America/Fortaleza — default do `ano` na criação manual (evita plano-fantasma NULL)."""
-    return timezone.localdate().year
+    """Ano vigente em America/Fortaleza — default do `ano` na criação manual (evita plano-fantasma NULL).
+
+    É o ano da virada (`visibilidade_ano.ano_vigente`): o calendário, ou o `ano_fixado` do `Config` com a virada ligada. Pelo
+    calendário puro, um plano criado sem `ano` com o ano fixado à frente nasceria num ano que já virou histórico e seria recusado.
+    """
+    return ano_vigente()
 
 
 def _coordenadores_nomes(obj: PlanoFormacoes) -> str | None:
@@ -174,6 +179,10 @@ class PlanoFormacoesSerializer(serializers.ModelSerializer["PlanoFormacoes"]):
             "coordenadores",
             "coordenador_nome",
         ]
+
+    def validate_ano(self, value: int) -> int:
+        """Virada de ano: quem não é do histórico não grava o plano de ano de histórico (antes do validador de unicidade)."""
+        return cast("int", ano_gravavel(self, value))
 
     def create(self, validated_data: dict[str, Any]) -> PlanoFormacoes:
         """Create plano and initialize empty formacoes, acompanhamentos, provas."""

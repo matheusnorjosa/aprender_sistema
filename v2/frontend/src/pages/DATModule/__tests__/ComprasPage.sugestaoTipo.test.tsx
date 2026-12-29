@@ -147,7 +147,7 @@ describe('Nova Compra: data obrigatória', () => {
 
   test('a compra antiga sem data salva sem pedir a data', async () => {
     renderPagina();
-    const dialogo = await abrirEdicao('ACERTA 2 · Crato - CE');
+    const dialogo = await abrirEdicao('Kit importado · Crato - CE');
     fireEvent.change(within(dialogo).getByRole('spinbutton', { name: 'Quantidade' }), { target: { value: '70' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salvar' }));
 

@@ -7,6 +7,7 @@
  * - Descrição opcional (presente/ausente)
  * - Estado inicial: sem botões de validar/importar/nova importação
  * - Callbacks (onDryRun/onApply) não disparam na montagem
+ * - Recusa do .xls (escolhido ou arrastado), que o servidor não lê
  *
  * Nota: o componente recebe onDryRun/onApply por props (callbacks injetados) e
  * não importa nenhum cliente de API nem faz fetch no mount — logo não há
@@ -14,7 +15,7 @@
  * isso não é necessário vi.mock de '../../api/*'.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import ImportUploader, {
   type ApplyResult,
@@ -57,12 +58,36 @@ describe('ImportUploader', () => {
     // Passo 1 (seleção de arquivo) e textos de orientação do dragger
     expect(screen.getByText('1. Selecione o arquivo')).toBeInTheDocument();
     expect(screen.getByText('Clique ou arraste o arquivo aqui')).toBeInTheDocument();
-    expect(screen.getByText('Formatos aceitos: CSV, XLSX, XLS')).toBeInTheDocument();
+    expect(screen.getByText('Formatos aceitos: CSV, XLSX')).toBeInTheDocument();
 
     // Input de arquivo presente e restrito aos formatos aceitos
     const input = container.querySelector('input[type="file"]');
     expect(input).not.toBeNull();
-    expect(input).toHaveAttribute('accept', '.csv,.xlsx,.xls');
+    expect(input).toHaveAttribute('accept', '.csv,.xlsx');
+  });
+
+  test.each(['escolhido', 'arrastado'] as const)('.xls %s é recusado com o que fazer', async (como) => {
+    const { container } = render(
+      <ImportUploader label="Importar Compras" onDryRun={makeDryRun()} onApply={makeApply()} />,
+    );
+    // O campo é recriado a cada escolha.
+    const escolher = (files: File[]) =>
+      fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files } });
+    escolher([new File(['x'], 'nova.xlsx')]);
+    expect(await screen.findByRole('button', { name: /Validar Importação/ })).toBeInTheDocument();
+
+    const files = [new File(['x'], 'antiga.XLS')];
+    if (como === 'escolhido') escolher(files);
+    else fireEvent.drop(screen.getByText('Clique ou arraste o arquivo aqui'), { dataTransfer: { files, items: [] } });
+
+    expect(await screen.findByText('Salve a planilha como .xlsx e envie de novo.')).toBeInTheDocument();
+    // Nem o arquivo recusado nem o anterior ficam prontos para validar.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Validar Importação/ })).not.toBeInTheDocument());
+    expect(screen.queryByText(/antiga|nova\.xlsx/)).not.toBeInTheDocument();
+
+    escolher([new File(['x'], 'nova.xlsx')]);
+    expect(await screen.findByRole('button', { name: /Validar Importação/ })).toBeInTheDocument();
+    expect(screen.queryByText('Salve a planilha como .xlsx e envie de novo.')).not.toBeInTheDocument();
   });
 
   test('renderiza a descrição quando fornecida', () => {

@@ -22,6 +22,11 @@ from pathlib import Path
 
 from django.conf import settings
 
+import pytest
+
+# Leem o código-fonte como texto: o testmon não os liga ao arquivo varrido (ver o marker em pytest.ini).
+pytestmark = pytest.mark.guarda
+
 
 def _throttle_base_name(base: ast.expr) -> str:
     """Nome da classe-base (Name `UserRateThrottle` ou Attribute `throttling.UserRateThrottle`)."""

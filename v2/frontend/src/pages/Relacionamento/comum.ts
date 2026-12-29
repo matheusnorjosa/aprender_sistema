@@ -14,11 +14,15 @@ export function hojeFortaleza(): string {
   return dayjs().tz(FORTALEZA_TZ).format('YYYY-MM-DD');
 }
 
-const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+export const semAcento = (texto: string): string => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 /** `filterOption` dos Select com busca por digitação: ignora acento e caixa. */
 export const filtrarOpcao = (digitado: string, opcao?: { label?: ReactNode }): boolean =>
   semAcento(String(opcao?.label ?? '')).includes(semAcento(digitado));
+
+/** 15757 → "15.757": quantidades de compra passam de mil. */
+export const numero = (n: number): string => n.toLocaleString('pt-BR');
+export const plural = (n: number, um: string, varios: string): string => `${numero(n)} ${n === 1 ? um : varios}`;
 
 export function dataBr(dia: string | null): string {
   return dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}` : '—';

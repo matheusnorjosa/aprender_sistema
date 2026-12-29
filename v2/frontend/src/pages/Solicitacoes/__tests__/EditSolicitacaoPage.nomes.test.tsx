@@ -6,7 +6,7 @@
  * nem no seletor "Qual formador você pretende avaliar?".
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock } = vi.hoisted(() => ({ getSolicitacaoMock: vi.fn() }));
@@ -25,6 +25,7 @@ vi.mock('../../../components/ComboBox', () => ({ default: () => null }));
 vi.mock('../../../components/DateTimeRange', () => ({ default: () => null }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 // Como o servidor manda (UserSlimSerializer): sem `username`.
 const pessoa = (id: number, first: string, last: string) => ({
@@ -65,11 +66,11 @@ const SOLICITACAO = {
 
 function renderPage(): void {
   render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
 }
 

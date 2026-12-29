@@ -21,6 +21,7 @@ from rest_framework.request import Request
 from apps.core.models import Solicitacao
 from apps.core.services.evento_sem_projeto import q_gerencia_do_evento_in, q_rotulo_do_setor
 from apps.core.services.solicitacao_projetos import q_tem_projeto
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 
 def _filter_events_queryset(request: Request, base_qs: QuerySet[Solicitacao]) -> QuerySet[Solicitacao]:
@@ -29,6 +30,10 @@ def _filter_events_queryset(request: Request, base_qs: QuerySet[Solicitacao]) ->
 
     Aplica filtros de status, start, end de forma determinística usando timezone local
     (America/Fortaleza) e converte para UTC antes de aplicar no queryset.
+
+    Virada de ano: é o ponto único por onde passam as telas, os CSV e os painéis do Google para pessoas
+    (lista de eventos, exportação, taxa de sucesso, top, alertas). O filtro de visibilidade por ano entra aqui,
+    uma vez; a guarda estrutural reconhece esta função como escopo vivo (`ESCOPOS_FORA_DO_ARQUIVO`).
 
     Args:
         request: DRF Request com query params (status, start, end)
@@ -45,8 +50,8 @@ def _filter_events_queryset(request: Request, base_qs: QuerySet[Solicitacao]) ->
     Nota: Evita __date__gte/lte por causa de timezone. Usa inicio__gte/lte com
     datetimes UTC derivados da janela local.
     """
-    # Base: apenas aprovadas com select_related
-    qs = base_qs.filter(status="aprovado").select_related(
+    # Base: apenas aprovadas com select_related; só o que a pessoa pode ver pelo ano (virada de ano)
+    qs = base_qs.filter(q_visivel_solicitacao(request.user), status="aprovado").select_related(
         "usuario", "municipio", "tipo_evento", "projeto", "projeto_2", "projeto_3"
     )
 
@@ -107,7 +112,13 @@ def _apply_common_filters(qs: QuerySet[Solicitacao], request: Request) -> QueryS
     - gerencia_id: o setor do evento, do projeto ou do próprio evento sem projeto (o mesmo filtro da lista `/solicitacoes/`)
     - q: busca em múltiplos campos
     - status: filtra por gcal_status (NONE/PENDING/PUBLISHED/ERROR)
+
+    Virada de ano: também é escopo vivo da guarda estrutural. O filtro de visibilidade por ano entra aqui, uma vez,
+    para o resumo por status e a lista do Google (`ESCOPOS_FORA_DO_ARQUIVO`).
     """
+    # Só o que a pessoa pode ver pelo ano (virada de ano)
+    qs = qs.filter(q_visivel_solicitacao(request.user))
+
     # Filtro por datas
     date_from = request.query_params.get("date_from")
     if date_from:

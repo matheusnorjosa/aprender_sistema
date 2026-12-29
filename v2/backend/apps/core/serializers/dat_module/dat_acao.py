@@ -12,6 +12,7 @@ from __future__ import annotations
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATAcao
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 class DATAcaoSerializer(serializers.ModelSerializer["DATAcao"]):
@@ -73,11 +74,16 @@ class DATAcaoSerializer(serializers.ModelSerializer["DATAcao"]):
         ]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
 
+    def validate_ano(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava o ano de histórico (antes dos validadores de unicidade)."""
+        return ano_gravavel(self, value)
+
 
 class DATAcaoListSerializer(serializers.ModelSerializer["DATAcao"]):
     """List serializer for DATAcao (table view)."""
 
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
+    municipio_uf = serializers.CharField(source="municipio.uf", read_only=True)
     projeto_nome = serializers.CharField(source="projeto.nome", read_only=True)
     projeto_geral_nome = serializers.CharField(source="projeto.projeto_geral.nome", read_only=True, allow_null=True)
     coordenador_nome = serializers.CharField(source="coordenador.nome", read_only=True, allow_null=True)
@@ -90,15 +96,20 @@ class DATAcaoListSerializer(serializers.ModelSerializer["DATAcao"]):
             "id",
             "municipio",
             "municipio_nome",
+            "municipio_uf",
             "projeto",
             "projeto_nome",
             "projeto_geral_nome",
             "coordenador",
             "coordenador_nome",
             "status_carta",
+            "data_carta",
             "status_contato",
+            "data_contato",
             "status_reuniao",
+            "data_reuniao",
             "status_entrega",
+            "data_entrega",
             "progresso",
             "etapa_atual",
             "prioridade",

@@ -36,6 +36,8 @@ describe('ICA — Visão por gerência', { timeout: 60000 }, () => {
     renderizar();
     expect(await screen.findByRole('heading', { level: 1, name: 'Visão por gerência' })).toBeInTheDocument();
     expect(screen.getByText(/Configuração revisada \(nov\/2026\)/)).toBeInTheDocument();
+    // A soma da lista dos coordenadores passa do total da gerência.
+    expect(screen.getByText(/O município dividido entre coordenadores conta uma vez no total da gerência/)).toBeInTheDocument();
   });
 
   test('tabela: cada gerência com gestora pedagógica, coordenadores, municípios, professores e ICA médio', async () => {

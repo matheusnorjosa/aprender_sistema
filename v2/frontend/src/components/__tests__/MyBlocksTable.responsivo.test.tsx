@@ -92,6 +92,26 @@ describe('MyBlocksTable sem rolagem horizontal (G30)', { timeout: 20000 }, () =>
     }
   });
 
+  test('quem delega vê "De quem" e "Criado por" na linha expandida, sem coluna nova na linha (17/12/2026)', async () => {
+    const user = userEvent.setup();
+    const bloqueio: BlockRecord = { ...BLOQUEIO, usuario_nome: 'Ana Formadora', created_by_nome: 'Carla Coordenadora' };
+    render(<MyBlocksTable blocks={[bloqueio]} onDelete={vi.fn()} loading={false} mostrarAutoria />);
+
+    expect(cabecalhos()).toEqual(['Início', 'Fim', 'Tipo', 'Status', 'Motivo', 'Ações']);
+    await user.click(within(linha()).getByRole('button', { name: `Expandir linha de ${ALVO}` }));
+    const expandida = within(document.querySelector<HTMLElement>('.ant-table-expanded-row')!);
+    expect(expandida.getByText('De quem')).toBeInTheDocument();
+    expect(expandida.getByText('Ana Formadora')).toBeInTheDocument();
+    expect(expandida.getByText('Criado por')).toBeInTheDocument();
+    expect(expandida.getByText('Carla Coordenadora')).toBeInTheDocument();
+  });
+
+  test('sem `mostrarAutoria` a tabela não muda: nada para expandir a 1280 px', () => {
+    renderTabela();
+
+    expect(within(linha()).queryByRole('button', { name: `Expandir linha de ${ALVO}` })).not.toBeInTheDocument();
+  });
+
   test('Excluir: a confirmação cita o bloqueio, começa no Cancelar e só o OK exclui', async () => {
     const confirmar = vi.spyOn(Modal, 'confirm').mockImplementation(() => ({ destroy: vi.fn(), update: vi.fn() }));
     const onDelete = vi.fn();

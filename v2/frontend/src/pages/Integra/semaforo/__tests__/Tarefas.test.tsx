@@ -104,6 +104,26 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(reuniao).toHaveTextContent(/^Horizonte-CE● Vermelho/);
   });
 
+  test('o prazo de outro ano aparece com o ano; o deste ano, sem; e o cabeçalho da tabela fica preso ao rolar', async () => {
+    await abrir();
+    const prazos = linhas().map((l) => within(l).getAllByRole('cell')[3]!.textContent);
+    expect(prazos[0]).toBe('20/10');
+    expect(prazos.at(-1)).toMatch(/^\d{2}\/\d{2}\/2027$/);
+    // Nenhum com o ano de hoje escrito.
+    expect(prazos.filter((p) => p.includes(DADOS.data_referencia.slice(0, 4)))).toEqual([]);
+    expect(tabela().closest('.ant-table-wrapper')).toHaveClass('integra-cabecalho-preso');
+  });
+
+  test('no celular, o cartão também mostra o ano do prazo de outro ano', async () => {
+    act(() => definirLarguraTela(360));
+    await abrir(`${R}/tarefas?tipo=resposta`);
+    const mais = screen.queryByRole('button', { name: /mostrar mais/i });
+    if (mais) await userEvent.click(mais);
+    const cartoes = within(screen.getByRole('list', { name: 'Tarefas em aberto' })).getAllByRole('listitem');
+    expect(cartoes.some((c) => /Prazo\d{2}\/\d{2}\/2027Situação/.test(c.textContent ?? ''))).toBe(true);
+    expect(cartoes.some((c) => /Prazo\d{2}\/\d{2}Situação/.test(c.textContent ?? ''))).toBe(true);
+  });
+
   test('o tipo "Resposta à cor" mostra só as tarefas do motor', async () => {
     await abrir(`${R}/tarefas?tipo=resposta`);
     expect(linhas()).toHaveLength(DADOS.tarefas.filter(tarefaAberta).length);
@@ -337,6 +357,27 @@ describe('Tarefas (X-01)', { timeout: 30000 }, () => {
     expect(within(screen.getByRole('list', { name: 'Tarefas em aberto' })).getAllByRole('listitem').length).toBeGreaterThan(0);
     act(() => definirLarguraTela(768));
     expect(screen.getByRole('table', { name: 'Tarefas em aberto' })).toBeInTheDocument();
+  });
+
+  test('no celular, 20 tarefas e o "Mostrar mais", com o foco na 1ª nova; no papel, todas', async () => {
+    const user = userEvent.setup();
+    await abrir();
+    const todas = linhas().length;
+    act(() => definirLarguraTela(375));
+    const cartoes = () => within(screen.getByRole('list', { name: 'Tarefas em aberto' })).getAllByRole('listitem');
+    expect(cartoes()).toHaveLength(20);
+    act(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    expect(cartoes()).toHaveLength(todas);
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    await user.click(screen.getByRole('button', { name: `Mostrar mais (20 de ${todas})` }));
+    expect(cartoes()).toHaveLength(Math.min(40, todas));
+    expect(cartoes()[20]).toHaveFocus();
+    while (screen.queryByRole('button', { name: /^Mostrar mais/ })) await user.click(screen.getByRole('button', { name: /^Mostrar mais/ }));
+    expect(cartoes()).toHaveLength(todas);
   });
 
   test('a faixa da demonstração diz quem vê a tela Tarefas na versão real', async () => {

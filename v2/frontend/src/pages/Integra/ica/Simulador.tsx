@@ -22,6 +22,7 @@ import { BarraIca, escalaDoGrafico } from './componentes/BarraIca';
 import { textoDoEstrato } from './componentes/EtiquetaEstrato';
 import { FaixasLegendaCurta } from './componentes/FaixasLegenda';
 import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia, formatarNumero, formatarVariacao } from './componentes/estilos';
+import { vindoDe } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -419,7 +420,7 @@ export default function Simulador(): JSX.Element {
             {simulacao.envolvidos.map((l) => (
               <li key={l.coordenadorId} className="rounded border border-[#d9d9d9] bg-white p-3">
                 <p className="mb-2 font-semibold">
-                  <Link to={`/integra/ica/coordenador/${l.coordenadorId}`}>{l.nome}</Link>
+                  <Link to={`/integra/ica/coordenador/${l.coordenadorId}`} state={vindoDe('simulador')}>{l.nome}</Link>
                 </p>
                 <p className="mb-1">Antes: {etiqueta(l.antes)}</p>
                 <BarraIca ica={l.antes.conta.icaExibido} estrato={l.antes.conta.estrato} escalaMax={escala} fina />
@@ -493,7 +494,8 @@ export default function Simulador(): JSX.Element {
           className="mb-3"
           type="info"
           showIcon
-          message="Como na decisão 20, revista em 07/12: a gestora pedagógica propõe; a SPE ou a Gerente Operacional aprova e aplica, com data de vigência. O PDF dizia que a Líder aprovava. A Líder do NFP só consulta, e a Diretoria também."
+          // Decisão 20, revista em 07/12 (o PDF do ICA dizia que a Líder aprovava).
+          message="A gestora pedagógica propõe; a SPE ou a Gerente Operacional aprova e aplica, com data de vigência. A Líder do NFP e a Diretoria só consultam."
         />
         {daSessao.length === 0 ? (
           <p>

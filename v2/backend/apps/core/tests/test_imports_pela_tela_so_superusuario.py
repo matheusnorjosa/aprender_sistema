@@ -248,6 +248,7 @@ def _views_de_upload(padroes=None) -> dict[str, list]:
     return achadas
 
 
+@pytest.mark.guarda
 def test_sentinela_toda_view_de_upload_de_planilha_exige_superusuario():
     views = _views_de_upload()
 
@@ -338,6 +339,7 @@ def _rotas_de_prova() -> list:
     ]
 
 
+@pytest.mark.guarda
 def test_sentinela_enxerga_upload_sem_import_na_rota():
     achadas = _views_de_upload(_rotas_de_prova())
 
@@ -350,6 +352,7 @@ def test_sentinela_enxerga_upload_sem_import_na_rota():
     ]
 
 
+@pytest.mark.guarda
 def test_sentinela_le_a_permissao_da_propria_acao_do_viewset():
     achadas = _views_de_upload(_rotas_de_prova())
 

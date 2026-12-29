@@ -12,6 +12,7 @@ from __future__ import annotations
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATCadastro
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 class DATCadastroSerializer(serializers.ModelSerializer["DATCadastro"]):
@@ -75,11 +76,16 @@ class DATCadastroSerializer(serializers.ModelSerializer["DATCadastro"]):
         ]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
 
+    def validate_ano(self, value: int | None) -> int | None:
+        """Virada de ano: quem não é do histórico não grava o ano de histórico (antes dos validadores de unicidade)."""
+        return ano_gravavel(self, value)
+
 
 class DATCadastroListSerializer(serializers.ModelSerializer["DATCadastro"]):
     """List serializer for DATCadastro (table view)."""
 
     municipio_nome = serializers.CharField(source="municipio.nome", read_only=True)
+    uf = serializers.CharField(source="municipio.uf", read_only=True)
     projeto_geral_nome = serializers.CharField(source="projeto_geral.nome", read_only=True)
     progresso = serializers.IntegerField(read_only=True)
 
@@ -88,16 +94,25 @@ class DATCadastroListSerializer(serializers.ModelSerializer["DATCadastro"]):
         fields = [
             "id",
             "municipio_nome",
+            "uf",
+            "ano",
             "projeto_geral_nome",
             "plataforma",
             # Quick status view
             "status_criacao_curso",
+            "data_criacao_curso",
             "status_chaves",
+            "data_chaves",
             "status_instrucoes",
+            "data_instrucoes",
             "status_envio",
+            "data_envio",
             "status_recebidos",
+            "quantidade_recebidos",
             "status_validados",
+            "quantidade_validados",
             "status_importados",
+            "quantidade_importados",
             "progresso",
             "ativo",
         ]

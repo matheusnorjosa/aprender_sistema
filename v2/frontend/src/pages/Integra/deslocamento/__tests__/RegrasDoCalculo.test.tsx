@@ -2,7 +2,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 
-import { OBSERVACOES_DESLOCAMENTO, REGRAS_DO_CALCULO } from '../../dados/deslocamento';
+import { DESLOCAMENTO_MUNICIPIOS, OBSERVACOES_DESLOCAMENTO, REGRAS_DO_CALCULO } from '../../dados/deslocamento';
 import { renderTelaDeslocamento } from './telaDeslocamento';
 
 async function abrir(): Promise<void> {
@@ -18,7 +18,18 @@ describe('Deslocamento — como o tempo é calculado', { timeout: 60000 }, () =>
     expect(itens).toHaveLength(REGRAS_DO_CALCULO.length);
     expect(itens).toHaveLength(8);
     expect(itens[0]).toHaveTextContent('Traslado e antecedência no aeroporto de Fortaleza');
-    expect(itens[0]).toHaveTextContent('Tempo: 2h00');
+    expect(itens[0]).toHaveTextContent('Valor: 2h00');
+    expect(itens[4]).toHaveTextContent('Valor: 70 km/h');
+    // A escolha do modal é uma regra, sem valor.
+    expect(itens[6]).toHaveTextContent('Escolha do modal');
+    expect(itens[6]).not.toHaveTextContent('Valor:');
+    // O número que vale, o mesmo do fim da página, com a ressalva do que o relatório escreve.
+    const soPorTerra = DESLOCAMENTO_MUNICIPIOS.filter((m) => m.terrestre_por_decisao_da_gestao).length;
+    expect(itens[6]).toHaveTextContent(`Terrestre para os ${soPorTerra} municípios definidos pela gestão`);
+    expect(itens[6]).toHaveTextContent('o relatório escreve 16');
+    expect(itens[6]).not.toHaveTextContent('os 16 municípios');
+    // O texto do relatório cita a coluna "Alternativa", que na tela tem outro nome.
+    expect(screen.getByText(/Onde o relatório fala da coluna “Alternativa”/)).toHaveTextContent('veja “O outro meio, para comparar”: em Tempos por município');
     expect(itens[7]).toHaveTextContent('Ida e volta');
     expect(itens[7]).toHaveTextContent('Não inclui pernoite nem o tempo de trabalho no município.');
   });
@@ -47,11 +58,11 @@ describe('Deslocamento — como o tempo é calculado', { timeout: 60000 }, () =>
     expect(screen.queryByRole('list', { name: 'Para confirmar com quem fez o relatório' })).not.toBeInTheDocument();
     const lista = screen.getByRole('list', { name: 'Decisões do Projeto sobre o relatório' });
     expect(within(lista).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Só por terra: valem os 23 municípios do grupo que o relatório lista (17 do Ceará, 2 da Paraíba e 4 avulsos), não os 16 da página 1 (decisão 53).',
-      'Craíbas-AL (18h00 de ida e volta) fica em Longo, pelo limite do próprio relatório, e não em Muito longo, como a tabela escreve (decisão 54).',
+      'Só por terra: valem os 23 municípios do grupo que o relatório lista (17 do Ceará, 2 da Paraíba e 4 avulsos), não os 16 da página 1.',
+      'Craíbas-AL (18h00 de ida e volta) fica em Longo, pelo limite do próprio relatório, e não em Muito longo, como a tabela escreve.',
       // Rodada 3: a decisão 55 respondeu pelo município sem localidade; o local conhecido fora do relatório é leitura.
-      'O tempo do meio é a mediana que o relatório escreve, 17h45. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida (decisão 55). O protótipo usa o mesmo tempo para o local de formação que não está no relatório, como Mauriti-CE do Amigos do Bem (Requisitos do ICA, p. 2).',
-      'Amigos do Bem não tem município fixo: o tempo é o do local de cada formação, que pode ser em AL, CE ou PE (decisão 56).',
+      'O tempo do meio é a mediana que o relatório escreve, 17h45. O ICA usa esse tempo, marcado como estimado, para o município sem localidade definida. O protótipo usa o mesmo tempo para o local de formação que não está no relatório, como Mauriti-CE do Amigos do Bem (Requisitos do ICA, p. 2).',
+      'Amigos do Bem não tem município fixo: o tempo é o do local de cada formação, que pode ser em AL, CE ou PE.',
     ]);
     expect(lista).not.toHaveTextContent('17h48');
   });

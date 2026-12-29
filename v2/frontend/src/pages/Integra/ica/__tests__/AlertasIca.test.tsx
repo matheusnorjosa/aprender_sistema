@@ -66,19 +66,22 @@ describe('ICA — Alertas', { timeout: 60000 }, () => {
     );
   });
 
-  test('decisão 69: "Está em Sobrecarga" sai a cada recálculo para quem continua na faixa, sem o "Fora da meta" junto', async () => {
+  test('decisão 69: "Está em Sobrecarga" é gerado a cada recálculo para quem continua na faixa, sem o "Fora da meta" junto', async () => {
     renderizar();
     await screen.findByRole('heading', { level: 1, name: 'Alertas' });
     // Lucinéia já estava em Sobrecarga em 2026.1 e recebe o alerta de novo.
     expect(screen.getByText('Lucinéia Barreto está em Sobrecarga (167)')).toBeInTheDocument();
     expect(screen.queryByText(/Lucinéia Barreto está fora da meta/)).not.toBeInTheDocument();
-    expect(screen.getByText(/sai a cada recálculo/)).toHaveTextContent(
-      /enquanto o ICA estiver em 130 ou mais, e não só quando ele chega lá \(decisão 69\)/,
+    expect(screen.getByText(/é gerado a cada recálculo/)).toHaveTextContent(
+      /enquanto o ICA estiver em 130 ou mais, e não só quando ele chega lá, para a SPE/,
     );
     expect(within(screen.getByLabelText('Mostrar')).getByRole('option', { name: /^Está em Sobrecarga \(3\)$/ })).toBeInTheDocument();
     // Um nome só para cada cargo: o mesmo da página Para validar (decisões 69 e 87).
-    expect(screen.getByText(/sai a cada recálculo/)).toHaveTextContent(/para a SPE, a gestora pedagógica dele e a Líder do NFP/);
+    expect(screen.getByText(/é gerado a cada recálculo/)).toHaveTextContent(/para a SPE, a gestora pedagógica dele e a Líder do NFP/);
     expect(document.body).not.toHaveTextContent(/gestora técnica|gestora operacional/i);
+    // "Sai" queria dizer "é gerado" aqui e "some da lista" na Situação.
+    expect(screen.getAllByText('Aberto: fecha no próximo recálculo, se o ICA voltar para a faixa.').length).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/Aberto: sai|decisão \d/);
   });
 
   test('projeto sem coordenador: Itaquiraí-MS, para a Gerente Operacional e a SPE', async () => {
@@ -87,7 +90,7 @@ describe('ICA — Alertas', { timeout: 60000 }, () => {
     // Decisão 46: a palavra é "projeto", não "contrato".
     const cartao = (await screen.findByText(/^Projeto sem coordenador em Itaquiraí-MS \([A-Z ]+\)$/)).closest('li') as HTMLElement;
     expect(cartao).toHaveTextContent('Seria enviado no sistema e por e-mail institucional para: Gerente Operacional, SPE');
-    expect(cartao).toHaveTextContent('Aberto: sai quando o projeto tiver um coordenador definido.');
+    expect(cartao).toHaveTextContent('Aberto: fecha quando o projeto tiver um coordenador definido.');
     expect(within(screen.getByLabelText('Mostrar')).getByRole('option', { name: /^Projeto sem coordenador \(\d+\)$/ })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/contrato/i);
   });
@@ -111,7 +114,7 @@ describe('ICA — Alertas', { timeout: 60000 }, () => {
 
   test('o texto da regra diz que quem está em Sobrecarga não recebe também o "Fora da meta"', async () => {
     renderizar();
-    expect(await screen.findByText(/sai a cada recálculo/)).toHaveTextContent(
+    expect(await screen.findByText(/é gerado a cada recálculo/)).toHaveTextContent(
       /Quem está em Sobrecarga não recebe também o .Fora da meta., que fica para quem está abaixo de 70/,
     );
   });

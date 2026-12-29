@@ -91,7 +91,7 @@ cd v2/infra
 make staging-full    # build → up → smoke test → teardown (trap EXIT)
 ```
 
-### O que valida (8 checks)
+### O que valida (9 checks)
 
 | # | Check | Endpoint/Comando | Criterio |
 | --- | ----- | ---------------- | -------- |
@@ -103,6 +103,7 @@ make staging-full    # build → up → smoke test → teardown (trap EXIT)
 | 6 | Celery beat | `compose ps` + `compose top` | container running + processo ativo |
 | 7 | Frontend HTTP | `GET /` (frontend) | HTTP 200 + `<div id="root"` |
 | 8 | Frontend health | `GET /health` (nginx) | HTTP 200 |
+| 9 | Security headers | `HEAD` em `/`, um `/assets/*.js`, `/logo.svg` e `/health` | X-Frame-Options, X-Content-Type-Options, CSP e HSTS em todas (M27-24) |
 
 ### Portas (dev vs staging)
 

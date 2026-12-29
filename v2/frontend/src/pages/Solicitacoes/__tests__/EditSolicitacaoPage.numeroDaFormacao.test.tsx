@@ -11,7 +11,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock, updateSolicitacaoMock } = vi.hoisted(() => ({
@@ -56,6 +56,7 @@ vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }))
 
 import message from 'antd/es/message';
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 import { MSG_NUMERO_DA_FORMACAO } from '../evento';
 
 const FUTURO = { inicio: '2099-10-10T12:00:00Z', fim: '2099-10-10T15:00:00Z' };
@@ -92,11 +93,11 @@ function erroDaApi(status: number, data: Record<string, unknown>): Error {
 
 async function abrir(): Promise<HTMLElement> {
   render(
-    <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+    <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
       <Routes>
         <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
       </Routes>
-    </MemoryRouter>,
+    </RoteadorDeDados>,
   );
   await screen.findByText('Editar Solicitação #42');
   return screen.getByLabelText(/Nº da formação/);

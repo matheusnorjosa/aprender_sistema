@@ -234,9 +234,14 @@ describe('MonthlyPage — grade mensal', () => {
     expect(container.querySelector('.anticon-spin')).toBeNull();
 
     vi.mocked(getMonthlyAvailability).mockReturnValue(new Promise(() => undefined));
-    const botao = container.querySelector('.anticon-sync');
-    expect(botao).not.toBeNull();
-    await act(async () => { fireEvent.click(botao as Element); });
+    vi.mocked(getMonthlyAvailability).mockClear();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Atualizar a grade' })); });
+
+    // As duas grades, não só a de formadores.
+    expect(vi.mocked(getMonthlyAvailability).mock.calls.map(([consulta]) => consulta.role).sort()).toEqual([
+      'COORDENADOR',
+      'FORMADOR',
+    ]);
 
     expect(container.querySelector('.anticon-spin')).not.toBeNull();
     expect(screen.queryByText('Carregando...')).not.toBeInTheDocument();

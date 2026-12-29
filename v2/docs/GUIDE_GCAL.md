@@ -452,7 +452,7 @@ is_online = models.BooleanField(
 **Payload Building** — implementação real em `build_event_payload` (`apps/core/services/gcal/payload.py`).
 
 > ⚠️ Corrigido em 2026-07-24. Dois pontos: (a) `apps/core/services/gcal_sync_service.py` é hoje
-> apenas uma **fachada de re-export** (`:1-60`) — o código vive no pacote
+> apenas uma **fachada de re-export** (`:1-53`) — o código vive no pacote
 > `apps/core/services/gcal/` (`payload.py`, `sync.py`); (b) a assinatura real é
 > **keyword-only e com default `False`**:
 > `build_event_payload(s: Solicitacao, *, enable_meet: bool = False)`.
@@ -612,7 +612,7 @@ curl -X POST http://localhost:8002/api/solicitacoes/123/cancel-gcal/ \
 (`upsert_one`, `resync_solicitacao`, `cancel_solicitacao`).
 
 `v2/backend/apps/core/services/gcal_sync_service.py` continua importável, mas é apenas uma
-**fachada de re-export** (`:1-60`). Ao procurar código, vá no pacote.
+**fachada de re-export** (`:1-53`). Ao procurar código, vá no pacote.
 *(Corrigido em 2026-07-24; os números de linha antigos — "cancel_solicitacao linha ~1015",
 "upsert_one linhas 748-750" — eram do arquivo monolítico anterior ao split.)*
 

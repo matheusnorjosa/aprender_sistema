@@ -14,7 +14,7 @@ import { Link } from 'react-router';
 
 import ResponsiveTable, { type ColunaResponsiva } from '../../../components/ResponsiveTable';
 import type { Coordenador } from '../dados/tipos';
-import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia } from '../ica/componentes/estilos';
+import { CLASSE_CAMPO, CLASSE_ROTULO, formatarDia, formatarPrazo } from '../ica/componentes/estilos';
 import { VISUAL_SEMAFORO, type TomSemaforo } from '../visual';
 import { nomeDoMunicipio } from './componentes/corEAlerta';
 import { BotaoPrincipal, BotaoSecundario, CartaoZona, ComoLerEstaTela, PilulaCor, Selo, SeloNeutro, SeloPrazo } from './componentes/PecasDoDesenho';
@@ -103,7 +103,7 @@ const SELO_DO_RELATORIO: Record<Exclude<SituacaoRelatorio, 'previa' | 'no_prazo'
 const cicloCurto = (ciclo: Ciclo): string => nomeDoCiclo(ciclo).split(' · ')[0]!;
 
 /**
- * Uma linha da lista de relatórios do ciclo: o coordenador, o selo e, para a gestora pedagógica, o "Reabrir" com o
+ * Uma linha da lista de relatórios do ciclo: o coordenador (que abre o relatório só para leitura), o selo e, para a gestora pedagógica, o "Reabrir" com o
  * motivo. Só no último ciclo fechado: o relatório em consolidação; os de antes ficam como o Comitê os viu (V2 p15).
  * Com `comCiclo`, o ciclo vai embaixo do nome ("relatório do Ciclo 2"), para o pendente de outro ciclo na lista do
  * ciclo em andamento.
@@ -162,7 +162,16 @@ function LinhaDoRelatorio({ coordenador, ciclo, comCiclo = false }: { coordenado
     // nome, mais perto dele que da linha seguinte.
     <li className="py-1">
       <div className="flex min-h-8 flex-wrap items-center gap-x-3">
-        <span className="min-w-0 flex-1">{coordenador.nome}</span>
+        <span className="min-w-0 flex-1">
+          {/* Durante o ciclo só há a prévia: o relatório é montado no fim dele. */}
+          {situacao === 'previa' ? (
+            coordenador.nome
+          ) : (
+            <Link to={`${RAIZ}/pedagogica/relatorios/${coordenador.id}?ciclo=${ciclo}`} aria-label={`${coordenador.nome}, abrir o relatório do ${nomeDoCiclo(ciclo)}`}>
+              {coordenador.nome}
+            </Link>
+          )}
+        </span>
         <span className="ml-auto whitespace-nowrap">{selo}</span>
       </div>
       {comCiclo && (
@@ -596,7 +605,7 @@ export default function PainelPedagogica(): JSX.Element {
       ) : l.prazo === hoje ? (
         <SeloPrazo situacao="vence_hoje" />
       ) : (
-        <Selo tom={l.cor === 'vermelho' ? 'amarelo' : 'verde'}>até {diaMes(l.prazo)}</Selo>
+        <Selo tom={l.cor === 'vermelho' ? 'amarelo' : 'verde'}>até {formatarPrazo(l.prazo, hoje)}</Selo>
       )}
     </span>
   );
@@ -779,6 +788,11 @@ export default function PainelPedagogica(): JSX.Element {
                           {nomeDoMunicipio(m)}
                         </Link>{' '}
                         · {TAREFAS_DA_PEDAGOGICA[t.chave]}
+                        {corDe(m) !== 'vermelho' && (
+                          <span className="block text-sm" style={{ color: apoio }}>
+                            já saiu do vermelho; a tarefa segue até a conclusão
+                          </span>
+                        )}
                       </span>
                       <span className="shrink-0 whitespace-nowrap">
                         {estado === 'vence_hoje' || estado === 'vencida' ? (
@@ -788,7 +802,7 @@ export default function PainelPedagogica(): JSX.Element {
                         ) : (
                           <SeloPrazo situacao="no_prazo">
                             <span className="sr-only">prazo </span>
-                            {diaMes(t.prazo_em)}
+                            {formatarPrazo(t.prazo_em, hoje)}
                           </SeloPrazo>
                         )}
                       </span>

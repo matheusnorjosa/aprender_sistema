@@ -3,11 +3,13 @@
  * T4-01 a T4-07 e N25 a N29; decisões D9 e D10; crítica: barras na cor da faixa e "ver os N" dos vermelhos). DADOS
  * SIMULADOS.
  */
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { gerarDadosSimulados } from '../../dados/gerador';
+import { IntegraDemoProvider, useIntegraDemo } from '../../dados/IntegraDemoContext';
+import { definirMunicipiosInativos } from '../../dados/municipiosInativos';
 import { calcularEquipe } from '../../ica/calculo';
 import * as exportar from '../../ica/exportar';
 import { VISUAL_SEMAFORO } from '../../visual';
@@ -776,9 +778,7 @@ describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 60000
   test('Z5: o histograma do ICA, com a faixa da meta de 70 a 130 e a tabela', async () => {
     const user = userEvent.setup();
     await abrir();
-    const ica = gerarDadosSimulados(SEMENTE_SEMAFORO);
-    const pesos = (ica.versoes_pesos.find((v) => v.id === ica.versao_vigente) ?? ica.versoes_pesos[0]!).pesos;
-    const comCarteira = calcularEquipe(ica.base, pesos).coordenadores.filter((c) => !c.semMunicipios);
+    const comCarteira = COM_ICA;
     const naMeta = comCarteira.filter((c) => c.conta.icaExibido >= 70 && c.conta.icaExibido <= 130).length;
     const z = zona('Distribuição do ICA');
     expect(z).toHaveTextContent(`${naMeta} de ${comCarteira.length} coordenadores com o ICA entre 70 e 130 (meta)`);
@@ -806,6 +806,26 @@ describe('Tela 4 · Z4 e Z5, convergência e ICA (T4-07, D10)', { timeout: 60000
     const ate69Quem = comCarteira.filter((c) => c.conta.icaExibido < 70);
     expect(ate69).toHaveTextContent(`${ate69Quem.length}: `);
     for (const c of ate69Quem) expect(ate69).toHaveTextContent(`(${c.conta.icaExibido})`);
+  });
+
+  test('Z5: a distribuição é a do Painel do ICA, também quando a marca de inativo do cadastro muda com a tela aberta', async () => {
+    const { result: painel } = renderHook(() => useIntegraDemo(), { wrapper: IntegraDemoProvider });
+    await abrir();
+    const daTela = (): number[] =>
+      within(within(zona('Distribuição do ICA')).getByRole('list', { name: /^Coordenadores por faixa do ICA/ }))
+        .getAllByRole('listitem')
+        .map((f) => Number(f.querySelector('[data-valor]')!.textContent));
+    const doPainel = (): number[] => {
+      const icas = painel.current.resultado.coordenadores.filter((c) => !c.semMunicipios).map((c) => c.conta.icaExibido);
+      const limites = [-Infinity, 69, 89, 109, 130, Infinity];
+      return limites.slice(1).map((ate, i) => icas.filter((n) => n > limites[i]! && n <= ate).length);
+    };
+    // O setup marca como inativos os 4 suspensos do relatório; no cadastro real, nenhum está.
+    const comOsSuspensos = doPainel();
+    expect(daTela()).toEqual(comOsSuspensos);
+    act(() => definirMunicipiosInativos([]));
+    expect(doPainel()).not.toEqual(comOsSuspensos);
+    expect(daTela()).toEqual(doPainel());
   });
 
   test('Z5: com 1 coordenador no filtro, "de 1 coordenador" no singular', async () => {

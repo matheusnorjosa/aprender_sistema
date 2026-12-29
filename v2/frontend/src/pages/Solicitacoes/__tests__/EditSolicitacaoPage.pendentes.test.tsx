@@ -7,7 +7,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { getSolicitacaoMock, updateSolicitacaoMock, checkAvailabilityManyMock } = vi.hoisted(() => ({
@@ -31,6 +31,7 @@ vi.mock('../../../components/DateTimeRange', () => ({ default: () => null }));
 vi.mock('../../../components/FormadoresPicker', () => ({ default: () => null }));
 
 import EditSolicitacaoPage from '../EditSolicitacaoPage';
+import { RoteadorDeDados } from './roteadorDeDados';
 
 const SOLICITACAO = {
   id: 42,
@@ -68,11 +69,11 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
 
   const abrir = async (): Promise<void> => {
     render(
-      <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+      <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
-      </MemoryRouter>,
+      </RoteadorDeDados>,
     );
     await screen.findByText('Editar Solicitação #42');
   };
@@ -178,11 +179,11 @@ describe('EditSolicitacaoPage — evento pendente no mesmo horário', { timeout:
   test('evento que não se edita (no Google e já terminou) não consulta a agenda', async () => {
     getSolicitacaoMock.mockResolvedValue({ ...SOLICITACAO, status: 'aprovado', gcal_status: 'PUBLISHED' });
     render(
-      <MemoryRouter initialEntries={['/solicitacoes/42/editar']}>
+      <RoteadorDeDados initialEntries={['/solicitacoes/42/editar']}>
         <Routes>
           <Route path="/solicitacoes/:id/editar" element={<EditSolicitacaoPage />} />
         </Routes>
-      </MemoryRouter>,
+      </RoteadorDeDados>,
     );
     await screen.findByText('Evento já terminou');
     await new Promise((r) => setTimeout(r, 700)); // passa o debounce da checagem

@@ -174,8 +174,10 @@ describe('FeedbackButton', { timeout: 20000 }, () => {
 
     await user.click(within(caixa).getByRole('button', { name: 'Enviar feedback' }));
 
+    // Cada campo do Form mostra o erro depois de um setTimeout próprio (AntD, useDebounce): esperar um
+    // não garante o outro. Por isso os dois erros são esperados, e só depois se olha o aria dos campos.
     expect(await within(caixa).findByText('Escolha uma nota.')).toBeInTheDocument();
-    expect(within(caixa).getByText('Escolha o tipo.')).toBeInTheDocument();
+    expect(await within(caixa).findByText('Escolha o tipo.')).toBeInTheDocument();
     const nota = within(caixa).getByRole('radiogroup', { name: PERGUNTA_NOTA });
     const tipo = within(caixa).getByRole('radiogroup', { name: PERGUNTA_TIPO });
     expect(nota).toHaveAttribute('aria-invalid', 'true');

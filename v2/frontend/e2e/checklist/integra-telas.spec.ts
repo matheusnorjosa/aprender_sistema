@@ -675,7 +675,8 @@ test.describe('Integra: trocar de tela abre a nova no topo, com o foco no títul
     await expect(ficha).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-    const voltar = main.getByRole('link', { name: 'Voltar ao painel' });
+    // A ficha tem o link no alto e no fim; o do fim é o que mostra a volta ao topo.
+    const voltar = main.getByRole('link', { name: 'Voltar ao painel' }).last();
     await voltar.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await voltar.click();

@@ -29,6 +29,7 @@ import { EtiquetaEstrato, textoDoEstrato } from './componentes/EtiquetaEstrato';
 import { FaixasLegendaCurta } from './componentes/FaixasLegenda';
 import { TabelaComponentes } from './componentes/TabelaComponentes';
 import { COR_COMPONENTE, formatarDia, formatarNumero, formatarVariacao } from './componentes/estilos';
+import { voltaDaFicha } from './voltarDaFicha';
 
 const { Title } = Typography;
 
@@ -69,14 +70,12 @@ function BarraEmpilhada({ conta }: { conta: ContaIca }): JSX.Element {
   );
 }
 
-/** Volta ao Painel com os filtros de onde a pessoa veio (o Painel passa a busca no `state` do link). */
+/** Volta à tela de onde a pessoa veio (`voltarDaFicha.ts`), no alto e no fim da ficha. */
 function Voltar(): JSX.Element {
-  const estado: unknown = useLocation().state;
-  const busca = (estado as { buscaDoPainel?: unknown } | null)?.buscaDoPainel;
-  const destino = typeof busca === 'string' && busca.startsWith('?') ? `/integra/ica${busca}` : '/integra/ica';
+  const { para, texto } = voltaDaFicha(useLocation().state);
   return (
-    <p className="mt-4">
-      <Link to={destino}>Voltar ao painel</Link>
+    <p className="mt-4 print:hidden">
+      <Link to={para}>{texto}</Link>
     </p>
   );
 }
@@ -204,6 +203,7 @@ export default function FichaCoordenador(): JSX.Element {
   return (
     <section aria-labelledby="ica-ficha-titulo">
       {cabecalho}
+      <Voltar />
       <Title level={2} style={{ fontSize: 22, marginTop: 0 }}>
         {c.nome}
       </Title>

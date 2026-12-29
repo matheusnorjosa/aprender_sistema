@@ -31,6 +31,7 @@ from apps.core.services.solicitacao_projetos import (
     projetos_do_evento,
     q_tem_projeto,
 )
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_ano, q_visivel_solicitacao
 
 MAP_LIMIT_MAX = 1000
 VALID_STATUS_FILTERS = {"pendente", "aprovado", "reprovado"}
@@ -172,10 +173,16 @@ def _parse_map_filter_values(
 def _apply_filters_to_solicitacoes(
     queryset: QuerySet[Solicitacao],
     filters: MapFilterValues,
+    user: UsuarioOuNulo,
 ) -> QuerySet[Solicitacao]:
     """
     Aplica filtros parseados ao queryset de solicitações (eventos).
+
+    Virada de ano: é o ponto único por onde os dois endpoints do mapa leem eventos, e o filtro de visibilidade
+    por ano entra aqui, uma vez, para o mapa, os totais e os coordenadores não divergirem. A guarda estrutural
+    reconhece esta função como escopo vivo (`ESCOPOS_FORA_DO_ARQUIVO`).
     """
+    queryset = queryset.filter(q_visivel_solicitacao(user))
     if filters.status:
         queryset = queryset.filter(status=filters.status)
     if filters.projeto_id is not None:
@@ -189,15 +196,21 @@ def _apply_filters_to_solicitacoes(
     return queryset
 
 
-def _pares_de_compra(filters: MapFilterValues) -> set[tuple[int, str, int]]:
+def _pares_de_compra(filters: MapFilterValues, user: UsuarioOuNulo) -> set[tuple[int, str, int]]:
     """(município, UF, projeto) com compra pela regra da criação (`services/compra_elegibilidade`).
 
     Decisão do dono (05/11/2026): conta a lista atual (`DATCompra` ativa com quantidade > 0), por par
     município × projeto. Com o filtro de projeto vale a família da coleção: o par é município × projeto
     filtrado, liberado por compra de qualquer projeto que o libere. O filtro de datas olha
     `data_compra`; a compra sem data fica de fora só quando há filtro de datas.
+
+    Virada de ano (PR 5a, decisão de Matheus de 23/12/2026): quem não é do histórico conta só as compras do corrente
+    (`q_visivel_ano` sobre o `ano_uso`, o mesmo recorte da lista de compras); o DAT e o superusuário contam todas, só com a chave de
+    reserva do histórico ligada (desligada, contam o mesmo que qualquer um). A REGRA da
+    compra (`_compras_validas` em `compra_elegibilidade`, que libera criar evento) segue lendo todos os anos: o filtro entra
+    aqui, na leitura para pessoas, e nunca lá.
     """
-    compras = _compras_validas()
+    compras = _compras_validas().filter(q_visivel_ano(user, "ano_uso"))
     if filters.projeto_id is not None:
         projeto = Projeto.objects.select_related("projeto_geral").filter(pk=filters.projeto_id).first()
         if projeto is None:
@@ -256,13 +269,14 @@ def metrics_map(request: Request) -> Response:
         "top_projetos": [{"nome": "Projeto A", "count": 5}, ...]
     }
 
-    Permissions: HasPerm("view_map_metrics") (Controle, DAT, Superintendência, Gerência, Diretoria)
+    Permissions: HasPerm("view_map_metrics"): abrem a Diretoria, o DAT e o superusuário; o Controle, a gerência da
+    Superintendência e as demais gerências levam 403 (medido na revisão de 28/12/2026, com o RBAC real).
     """
     filters, filters_applied = _parse_map_filter_values(request)
     limit = _parse_map_limit(request)
 
-    queryset = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters)
-    pares_de_compra = _pares_de_compra(filters)
+    queryset = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)
+    pares_de_compra = _pares_de_compra(filters, request.user)
 
     # Agregações por município (com coordenadas)
     by_municipio_queryset = (
@@ -423,10 +437,11 @@ def metrics_map_coordinators(request: Request) -> Response:
         ]
     }
 
-    Permissions: HasPerm("view_map_metrics") (Controle, DAT, Superintendência, Gerência, Diretoria)
+    Permissions: HasPerm("view_map_metrics"): abrem a Diretoria, o DAT e o superusuário; o Controle, a gerência da
+    Superintendência e as demais gerências levam 403 (medido na revisão de 28/12/2026, com o RBAC real).
     """
     filters, filters_applied = _parse_map_filter_values(request, require_uf=True)
-    solicitacoes_filtradas = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters)
+    solicitacoes_filtradas = _apply_filters_to_solicitacoes(Solicitacao.objects.all(), filters, request.user)
 
     # Coordenadores do evento (responsável + COORD_ACOMPANHA, uma vez por evento) no estado especificado;
     # eventos e pessoas em consultas fixas, sem N+1

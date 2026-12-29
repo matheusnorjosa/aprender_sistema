@@ -17,6 +17,7 @@
 
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { message } from 'antd';
 
 const { getSystemConfigMock, updateSystemConfigMock } = vi.hoisted(() => ({
@@ -51,7 +52,11 @@ const CONFIG_DO_SERVIDOR = {
 };
 
 async function abrir(): Promise<HTMLElement> {
-  render(<ConfiguracoesPage />);
+  render(
+    <MemoryRouter>
+      <ConfiguracoesPage />
+    </MemoryRouter>,
+  );
   return screen.findByRole('button', { name: /Salvar Configurações/ });
 }
 
@@ -162,6 +167,21 @@ describe('ConfiguracoesPage — salvar não desfaz o que não foi tocado', () =>
     const aviso = titulo.closest('[role="alert"]');
     expect(aviso).not.toBeNull();
     expect(aviso).toHaveTextContent('HTTP 500: Internal Server Error');
+
+    getSystemConfigMock.mockResolvedValue({ ...CONFIG_DO_SERVIDOR });
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByDisplayValue('90')).toBeInTheDocument();
+    expect(screen.queryByText('Não foi possível carregar as configurações')).not.toBeInTheDocument();
+  }, 20000);
+
+  test('"Desfazer alterações" volta ao que foi carregado; há caminho de volta para o Admin DAT', async () => {
+    await abrir();
+    mudarCampo('TRAVEL_BUFFER_MINUTES', '45');
+    fireEvent.click(screen.getByRole('button', { name: /Desfazer alterações/ }));
+
+    expect(screen.getByLabelText('Buffer de deslocamento')).toHaveValue('90');
+    expect(screen.queryByRole('button', { name: /Restaurar|Recarregar/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Voltar para Admin DAT/ })).toHaveAttribute('href', '/dat/admin');
   }, 20000);
 
   test('sucesso só depois de o backend confirmar; erro do backend não mostra sucesso', async () => {

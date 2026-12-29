@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from apps.core.services.compra_elegibilidade import isento_da_regra_da_compra, projetos_liberados
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, impressao_visibilidade, q_visivel_ano
 
 from .models import (
     DATArea,
@@ -136,9 +137,13 @@ def projetos_options(request: Request) -> Response:
     # #1976: exclui variantes-por-série (famílias + série que já tem plano) — Plano Anual.
     exclude_kits = request.query_params.get("exclude_kits", "false").lower() == "true"
     cache_key = f"static_endpoint:projetos_options:include_test={include_test}:exclude_kits={exclude_kits}"
+    if exclude_kits:
+        # Virada de ano (PR 5a): com `exclude_kits` a série só fica se tem plano VISÍVEL a quem pede, então a lista depende de
+        # quem vê o histórico. A chave leva o recorte (classe, ano vigente, carência): o DAT e o Controle não dividem o cache.
+        cache_key += f":visibilidade={impressao_visibilidade(request.user)}"
     data = cache.get(cache_key)
     if data is None:
-        data = _projetos_options_data(include_test=include_test, exclude_kits=exclude_kits)
+        data = _projetos_options_data(include_test=include_test, exclude_kits=exclude_kits, user=request.user)
         cache.set(cache_key, data, timeout=settings.CACHE_DEFAULT_TIMEOUT)  # 5 min
 
     if com_compra and not isento_da_regra_da_compra(request.user):
@@ -150,7 +155,7 @@ def projetos_options(request: Request) -> Response:
     return Response(data)
 
 
-def _projetos_options_data(*, include_test: bool, exclude_kits: bool) -> Any:
+def _projetos_options_data(*, include_test: bool, exclude_kits: bool, user: UsuarioOuNulo) -> Any:
     # Filter active projects
     projetos = Projeto.objects.filter(ativo=True)
 
@@ -163,7 +168,8 @@ def _projetos_options_data(*, include_test: bool, exclude_kits: bool) -> Any:
     # (decisão do dono, 02/10/2026: "Projeto Catavento 2/3" seguem série e os planos deles não
     # podem sumir do filtro). O ProjetoLookup (Nova Solicitação) não tem essa exceção.
     if exclude_kits:
-        tem_plano = Exists(PlanoFormacoes.objects.filter(projeto=OuterRef("pk")))
+        # Virada de ano (PR 5a): o plano de histórico não segura a série no filtro de quem não o vê.
+        tem_plano = Exists(PlanoFormacoes.objects.filter(q_visivel_ano(user, "ano"), projeto=OuterRef("pk")))
         projetos = projetos.filter(Q(eh_serie=False) | tem_plano)
 
     projetos = projetos.order_by("nome")

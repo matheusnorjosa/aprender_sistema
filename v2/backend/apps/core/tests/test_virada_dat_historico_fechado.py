@@ -588,9 +588,12 @@ def test_os_serializers_de_registro_e_cadastro_recusam_o_historico_ao_superusuar
         ).is_valid()
     with pytest.raises(ValidationAPIError):
         DATCadastroSerializer(data=cadastro, context=contexto).is_valid()
-    # a máquina (sem `request`: importador, comando, tarefa) nunca passa por aqui e segue gravando em qualquer ano
-    assert DATRegistroUpdateSerializer(mundo.registros[2027], data={"ano": 2026}, partial=True, context={}).is_valid()
-    assert DATCadastroSerializer(data=cadastro, context={}).is_valid()
+    # a máquina (declarada: `context={"maquina": True}`; importador, comando, tarefa) segue gravando em qualquer ano
+    maquina = {"maquina": True}
+    assert DATRegistroUpdateSerializer(
+        mundo.registros[2027], data={"ano": 2026}, partial=True, context=maquina
+    ).is_valid()
+    assert DATCadastroSerializer(data=cadastro, context=maquina).is_valid()
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -774,9 +777,10 @@ def test_o_cartao_e_as_alocacoes_do_coordenador_do_superusuario_e_do_dat_sao_os_
     assert alocacoes["total_acoes"] == len(CORRENTE_EM_FEVEREIRO)
 
 
-def test_a_maquina_sem_request_segue_contando_todos_os_anos_mesmo_com_a_chave_desligada(fechada, gente, mundo):
-    """`sem_usuario` não passa por `ve_historico`: a máquina (tarefa, comando, exportação) lê e conta todos os anos, com ou sem a
-    chave. É a divergência declarada na spec; o teste a trava no estado de produção."""
+def test_a_maquina_declarada_segue_contando_todos_os_anos_mesmo_com_a_chave_desligada(fechada, gente, mundo):
+    """`maquina=True` não passa por `ve_historico`: a máquina declarada (tarefa, comando, exportação) lê e conta todos os anos, com ou sem
+    a chave. É a divergência declarada na spec; o teste a trava no estado de produção. Sem a declaração vale o usuário nulo (só o
+    corrente: `test_virada_b_maquina_explicita.py`)."""
     from apps.core.serializers import DATCoordenadorSerializer
 
     DATAcao.objects.create(
@@ -786,5 +790,5 @@ def test_a_maquina_sem_request_segue_contando_todos_os_anos_mesmo_com_a_chave_de
         ano=2026,
         created_by=gente.dat,
     )
-    dados = DATCoordenadorSerializer(mundo.coordenador).data
+    dados = DATCoordenadorSerializer(mundo.coordenador, context={"maquina": True}).data
     assert (dados["total_municipios"], dados["total_projetos"]) == (2, 2)

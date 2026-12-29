@@ -462,11 +462,12 @@ def test_o_corte_que_passa_entre_a_leitura_e_a_gravacao_da_o_404_no_ciclo(ligada
     assert not gravou
 
 
-def test_o_serializer_do_ciclo_sem_request_e_a_maquina_e_nao_recusa(ligada, gente, mundo):
-    """Sem `request` no contexto (uma tarefa, um comando) não há recusa."""
+def test_o_serializer_do_ciclo_da_maquina_declarada_nao_recusa(ligada, gente, mundo):
+    """A máquina (uma tarefa, um comando) se declara (`context={"maquina": True}`) e não é recusada. Sem `request` e sem a marca vale o
+    usuário nulo, que é recusado (ajustes B: `test_virada_b_maquina_explicita.py`)."""
     from apps.core.serializers import CicloAcoesSerializer
 
-    serializer = CicloAcoesSerializer(data=_corpo_do_ciclo(mundo, 2025))
+    serializer = CicloAcoesSerializer(data=_corpo_do_ciclo(mundo, 2025), context={"maquina": True})
     assert serializer.is_valid(), serializer.errors
 
 

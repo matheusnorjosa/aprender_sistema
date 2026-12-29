@@ -365,11 +365,11 @@ def test_ligado_os_totais_do_coordenador_contam_so_as_acoes_que_a_pessoa_ve(liga
     assert linha["total_projetos"] == esperado
 
 
-def test_o_cartao_do_coordenador_sem_request_conta_todos_os_anos_e_com_request_so_o_que_a_pessoa_ve(
+def test_o_cartao_do_coordenador_da_maquina_conta_todos_os_anos_e_com_request_so_o_que_a_pessoa_ve(
     ligada, gente, mundo
 ):
-    """Sem `request` no contexto (a máquina: tarefa, comando, exportação) o cartão conta todas as ações; com `request`, só as que
-    quem lê vê. É a divergência declarada na spec ("sem `request` a máquina conta todas"): sem este teste, trocar o ramo da máquina
+    """Com `context={"maquina": True}` (a máquina: tarefa, comando, exportação) o cartão conta todas as ações; com `request`, só as que
+    quem lê vê. É a divergência declarada na spec (a máquina declarada conta todas): sem este teste, trocar o ramo da máquina
     pelo filtro (ou o contrário) passava calado (achado A3 da revisão independente do #2505; mutação M57)."""
     from types import SimpleNamespace
 
@@ -390,7 +390,8 @@ def test_o_cartao_do_coordenador_sem_request_conta_todos_os_anos_e_com_request_s
         return dados["total_municipios"], dados["total_projetos"]
 
     for serializador in (DATCoordenadorSerializer, DATCoordenadorListSerializer):
-        assert contagem(serializador, {}) == (2, 2), "a máquina (sem request) conta todos os anos"
+        assert contagem(serializador, {"maquina": True}) == (2, 2), "a máquina (declarada) conta todos os anos"
+        assert contagem(serializador, {}) == (1, 1), "sem request e sem a declaração vale o usuário nulo: só o corrente"
         assert contagem(serializador, {"request": SimpleNamespace(user=gente.controle)}) == (1, 1)
         assert contagem(serializador, {"request": SimpleNamespace(user=gente.dat)}) == (2, 2)
 

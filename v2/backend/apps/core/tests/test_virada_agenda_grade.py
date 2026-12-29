@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from typing import Any
+from unittest import mock
 
 from django.core.cache import cache
 
@@ -26,7 +27,7 @@ from apps.core.tests.factories import SolicitacaoFactory, UsuarioFactory, com_pa
 from apps.core.tests.virada_agenda_apoio import URL_GRADE, Agenda
 from apps.core.tests.virada_apoio import em, fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_eventos_apoio import HOJE, cliente, desligar, ligar
-from apps.core.views_availability_monthly import chave_cache_grade
+from apps.core.views_availability_monthly import build_monthly_grid, chave_cache_grade
 
 pytestmark = pytest.mark.django_db
 
@@ -439,3 +440,57 @@ class TestChaveDoCache:
         assert chave_cache_grade(**self.BASE, visibilidade=do_dat, mes_visivel=True) != chave_cache_grade(
             **self.BASE, visibilidade=do_controle, mes_visivel=True
         )
+
+
+class TestCorridaDaChaveNoMeioDaRequisicao:
+    """F4 (#2504, ajustes B): a chave de reserva vira ENQUANTO a Grade é montada. A chave do cache já saiu da impressão de antes e a
+    montagem leu a de depois: guardar o resultado sob a chave de antes serviria a grade do histórico a quem não o vê (ou a podada a
+    quem o vê). A impressão (e o mês) é relida depois de montar, e se mudou a grade não é guardada."""
+
+    @staticmethod
+    def _virando(nova: bool):
+        """A montagem da grade, com o `save()` da chave no instante em que ela começa (depois de a chave do cache ser calculada)."""
+
+        def montar(**parametros: Any) -> Any:
+            gravar_config(historico_liberada=nova)
+            return build_monthly_grid(**parametros)
+
+        return montar
+
+    @pytest.mark.parametrize("persona", ["dat", "superusuario"])
+    def test_chave_que_liga_no_meio_nao_guarda_a_grade_do_historico_sob_a_chave_do_corrente(
+        self, grade, settings, persona
+    ):
+        evento = ("evento", grade.eventos["de_28_12_a_05_01"].pk)
+        settings.VIRADA_DE_ANO_ATIVA = True
+        fechar_o_historico()
+        with hoje(*HOJE):
+            with mock.patch("apps.core.views_availability_monthly.build_monthly_grid", self._virando(True)):
+                da_corrida = grade.pedir(persona, 2027, 1)
+            do_controle = grade.pedir("controle", 2027, 1)
+        assert da_corrida.status_code == 200
+        assert evento in grade.itens(da_corrida), "a montagem da requisição que correu viu a chave nova (o histórico)"
+        assert evento not in grade.itens(do_controle), "o Controle não recebe a grade do histórico que ficou guardada"
+
+    @pytest.mark.parametrize("persona", ["dat", "superusuario"])
+    def test_chave_que_desliga_no_meio_nao_guarda_a_grade_podada_sob_a_chave_do_historico(self, grade, settings, persona):
+        evento = ("evento", grade.eventos["de_28_12_a_05_01"].pk)
+        ligar(settings)  # a chave ligada: o DAT calcula a chave do cache como `historico`
+        with hoje(*HOJE):
+            with mock.patch("apps.core.views_availability_monthly.build_monthly_grid", self._virando(False)):
+                da_corrida = grade.pedir(persona, 2027, 1)
+            gravar_config(historico_liberada=True)  # a chave volta a ligar: o DAT tem a impressão `historico` de novo
+            reaberta = grade.pedir(persona, 2027, 1)
+        assert da_corrida.status_code == 200
+        assert evento not in grade.itens(da_corrida), "a montagem da requisição que correu viu a chave nova (o corrente)"
+        assert evento in grade.itens(reaberta), "o DAT não recebe a grade podada que ficou guardada sob a chave do histórico"
+
+    def test_sem_virada_a_grade_continua_guardada(self, grade, settings):
+        """O controle negativo: nada vira no meio, e a segunda chamada vem do cache (a montagem não roda de novo)."""
+        ligar(settings)
+        with hoje(*HOJE):
+            grade.pedir("dat", 2027, 1)
+            with mock.patch("apps.core.views_availability_monthly.build_monthly_grid") as montar:
+                de_novo = grade.pedir("dat", 2027, 1)
+        assert de_novo.status_code == 200
+        montar.assert_not_called()

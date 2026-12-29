@@ -651,6 +651,32 @@ class TestPredicados:
         if data == "fevereiro":
             assert novo_b > antigo_b and novo_d > antigo_d, "a licença e o que acaba em 01/01 entram"
 
+    @pytest.mark.parametrize("fuso", ["UTC", "Pacific/Auckland", "America/Fortaleza"])
+    def test_o_q_do_bloqueio_nao_depende_do_fuso_ativo(self, settings, fuso):
+        """O corte é a meia-noite de FORTALEZA, como no `q_visivel_datado`: um fuso ativo diferente (outra requisição, outro
+        `timezone.activate`) não o desloca. Com a data pura (sem `_ponto`) o Django a leria no fuso ativo."""
+        from django.utils import timezone as dj_timezone
+
+        agenda = Agenda()
+        controle = agenda.personas["controle"]
+        linhas = _criar_bloqueios(agenda)
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=True, historico_liberada=False)
+        with hoje(*HOJE), dj_timezone.override(fuso):
+            visiveis = set(
+                AvailabilityBlock.objects.filter(
+                    va.q_visivel_vigente(controle, "inicio", "fim", com_hora=True)
+                ).values_list("pk", flat=True)
+            )
+            for bloqueio, inicio, fim in linhas:
+                assert (bloqueio.pk in visiveis) is (
+                    not va.historico_so_leitura(controle, inicio, fim, vigente=True)
+                ), (
+                    fuso,
+                    inicio,
+                    fim,
+                )
+
     def test_o_deslocamento_de_fim_anterior_ao_inicio_segue_o_inicio(self, settings):
         """Linha torta que a API recusa mas um importador pode gravar (`end_date < start_date`): vale o início (como antes)."""
         agenda = Agenda()
@@ -691,6 +717,31 @@ class TestPredicados:
             antigo = AvailabilityBlock.objects.filter(va.q_visivel_datado(controle, "inicio", "fim"))
             assert str(novo.query) == str(antigo.query) == str(AvailabilityBlock.objects.all().query)
             assert va.historico_so_leitura(controle, em(2025, 1, 1), em(2025, 1, 2), vigente=True) is False
+
+    @pytest.mark.parametrize("persona", ["controle", "dat"])
+    def test_com_o_mestre_desligado_nenhuma_rota_do_pr_le_o_config_da_virada(self, settings, persona):
+        """Produção hoje liga a variável mestra e não tem linha; o estado desligado de verdade não pode custar leitura de
+        `Config` nas rotas que este PR toca (a lista, o check, o check-many, a Grade e a trilha)."""
+        grade = Grade("bloqueio")
+        grade.registrar(em(2026, 12, 20, 9), em(2027, 1, 10, 9))
+        api = cliente(grade.agenda.personas[persona])
+        desligar(settings)
+        formador = grade.formador.pk
+        janela = {"inicio": em(2026, 12, 10, 9).isoformat(), "fim": em(2026, 12, 10, 11).isoformat()}
+        with hoje(*HOJE), mock.patch.object(va, "get_cfg", side_effect=AssertionError("o Config não pode ser lido")):
+            respostas = [
+                api.get("/api/availability-blocks/"),
+                api.get("/api/deslocamentos/"),
+                api.get("/api/availability/check/", {"usuario_id": formador, **janela}),
+                api.post("/api/availability/check-many/", {"usuarios_ids": [formador], **janela}, format="json"),
+                api.get(URL_GRADE, {"year": 2026, "month": 11, "role": "FORMADOR", "gerencia_id": grade.g_a.pk}),
+                api.get(URL_GRADE, {"year": 2026, "month": 12, "role": "FORMADOR", "gerencia_id": grade.g_a.pk}),
+                api.get(URL_TRILHA),
+            ]
+        assert [r.status_code for r in respostas] == [200] * 7, [r.status_code for r in respostas]
+        assert (
+            "aviso" not in respostas[4].data and "aviso" not in respostas[5].data
+        ), "desligado, o mês de histórico abre"
 
     def test_com_o_mestre_desligado_o_config_nao_e_lido(self, settings):
         agenda = Agenda()

@@ -331,15 +331,16 @@ def test_o_serializer_de_registro_recusa_o_ano_de_historico_a_quem_nao_e_do_hist
         DATRegistroUpdateSerializer(
             mundo.registros[2027], data={"ano": 2026}, partial=True, context=_contexto(gente.controle)
         ).is_valid()
-    # o DAT e a máquina (declarada, `context={"maquina": True}`) não são recusados; o ano do corrente passa para todos
+    # o DAT e a máquina (declarada, `context={"maquina": True}`) não são recusados; o ano do corrente passa para todos. Os anos livres
+    # (2020 é histórico, 2030 é do corrente) não colidem com os registros do mundo (o PATCH de um ano que existe dá 400, ajustes B).
     assert DATRegistroUpdateSerializer(
-        mundo.registros[2027], data={"ano": 2026}, partial=True, context=_contexto(gente.dat)
+        mundo.registros[2027], data={"ano": 2020}, partial=True, context=_contexto(gente.dat)
     ).is_valid()
     assert DATRegistroUpdateSerializer(
-        mundo.registros[2027], data={"ano": 2026}, partial=True, context={"maquina": True}
+        mundo.registros[2027], data={"ano": 2020}, partial=True, context={"maquina": True}
     ).is_valid()
     assert DATRegistroUpdateSerializer(
-        mundo.registros[2027], data={"ano": 2028}, partial=True, context=_contexto(gente.controle)
+        mundo.registros[2027], data={"ano": 2030}, partial=True, context=_contexto(gente.controle)
     ).is_valid()
 
 

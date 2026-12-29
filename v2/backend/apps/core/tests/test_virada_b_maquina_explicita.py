@@ -99,8 +99,9 @@ def _serializers_do_ano(mundo: Mundo, ano: int):
         "plano": lambda ctx: PlanoFormacoesSerializer(
             data={"municipio": municipio.pk, "projeto": projeto.pk, "ano": ano}, context=ctx
         ),
+        # o registro do mundo já existe em 2025 a 2028: o ano livre mais próximo (2020, histórico; 2030, do corrente) não colide
         "registro_edicao": lambda ctx: DATRegistroUpdateSerializer(
-            mundo.registros[2027], data={"ano": ano}, partial=True, context=ctx
+            mundo.registros[2027], data={"ano": 2020 if ano < 2027 else 2030}, partial=True, context=ctx
         ),
     }
 

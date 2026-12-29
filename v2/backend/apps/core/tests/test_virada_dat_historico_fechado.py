@@ -591,7 +591,10 @@ def test_os_serializers_de_registro_e_cadastro_recusam_o_historico_ao_superusuar
     # a máquina (declarada: `context={"maquina": True}`; importador, comando, tarefa) segue gravando em qualquer ano
     maquina = {"maquina": True}
     assert DATRegistroUpdateSerializer(
-        mundo.registros[2027], data={"ano": 2026}, partial=True, context=maquina
+        mundo.registros[2027],
+        data={"ano": 2020},
+        partial=True,
+        context=maquina,  # 2020: histórico e sem registro (2026 existe)
     ).is_valid()
     assert DATCadastroSerializer(data=cadastro, context=maquina).is_valid()
 

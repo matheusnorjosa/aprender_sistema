@@ -254,7 +254,9 @@ class Achados(NamedTuple):
     fora_da_lista: list[str]  # leitura sem filtro e sem entrada na lista
     obsoletas: list[str]  # entrada da lista sem leitura correspondente
     invalidas: list[str]  # entrada sem rótulo conhecido ou sem comentário
-    capacidade: tuple[str, ...] = ()  # função que lê com `q_visivel_*` e decide por `is_superuser`/capacidade, fora de CAPACIDADE_NA_LEITURA
+    capacidade: tuple[
+        str, ...
+    ] = ()  # função que lê com `q_visivel_*` e decide por `is_superuser`/capacidade, fora de CAPACIDADE_NA_LEITURA
 
     def vazio(self) -> bool:
         return not (self.fora_da_lista or self.obsoletas or self.invalidas or self.capacidade)
@@ -408,7 +410,9 @@ def _coberta(
 def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset()) -> list[str]:
     """Chaves ("caminho::função::Modelo") das leituras `Modelo.objects` que nenhum filtro cobre. Ver o módulo."""
     arvore = ast.parse(fonte)
-    lidos = MODELOS_COM_ANO + MODELOS_LIDOS_ALEM_DOS_COM_ANO + (MODELOS_DA_TRILHA if caminho.startswith("views") else ())
+    lidos = (
+        MODELOS_COM_ANO + MODELOS_LIDOS_ALEM_DOS_COM_ANO + (MODELOS_DA_TRILHA if caminho.startswith("views") else ())
+    )
     filtros, modelos = _importacoes(arvore, lidos)
     pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
     achadas: list[tuple[int, int, str]] = []

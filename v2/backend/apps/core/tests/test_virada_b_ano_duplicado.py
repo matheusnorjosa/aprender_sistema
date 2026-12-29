@@ -13,9 +13,10 @@ Hoje, nos testes, é 15/02/2027 (corte padrão 01/02). O alvo é o ano do corren
 
 from __future__ import annotations
 
-import pytest
 from django.core.cache import cache
 from rest_framework.test import APIClient
+
+import pytest
 
 from apps.core.models import DATRegistro
 from apps.core.tests.virada_apoio import abrir_o_historico, fechar_o_historico, hoje

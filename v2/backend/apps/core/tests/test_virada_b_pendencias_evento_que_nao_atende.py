@@ -131,7 +131,12 @@ def test_o_controle_do_teste_o_evento_aprovado_atende_a_compra(estado, gente, pe
         (False, 2, False, False),
         (False, 0, True, True),  # par só com compra de histórico ou sem ano: evento de qualquer ano atende
         (False, 0, False, False),  # e sem evento nenhum fica pendente
-        (True, 0, False, True),  # o evento do corrente é também de qualquer ano (a consulta nunca devolve isto, mas a regra o diz)
+        (
+            True,
+            0,
+            False,
+            True,
+        ),  # o evento do corrente é também de qualquer ano (a consulta nunca devolve isto, mas a regra o diz)
     ],
 )
 def test_a_decisao_por_par(do_corrente, compras_do_corrente, de_qualquer_ano, esperado):
@@ -139,7 +144,9 @@ def test_a_decisao_por_par(do_corrente, compras_do_corrente, de_qualquer_ano, es
 
     assert (
         par_atendido_por_evento(
-            evento_do_corrente=do_corrente, compras_do_corrente=compras_do_corrente, evento_de_qualquer_ano=de_qualquer_ano
+            evento_do_corrente=do_corrente,
+            compras_do_corrente=compras_do_corrente,
+            evento_de_qualquer_ano=de_qualquer_ano,
         )
         is esperado
     )

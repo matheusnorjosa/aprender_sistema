@@ -19,7 +19,9 @@ from collections.abc import Iterable
 from typing import Any
 
 
-def par_atendido_por_evento(*, evento_do_corrente: bool, compras_do_corrente: int, evento_de_qualquer_ano: bool) -> bool:
+def par_atendido_por_evento(
+    *, evento_do_corrente: bool, compras_do_corrente: int, evento_de_qualquer_ano: bool
+) -> bool:
     """O par (município, projeto) tem evento que atenda as compras dele? Ver o módulo."""
     return bool(evento_do_corrente or (compras_do_corrente == 0 and evento_de_qualquer_ano))
 

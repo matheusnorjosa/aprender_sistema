@@ -14,6 +14,8 @@ frontend, na Playwright, nas rotas da ponte nem nos scripts. Só um teste fixava
 
 from __future__ import annotations
 
+from typing import cast
+
 from rest_framework.test import APIClient
 
 import pytest
@@ -31,7 +33,7 @@ MENSAGEM_FECHADO = "O histórico está fechado."
 def _corpo_do_handler(exc: ValidationAPIError) -> dict[str, object]:
     resposta = custom_exception_handler(exc, {})
     assert resposta is not None and resposta.status_code == 400
-    return dict(resposta.data)
+    return cast("dict[str, object]", resposta.data)
 
 
 def test_field_e_message_viram_erro_de_campo_do_drf():

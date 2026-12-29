@@ -268,7 +268,9 @@ class TestCriar:
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
         assert resposta.data["detail"] == "O histórico está fechado."
-        assert resposta.data["errors"] == {tipo.campo: ["O histórico está fechado."]}, "o erro aponta para o campo da data"
+        assert resposta.data["errors"] == {
+            tipo.campo: ["O histórico está fechado."]
+        }, "o erro aponta para o campo da data"
         assert not tipo.modelo.objects.exists(), "nada foi gravado"
 
     @porTipo

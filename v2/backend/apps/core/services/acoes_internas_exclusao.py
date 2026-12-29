@@ -21,9 +21,11 @@ a pessoa já não abre). A limpeza vivia só no `perform_destroy` da API (achado
 Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 """
 
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAttributeAccessIssue=false
+
 from __future__ import annotations
 
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from django.db import transaction
 
@@ -48,7 +50,7 @@ def apagar_ciclo(ciclo: CicloAcoes, *, ator: UsuarioOuNulo, origem: Origem = "ap
     """Apaga o ciclo (e as ações dele, em cascata), os avisos dele se for de histórico, e grava a linha de auditoria."""
     with transaction.atomic():
         ciclo_id, ano = ciclo.pk, ciclo.ano
-        detalhes = {
+        detalhes: dict[str, Any] = {
             "ciclo_id": ciclo_id,
             "projeto_id": ciclo.projeto_id,
             "municipio_id": ciclo.municipio_id,

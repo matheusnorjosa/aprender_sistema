@@ -473,7 +473,9 @@ class TestCorridaDaChaveNoMeioDaRequisicao:
         assert evento not in grade.itens(do_controle), "o Controle não recebe a grade do histórico que ficou guardada"
 
     @pytest.mark.parametrize("persona", ["dat", "superusuario"])
-    def test_chave_que_desliga_no_meio_nao_guarda_a_grade_podada_sob_a_chave_do_historico(self, grade, settings, persona):
+    def test_chave_que_desliga_no_meio_nao_guarda_a_grade_podada_sob_a_chave_do_historico(
+        self, grade, settings, persona
+    ):
         evento = ("evento", grade.eventos["de_28_12_a_05_01"].pk)
         ligar(settings)  # a chave ligada: o DAT calcula a chave do cache como `historico`
         with hoje(*HOJE):
@@ -482,8 +484,12 @@ class TestCorridaDaChaveNoMeioDaRequisicao:
             gravar_config(historico_liberada=True)  # a chave volta a ligar: o DAT tem a impressão `historico` de novo
             reaberta = grade.pedir(persona, 2027, 1)
         assert da_corrida.status_code == 200
-        assert evento not in grade.itens(da_corrida), "a montagem da requisição que correu viu a chave nova (o corrente)"
-        assert evento in grade.itens(reaberta), "o DAT não recebe a grade podada que ficou guardada sob a chave do histórico"
+        assert evento not in grade.itens(
+            da_corrida
+        ), "a montagem da requisição que correu viu a chave nova (o corrente)"
+        assert evento in grade.itens(
+            reaberta
+        ), "o DAT não recebe a grade podada que ficou guardada sob a chave do histórico"
 
     def test_sem_virada_a_grade_continua_guardada(self, grade, settings):
         """O controle negativo: nada vira no meio, e a segunda chamada vem do cache (a montagem não roda de novo)."""

@@ -231,7 +231,9 @@ class DATRegistroUpdateSerializer(serializers.ModelSerializer["DATRegistro"]):
                 .exclude(pk=instance.pk)
                 .exists()
             ):
-                raise serializers.ValidationError({"ano": "Já existe um registro deste município e projeto para esse ano."})
+                raise serializers.ValidationError(
+                    {"ano": "Já existe um registro deste município e projeto para esse ano."}
+                )
         if instance and instance.numeros_da_compra:
             # Registro criado pela compra: alunos e professores vêm das compras (`DATRegistro.save`), então o
             # que a tela enviar é ignorado e a exigência de professor_qtde não vale.

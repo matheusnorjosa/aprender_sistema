@@ -8,7 +8,7 @@ linha velha e repunha o valor antigo por 5 minutos (o TTL de `get_cfg`). Agora o
 Os testes simulam a leitura concorrente por `cache.set` do valor velho entre o `save()` e a execução dos callbacks do commit.
 """
 
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false
+# pyright: reportArgumentType=false, reportOptionalMemberAccess=false, reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false
 
 from __future__ import annotations
 

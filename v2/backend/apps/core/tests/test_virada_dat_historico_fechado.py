@@ -681,7 +681,8 @@ def test_o_detalhe_da_linha_escondida_da_trilha_da_o_404_do_id_que_nao_existe(fe
 def test_a_compra_do_corrente_lancada_e_apagada_deixa_rastro_a_quem_le_a_trilha(settings, gente, mundo, chave_ligada):
     """Ajustes B: a linha nova da compra leva o `ano_uso`, então a criação e a exclusão de uma compra do corrente que foi apagada
     seguem na trilha do Controle, do DAT e do superusuário, com a chave ligada ou desligada (antes sumiam para todos com a chave
-    desligada: o retrato não levava o ano e a linha viva já não existia). `test_virada_b_trilha_compra_plano.py` cobre o resto."""
+    desligada: o retrato não levava o ano e a linha viva já não existia). `test_virada_b_trilha_compra_plano.py` cobre o resto.
+    """
     settings.VIRADA_DE_ANO_ATIVA = True
     gravar_config(historico_liberada=chave_ligada)
     resposta = cliente(gente.controle).post(URL_COMPRAS, mundo.corpo_da_compra(2027), format="json")

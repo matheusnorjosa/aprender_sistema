@@ -1302,8 +1302,7 @@ def test_uma_leitura_filtrada_que_passa_a_decidir_por_capacidade_numa_view_real_
     fonte = view.read_text(encoding="utf-8")
     assert fonte.count("q_visivel_solicitacao") >= 1
     view.write_text(
-        fonte
-        + "\n\ndef painel_do_superusuario(request):\n"
+        fonte + "\n\ndef painel_do_superusuario(request):\n"
         "    if request.user.is_superuser:\n"
         "        return Solicitacao.objects.filter(q_visivel_solicitacao(request.user)).count()\n"
         "    return 0\n",
@@ -1330,7 +1329,9 @@ def test_tirar_o_filtro_de_notificacoes_numa_copia_da_arvore_reprova(copia_da_ar
     assert fonte.count(filtro) == 1, "o filtro de ano do `get_queryset` das notificações mudou: ajuste o mutante"
     alvo.write_text(fonte.replace(filtro, "Q()", 1), encoding="utf-8")
     achados = guarda.verificar(copia_da_arvore)
-    assert achados.fora_da_lista == ["views/acoes_notificacao.py::NotificacaoInternaViewSet.get_queryset::NotificacaoInterna"]
+    assert achados.fora_da_lista == [
+        "views/acoes_notificacao.py::NotificacaoInternaViewSet.get_queryset::NotificacaoInterna"
+    ]
 
 
 def test_o_script_avisa_que_a_chave_posicional_pode_estar_na_leitura_errada(copia_da_arvore):

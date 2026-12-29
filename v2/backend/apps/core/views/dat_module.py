@@ -61,8 +61,8 @@ from apps.core.serializers import (
 )
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.compra_elegibilidade import COMBOS
-from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.compra_pendencias import marcar_pares_com_evento
+from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.services.visibilidade_ano import interruptor_ligado, q_visivel_ano, q_visivel_solicitacao

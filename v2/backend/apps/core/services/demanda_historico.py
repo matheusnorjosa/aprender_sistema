@@ -37,7 +37,9 @@ def exigir_data_do_contato_gravavel(user: UsuarioOuNulo, data_contato: date, *, 
     `anterior` é a data que a demanda já tem (a edição): repetir a mesma data não é "levar para o histórico".
     """
     if data_contato != anterior and historico_so_leitura(user, data_contato):
-        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field="data_contato", code=CODIGO_HISTORICO_FECHADO)
+        raise ValidationAPIError(
+            message=MENSAGEM_HISTORICO_FECHADO, field="data_contato", code=CODIGO_HISTORICO_FECHADO
+        )
 
 
 def exigir_demanda_gravavel(user: UsuarioOuNulo, demanda: Demanda) -> None:

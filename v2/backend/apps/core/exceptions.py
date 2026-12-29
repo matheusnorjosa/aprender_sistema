@@ -62,7 +62,12 @@ class APIError(APIException):
 
 
 class ValidationAPIError(APIError):
-    """Validation error with field-level details."""
+    """Validation error with field-level details.
+
+    Com `field`, o corpo leva `errors: {field: [message]}`, o mesmo formato do erro de campo do DRF: `errosDosCampos` e
+    `mensagemDoErro` (`frontend/src/utils/errors.ts`) o leem e a tela mostra o TEXTO no campo. Antes saía `errors: {"field":
+    "nome_do_campo"}` e a tela mostrava só o nome do campo (A1 do #2505, A4 do #2507).
+    """
 
     status_code = 400
     default_code = "VALIDATION_ERROR"
@@ -76,14 +81,15 @@ class ValidationAPIError(APIError):
         code: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> None:
-        extra_details = {"field": field} if field else {}
+        texto = message or self.default_detail
+        extra_details: dict[str, Any] = {field: [texto]} if field else {}
         if details:
             extra_details.update(details)
         if extra:
             extra_details.update(extra)
         super().__init__(
             code=code or self.default_code,
-            message=message or self.default_detail,
+            message=texto,
             details=extra_details,
         )
 

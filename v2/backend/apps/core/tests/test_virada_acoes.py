@@ -337,7 +337,7 @@ def test_criar_ciclo_de_historico_e_recusado_a_quem_nao_e_do_historico_e_nada_e_
     resposta = cliente(gente.acoes).post(URL_CICLOS, _corpo_do_ciclo(mundo, 2026), format="json")
     assert resposta.status_code == 400
     assert resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
-    assert resposta.json()["errors"]["field"] == "ano"
+    assert resposta.json()["errors"] == {"ano": ["O histórico está fechado."]}
     assert CicloAcoes.objects.count() == antes
     assert not AuditLog.objects.filter(action="CICLO_ACOES_CREATE").exists()
 

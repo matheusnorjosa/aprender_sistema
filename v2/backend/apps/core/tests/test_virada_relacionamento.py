@@ -390,7 +390,7 @@ def _recusado(resposta) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
     assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
-    assert corpo["errors"]["field"] == "data_contato", corpo
+    assert corpo["errors"] == {"data_contato": ["O histórico está fechado."]}, corpo
 
 
 @pytest.mark.parametrize("estado", ["ligada", "fechada"])

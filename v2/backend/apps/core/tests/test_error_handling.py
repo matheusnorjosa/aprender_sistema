@@ -48,7 +48,7 @@ class TestCustomExceptionClasses(TestCase):
         self.assertEqual(exc.code, "VALIDATION_ERROR")
         self.assertEqual(exc.message, "Campo inválido")
         self.assertEqual(exc.status_code, 400)
-        self.assertEqual(exc.details["field"], "email")
+        self.assertEqual(exc.details, {"email": ["Campo inválido"]})
 
     def test_not_found_error(self):
         """NotFoundError creates correct message."""

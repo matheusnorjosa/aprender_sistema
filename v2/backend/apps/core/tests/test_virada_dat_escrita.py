@@ -77,7 +77,7 @@ def _recusado(resposta, campo: str) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
     assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
-    assert corpo["errors"]["field"] == campo, corpo
+    assert corpo["errors"] == {campo: ["O histórico está fechado."]}, corpo
 
 
 # ---------------------------------------------------------------------------------------------------------------

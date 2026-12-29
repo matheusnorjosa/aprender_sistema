@@ -132,7 +132,7 @@ def _recusado(resposta, campo: str) -> None:
     corpo = resposta.json()
     assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
     assert corpo["detail"] == MENSAGEM_FECHADO, corpo
-    assert corpo["errors"]["field"] == campo, corpo
+    assert corpo["errors"] == {campo: [MENSAGEM_FECHADO]}, corpo
 
 
 def _banco() -> tuple[int, int, int, int, int, int]:

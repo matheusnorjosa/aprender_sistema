@@ -36,7 +36,7 @@ from django.http import Http404
 
 from apps.core.exceptions import ValidationAPIError
 from apps.core.services.solicitacao_historico import CODIGO_HISTORICO_FECHADO, MENSAGEM_HISTORICO_FECHADO
-from apps.core.services.visibilidade_ano import UsuarioOuNulo, historico_so_leitura
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, historico_so_leitura, inicio_abaixo_do_piso
 
 
 def exigir_janela_gravavel(
@@ -46,6 +46,7 @@ def exigir_janela_gravavel(
     *,
     campo: str,
     campo_do_fim: str | None = None,
+    inicio_anterior: date | datetime | None = None,
 ) -> None:
     """Erro de validação se criar o bloqueio ou o deslocamento (ou levá-lo) para `inicio`/`fim` é escrever em histórico: só o que
     TERMINOU antes do primeiro ano visível é histórico (a licença que ainda vale é gravável).
@@ -53,11 +54,17 @@ def exigir_janela_gravavel(
     Quem chama passa o valor DEPOIS da mudança. O erro é o mesmo de `exigir_data_gravavel` (a do evento) e aponta `campo` (o início,
     como na criação). A janela só é histórica quando o FIM já passou, então na EDIÇÃO que mexeu no fim quem chama passa também
     `campo_do_fim` e o erro aponta o fim (A7 dos ajustes B: antes apontava o início, que a pessoa nem tinha mandado).
+
+    Além da janela, o INÍCIO tem um piso (A2 do #2509, decisão de Matheus de 29/12/2026; `visibilidade_ano.inicio_abaixo_do_piso`): a
+    criação (`inicio_anterior=None`) e a edição (`inicio_anterior` é o início que o registro já tinha) recusam, com o mesmo erro e no
+    campo do início, o início anterior ao piso e, no registro que já começa no histórico, o início que volta para trás.
     """
     if historico_so_leitura(user, inicio, fim, vigente=True):
         raise ValidationAPIError(
             message=MENSAGEM_HISTORICO_FECHADO, field=campo_do_fim or campo, code=CODIGO_HISTORICO_FECHADO
         )
+    if inicio is not None and inicio_abaixo_do_piso(user, inicio, inicio_anterior):
+        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_HISTORICO_FECHADO)
 
 
 def so_o_fim_mudou(dados: Mapping[str, Any], instancia: Any, campo_do_inicio: str, campo_do_fim: str) -> bool:

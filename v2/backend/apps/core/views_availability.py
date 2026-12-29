@@ -460,6 +460,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             serializer.validated_data.get("fim", instance.fim),
             campo="inicio",
             campo_do_fim="fim" if so_o_fim_mudou(serializer.validated_data, instance, "inicio", "fim") else None,
+            inicio_anterior=instance.inicio,
         )
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:

@@ -78,6 +78,8 @@ sources_of_truth:
   - v2/backend/apps/core/tests/test_virada_b_ano_duplicado.py
   - v2/backend/apps/core/tests/test_virada_b_ciclo_exclusao.py
   - v2/backend/apps/core/tests/test_virada_b_pendencias_evento_que_nao_atende.py
+  - v2/backend/apps/core/tests/test_virada_b_piso_do_inicio.py
+  - v2/backend/apps/core/tests/test_virada_b_grade_licenca.py
   - v2/backend/apps/core/tests/test_virada_vigente.py
   - v2/backend/apps/core/tests/test_virada_vigente_grade_trilha.py
   - v2/backend/apps/core/tests/test_virada_check_recusa.py
@@ -881,10 +883,13 @@ leitura): é isso? (2) O mês de histórico que tem uma licença que ainda vale 
 tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas? (5) O evento pendente de histórico que ocupa o corrente deixou de aparecer na prévia do
 `check-many`, nem como `oculto` (era só o horário dele): é isso?
 
-## Ajustes B (29/12/2026): qualidade e auditoria, sem regra nova de negócio
+**Respondidas por Matheus em 29/12/2026:** (1) piso e sem puxar para trás (item 13 dos ajustes B); (2) a aba geral mostra quem tem licença vigente (item 14); (3) e (4) mantidos como
+estão (item 15). A (5) segue como está.
 
-Um PR de ajustes antes de ligar o `ativo` (refs #2458, parcial). Nada muda de regra: o erro fica legível, a trilha ganha o ano, e os caches e os apoios ficam
-fiéis. O que muda de comportamento com o interruptor DESLIGADO está na lista fechada do fim desta seção.
+## Ajustes B (29/12/2026): qualidade e auditoria; e as decisões de Matheus de 29/12/2026 sobre a revisão do #2509
+
+Um PR de ajustes antes de ligar o `ativo` (refs #2458, parcial). O erro fica legível, a trilha ganha o ano, e os caches e os apoios ficam
+fiéis; e entram as quatro decisões de Matheus de 29/12/2026 sobre as perguntas do #2509 (itens 13 a 15 abaixo: duas mudam regra e ficam registradas aqui). O que muda de comportamento com o interruptor DESLIGADO está na lista fechada do fim desta seção.
 
 1. **Erro de recusa legível** (A1 do #2505, A4 do #2507). `ValidationAPIError(message=..., field=...)` publica `errors: {campo: [mensagem]}` (formato do erro de campo do DRF,
    que `errosDosCampos` e `mensagemDoErro`, `frontend/src/utils/errors.ts`, já leem), mantendo `detail` e `code`. Antes saía `errors: {"field": "campo"}` e a tela mostrava só o
@@ -921,6 +926,25 @@ fiéis. O que muda de comportamento com o interruptor DESLIGADO está na lista f
 12. **Regra fora de `services/`** (R2-12): a decisão por par da pendência e a contagem de demandas por categoria foram para `services/` (`compra_pendencias.py`,
     `relacionamento_historico.categorias_com_total`). **Ficou na view, por decisão:** a CONSULTA da pendência (as anotações do SQL e a contagem do ano), porque mexer nela muda o SQL e a
     entrada `regra` da guarda; e a limpeza dos avisos (A5) foi para o serviço do item 10.
+
+13. **O PISO do início da licença (A2 do #2509; decisão de Matheus de 29/12/2026: "piso e sem puxar para trás").** Com o interruptor LIGADO e para quem NÃO é do
+    histórico (`ve_historico` falso; com a chave de reserva desligada isso inclui o superusuário e o DAT), em bloqueio e deslocamento
+    (`visibilidade_ano.inicio_abaixo_do_piso`, chamada por `exigir_janela_gravavel`): (a) na **criação** e na **edição** o início não pode ser anterior a 01/01 do ano
+    anterior ao primeiro ano visível (depois do corte de 04/01/2027 o piso é 01/01/2026; na carência de janeiro de 2027 o primeiro ano visível é 2026 e o piso é 01/01/2025);
+    (b) na **edição** de registro cujo início já é anterior ao primeiro ano visível, o início só pode ficar **igual** ou ir para a **frente**, nunca para trás (nem dentro do
+    piso). A edição que manda o mesmo início (o corpo inteiro da tela) nunca é recusada. A recusa é o 400 de sempre (`historico_so_o_dat_grava`, "O histórico está fechado.") no campo do
+    início (`inicio`, `start_date`) no formato legível. Quem é do histórico (chave de reserva ligada) não tem piso; **desligado, nada é recusado**. Efeito prático: só protege contra
+    registro NOVO ou movido (todo bloqueio e deslocamento de hoje começa em 2026). Testes: `test_virada_b_piso_do_inicio.py` (bordas de 31/12 e 01/01, carência, os dois estados da
+    chave, desligado).
+14. **A aba geral da Grade mostra quem tem licença vigente (A8 do #2509; decisão de Matheus de 29/12/2026).** Na Grade mensal SEM `gerencia_id` (`services/monthly_grid_service.py`) a
+    lista de pessoas de quem não vê o histórico (com o interruptor ligado) passa a ser a participação em evento VISÍVEL **unida** a quem tem bloqueio ou deslocamento **vigente** no
+    mês (o mesmo `q_visivel_vigente` que marca o dia). **Leitura adotada:** só entra quem já era da aba (participação no papel da aba, de qualquer ano); a licença de quem nunca esteve
+    ali não a põe lá (se Matheus quiser "qualquer pessoa com licença vigente", é tirar essa restrição). Quem vê tudo e o interruptor desligado seguem a consulta de sempre (mesmas pessoas,
+    mesmo SQL). **Custo medido:** +2 consultas por requisição fria só para quem não vê o histórico, com o interruptor ligado (4 para 6; o resto não muda). Testes:
+    `test_virada_b_grade_licenca.py`.
+15. **Mantidos como estão (decisão de Matheus de 29/12/2026, só registrados):** (a) a janela de 31/12 para janeiro **continua aceita** (custo conhecido: quem não vê o histórico pode
+    descobrir, por busca binária, a hora em que termina o último evento de 31/12 de alguém que alcance; só vaza a hora, sem título nem projeto); (b) o tipo "Bloqueio total" ou
+    "Bloqueio parcial" do bloqueio de 31/12 que a máscara deixa aparecer **continua aparecendo**. As perguntas (3) e (4) do #2509, acima, estão respondidas assim; a (1) e a (2) viraram os itens 13 e 14.
 
 **Desligado = `main`, com a lista fechada do que muda mesmo com o interruptor desligado** (cada item tem o teste dele):
 
@@ -988,7 +1012,7 @@ Tudo o mais (status, corpo das listas, número de consultas, SQL, 0 leitura do `
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py apps/core/tests/test_virada_acoes.py apps/core/tests/test_virada_notificacoes.py apps/core/tests/test_virada_relacionamento.py apps/core/tests/test_virada_retrabalho.py apps/core/tests/test_virada_5b_auditoria.py apps/core/tests/test_virada_5b_desligado.py apps/core/tests/test_virada_pendencias.py apps/core/tests/test_virada_vigente.py apps/core/tests/test_virada_vigente_grade_trilha.py apps/core/tests/test_virada_check_recusa.py apps/core/tests/test_virada_ativo_torto.py apps/core/tests/test_virada_b_config_cache.py apps/core/tests/test_virada_b_erro_de_recusa.py apps/core/tests/test_virada_b_trilha_compra_plano.py apps/core/tests/test_virada_b_maquina_explicita.py apps/core/tests/test_virada_b_ano_duplicado.py apps/core/tests/test_virada_b_ciclo_exclusao.py apps/core/tests/test_virada_b_pendencias_evento_que_nao_atende.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py apps/core/tests/test_virada_acoes.py apps/core/tests/test_virada_notificacoes.py apps/core/tests/test_virada_relacionamento.py apps/core/tests/test_virada_retrabalho.py apps/core/tests/test_virada_5b_auditoria.py apps/core/tests/test_virada_5b_desligado.py apps/core/tests/test_virada_pendencias.py apps/core/tests/test_virada_vigente.py apps/core/tests/test_virada_vigente_grade_trilha.py apps/core/tests/test_virada_check_recusa.py apps/core/tests/test_virada_ativo_torto.py apps/core/tests/test_virada_b_config_cache.py apps/core/tests/test_virada_b_erro_de_recusa.py apps/core/tests/test_virada_b_trilha_compra_plano.py apps/core/tests/test_virada_b_maquina_explicita.py apps/core/tests/test_virada_b_ano_duplicado.py apps/core/tests/test_virada_b_ciclo_exclusao.py apps/core/tests/test_virada_b_pendencias_evento_que_nao_atende.py apps/core/tests/test_virada_b_piso_do_inicio.py apps/core/tests/test_virada_b_grade_licenca.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```

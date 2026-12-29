@@ -360,6 +360,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             campo_do_fim=(
                 "end_date" if so_o_fim_mudou(serializer.validated_data, instance, "start_date", "end_date") else None
             ),
+            inicio_anterior=instance.start_date,
         )
 
         # #1454: bloqueia reatribuição do dono para terceiro sem delegação.

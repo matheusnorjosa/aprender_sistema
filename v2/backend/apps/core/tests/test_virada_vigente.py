@@ -358,10 +358,12 @@ class TestEscrita:
     def test_mexer_so_no_inicio_de_uma_licenca_que_ainda_vale_nunca_e_recusado(
         self, agenda, settings, tipo, estado, persona
     ):
-        """O início sozinho não põe a janela no histórico (ela só é histórica quando o FIM já passou): sem recusa e sem erro no início."""
+        """O início sozinho não põe a janela no histórico (ela só é histórica quando o FIM já passou): sem recusa e sem erro no início.
+        (Para a FRENTE: para trás o piso de início recusa o que já começa no histórico, `test_virada_b_piso_do_inicio.py`.)
+        """
         alvo = tipo.tudo(agenda)["licenca"]
         LIGADOS[estado](settings)
-        novo_inicio = em(2026, 12, 5, 9) if tipo.nome == "bloqueio" else date(2026, 12, 5)
+        novo_inicio = em(2026, 12, 20, 9) if tipo.nome == "bloqueio" else date(2026, 12, 20)
         with hoje(*HOJE):
             resposta = cliente(agenda.personas[persona]).patch(
                 _detalhe(tipo, alvo.pk), {tipo.campo: novo_inicio.isoformat()}, format="json"

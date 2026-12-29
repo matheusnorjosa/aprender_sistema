@@ -62,6 +62,7 @@ from apps.core.serializers import (
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.compra_elegibilidade import COMBOS
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
+from apps.core.services.compra_pendencias import marcar_pares_com_evento
 from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.services.visibilidade_ano import interruptor_ligado, q_visivel_ano, q_visivel_solicitacao
@@ -876,11 +877,8 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         pares = list(base_pairs)
         if ligado:
             # O par com compra do corrente só é atendido por evento do corrente; o par só com compra de histórico (que só o DAT e o
-            # superusuário veem, com a chave de reserva ligada), por evento de qualquer ano. O evento do corrente é também de qualquer ano.
-            for par in pares:
-                par["possui_evento"] = par["evento_do_corrente"] or (
-                    par["compras_do_corrente"] == 0 and par["evento_de_qualquer_ano"]
-                )
+            # superusuário veem, com a chave de reserva ligada), por evento de qualquer ano. A decisão mora em `services/compra_pendencias.py`.
+            marcar_pares_com_evento(pares)
         total_com_compra = len(pares)
         total_com_evento = sum(1 for p in pares if p["possui_evento"])
         pendentes_pairs = [p for p in pares if not p["possui_evento"]]

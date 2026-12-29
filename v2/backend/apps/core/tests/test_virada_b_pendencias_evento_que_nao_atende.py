@@ -118,3 +118,35 @@ def test_o_controle_do_teste_o_evento_aprovado_atende_a_compra(estado, gente, pe
             municipio=municipio, projeto=projeto, inicio=inicio, fim=inicio.replace(hour=11), status="aprovado"
         )
     assert _pendentes(getattr(gente, persona)) == set()
+
+
+# --- a decisão por par, pura (R2-12: mora em `services/compra_pendencias.py`) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("do_corrente", "compras_do_corrente", "de_qualquer_ano", "esperado"),
+    [
+        (True, 1, True, True),  # o evento do corrente atende o par com compra do corrente
+        (False, 1, True, False),  # só o evento de histórico: não atende a compra do corrente
+        (False, 2, False, False),
+        (False, 0, True, True),  # par só com compra de histórico ou sem ano: evento de qualquer ano atende
+        (False, 0, False, False),  # e sem evento nenhum fica pendente
+        (True, 0, False, True),  # o evento do corrente é também de qualquer ano (a consulta nunca devolve isto, mas a regra o diz)
+    ],
+)
+def test_a_decisao_por_par(do_corrente, compras_do_corrente, de_qualquer_ano, esperado):
+    from apps.core.services.compra_pendencias import marcar_pares_com_evento, par_atendido_por_evento
+
+    assert (
+        par_atendido_por_evento(
+            evento_do_corrente=do_corrente, compras_do_corrente=compras_do_corrente, evento_de_qualquer_ano=de_qualquer_ano
+        )
+        is esperado
+    )
+    par = {
+        "evento_do_corrente": do_corrente,
+        "compras_do_corrente": compras_do_corrente,
+        "evento_de_qualquer_ano": de_qualquer_ano,
+    }
+    marcar_pares_com_evento([par])
+    assert par["possui_evento"] is esperado

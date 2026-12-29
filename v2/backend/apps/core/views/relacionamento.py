@@ -46,8 +46,8 @@ from apps.core.serializers.relacionamento import (
 from apps.core.services.audit import registrar_auditoria
 from apps.core.services.compra_elegibilidade import municipios_liberados
 from apps.core.services.demanda_historico import exigir_demanda_gravavel
-from apps.core.services.relacionamento_historico import historico_do_municipio
-from apps.core.services.visibilidade_ano import janela_visivel, q_visivel_demanda
+from apps.core.services.relacionamento_historico import categorias_com_total, historico_do_municipio
+from apps.core.services.visibilidade_ano import q_visivel_demanda
 from apps.core.views.mixins import LockOnWriteMixin
 
 MES_INVALIDO = "Use o formato AAAA-MM."
@@ -394,14 +394,8 @@ class CategoriaDemandaViewSet(
     serializer_class = CategoriaDemandaSerializer
 
     def get_queryset(self) -> QuerySet[CategoriaDemanda]:
-        """Virada de ano: o total de demandas da categoria conta só as que a pessoa vê (o número sai do mesmo recorte da lista).
-        Quem vê tudo, e o interruptor desligado, recebem a contagem de sempre."""
-        if janela_visivel(self.request.user) is None:
-            return super().get_queryset()
-        visiveis = Demanda.objects.filter(q_visivel_demanda(self.request.user)).values("pk")
-        return CategoriaDemanda.objects.annotate(
-            total_demandas=Count("demandas", filter=Q(demandas__in=visiveis))
-        ).order_by(Lower("nome"))
+        """Virada de ano: o total de demandas da categoria conta só as que a pessoa vê (a regra mora em `categorias_com_total`)."""
+        return categorias_com_total(self.request.user)
 
     def perform_create(self, serializer: CategoriaDemandaSerializer) -> None:
         with _nome_unico():

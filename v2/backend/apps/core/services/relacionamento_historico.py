@@ -14,15 +14,36 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from django.db.models import F, Prefetch
+from django.db.models import Count, F, Prefetch, Q, QuerySet
+from django.db.models.functions import Lower
 from django.utils import timezone
 
-from apps.core.models import DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao
+from apps.core.models import CategoriaDemanda, DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
-from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_ano, q_visivel_demanda, q_visivel_solicitacao
+from apps.core.services.visibilidade_ano import (
+    UsuarioOuNulo,
+    janela_visivel,
+    q_visivel_ano,
+    q_visivel_demanda,
+    q_visivel_solicitacao,
+)
 
 SEM_CATEGORIA = "Sem categoria"
+
+
+def categorias_com_total(user: UsuarioOuNulo) -> QuerySet[CategoriaDemanda]:
+    """As categorias com o total de demandas que `user` VÊ (virada de ano: o número sai do mesmo recorte da lista).
+
+    Quem vê tudo, e o interruptor desligado, recebem a contagem de sempre (`Count("demandas")`, o mesmo SQL de antes); quem não vê tudo
+    conta só as demandas visíveis (subconsulta).
+    """
+    if janela_visivel(user) is None:
+        total = Count("demandas")
+    else:
+        visiveis = Demanda.objects.filter(q_visivel_demanda(user)).values("pk")
+        total = Count("demandas", filter=Q(demandas__in=visiveis))
+    return CategoriaDemanda.objects.annotate(total_demandas=total).order_by(Lower("nome"))
 
 
 def titulo_do_evento(evento: Solicitacao) -> str:

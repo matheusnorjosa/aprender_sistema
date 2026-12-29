@@ -18,6 +18,8 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 import pytest
 
@@ -198,6 +200,58 @@ def test_o_par_com_compra_sem_ano_e_compra_do_corrente_precisa_de_evento_do_corr
         municipio=municipio, projeto=projeto, status="aprovado", inicio=em(2026, 11, 10, 9), fim=em(2026, 11, 10, 11)
     )
     assert _pendentes(gente.controle) == {municipio.nome}
+
+
+@pytest.mark.parametrize("persona", ["superusuario", "dat", "controle"])
+def test_ligada_o_evento_cancelado_na_agenda_nao_atende_nem_a_compra_de_historico_nem_a_do_corrente(
+    ligada, gente, persona
+):
+    """O evento cancelado na agenda com o Cancelar confirmado não vai acontecer (CON-08 B): não atende a compra, nem a de histórico
+    (que olha o evento de qualquer ano) nem a do corrente."""
+    projeto = ProjetoFactory()
+    do_historico, do_corrente = MunicipioFactory(), MunicipioFactory()
+    liberar_par(do_historico, projeto, ano_uso=2025)
+    liberar_par(do_corrente, projeto, ano_uso=2027)
+    for municipio, inicio in ((do_historico, em(2025, 6, 10, 9)), (do_corrente, em(2027, 3, 10, 9))):
+        SolicitacaoFactory(
+            municipio=municipio,
+            projeto=projeto,
+            status="aprovado",
+            inicio=inicio,
+            fim=inicio.replace(hour=11),
+            cancelado_na_agenda=True,
+            gcal_status="PUBLISHED",
+        )
+    esperados = {do_corrente.nome} | ({do_historico.nome} if persona != "controle" else set())
+    assert _pendentes(getattr(gente, persona)) == esperados
+
+
+@pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])
+def test_desligado_a_consulta_das_pendencias_e_a_de_sempre(settings, gente, pares, estado):
+    """Desligado a conta não divide o par por ano: a consulta tem o `possui_evento` de sempre e nenhuma das três anotações da virada.
+    Só este teste e o registrador contra a `main` veem isso: a resposta é a mesma."""
+    if estado == "campo_ativo_desligado":
+        settings.VIRADA_DE_ANO_ATIVA = True
+        gravar_config(ativo=False)
+    c = cliente(gente.controle)
+    c.get(URL_PENDENCIAS)
+    cache.clear()
+    with CaptureQueriesContext(connection) as contexto:
+        assert c.get(URL_PENDENCIAS).status_code == 200
+    sql = " ".join(q["sql"] for q in contexto.captured_queries)
+    assert '"possui_evento"' in sql
+    assert not any(nome in sql for nome in ("compras_do_corrente", "evento_do_corrente", "evento_de_qualquer_ano"))
+
+
+def test_ligada_a_consulta_das_pendencias_tem_as_tres_anotacoes(ligada, gente, pares):
+    """O controle do teste acima: ligada, o ano da compra entra como contagem e a decisão sai em Python."""
+    c = cliente(gente.controle)
+    c.get(URL_PENDENCIAS)
+    cache.clear()
+    with CaptureQueriesContext(connection) as contexto:
+        assert c.get(URL_PENDENCIAS).status_code == 200
+    sql = " ".join(q["sql"] for q in contexto.captured_queries)
+    assert all(nome in sql for nome in ("compras_do_corrente", "evento_do_corrente", "evento_de_qualquer_ano"))
 
 
 @pytest.mark.parametrize("estado", ["mestre_desligado", "campo_ativo_desligado"])

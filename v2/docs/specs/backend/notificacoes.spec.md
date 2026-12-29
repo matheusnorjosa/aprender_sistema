@@ -110,7 +110,7 @@ superusuário e quem tem a capacidade do DAT, só com a chave de reserva ligada)
 notificação sem ação nunca some), e `unread-count` e `marcar-todas-lidas` seguem o mesmo recorte. O id de histórico dá o 404 de um id que não existe. Criar o
 ciclo de ano de histórico, ou levar o ano dele para lá, é recusado (400 em `ano`); âncora, conclusão, edição e exclusão sobre o que virou histórico dão o
 mesmo 404. Apagar o ciclo de histórico (só o DAT e o superusuário, com a chave ligada) apaga também os avisos dele: a notificação sem ação nunca some, e eles
-voltariam à caixa de quem não vê o histórico (achado A5 do #2507). A tarefa diária (`processar_notificacoes_acoes_diarias`) segue lendo todos os anos. **A decisão 10 de 18/12/2026 dizia que a caixa ficava fora
+voltariam à caixa de quem não vê o histórico (achado A5 do #2507). Desde os ajustes B a API **e o admin do Django** apagam por um serviço só (`services/acoes_internas_exclusao.py`): os avisos saem junto, por ciclo e nunca por ano, só quando o ciclo é de histórico e o interruptor está ligado, e apagar o ciclo grava uma linha de auditoria. A tarefa diária (`processar_notificacoes_acoes_diarias`) segue lendo todos os anos. **A decisão 10 de 18/12/2026 dizia que a caixa ficava fora
 do mecanismo; o PR 5b esconde, e a pergunta está com Matheus** ([`virada-de-ano.spec.md`](./virada-de-ano.spec.md)). Desligado, tudo
 como antes.
 

@@ -654,7 +654,8 @@ class TestPredicados:
     @pytest.mark.parametrize("fuso", ["UTC", "Pacific/Auckland", "America/Fortaleza"])
     def test_o_q_do_bloqueio_nao_depende_do_fuso_ativo(self, settings, fuso):
         """O corte é a meia-noite de FORTALEZA, como no `q_visivel_datado`: um fuso ativo diferente (outra requisição, outro
-        `timezone.activate`) não o desloca. Com a data pura (sem `_ponto`) o Django a leria no fuso ativo."""
+        `timezone.activate`) não o desloca. (Trocar `_ponto` por uma data pura é um mutante EQUIVALENTE com `TIME_ZONE` de
+        Fortaleza: o Django lê a data pura no fuso padrão, não no ativo; o SQL é o mesmo. O teste guarda a propriedade.)"""
         from django.utils import timezone as dj_timezone
 
         agenda = Agenda()

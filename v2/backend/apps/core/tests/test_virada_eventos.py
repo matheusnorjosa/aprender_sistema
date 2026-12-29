@@ -166,7 +166,7 @@ class TestListaDeSolicitacoes:
         eventos = cenario.eventos("gerente_superintendencia")
         api = cliente(cenario.personas["gerente_superintendencia"])
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-01-04")
+        gravar_config(ativo=True, corte="2027-01-04", historico_liberada=True)
         alvo = eventos["dez_pendente"].id
         with hoje(2027, 1, 3, 23, 59):
             assert alvo in ids(api.get("/api/solicitacoes/?status=pendente"))

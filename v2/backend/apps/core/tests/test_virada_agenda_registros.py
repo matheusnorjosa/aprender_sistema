@@ -244,7 +244,7 @@ class TestFronteirasDeData:
         quando, corte, fixado, historico_visivel = FRONTEIRAS[fronteira]
         _com_tudo(tipo, agenda)
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=corte, ano_fixado=fixado)
+        gravar_config(ativo=True, corte=corte, ano_fixado=fixado, historico_liberada=True)
         # o registro de 2025 some em todas as datas desta tabela (é mais antigo que o ano anterior)
         esperado = tuple(n for n in tipo.historico if n in historico_visivel) + tipo.correntes
         with hoje(*quando):

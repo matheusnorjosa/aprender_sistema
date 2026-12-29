@@ -187,7 +187,7 @@ class TestTravaDoMes:
     )
     def test_a_carencia_e_o_corte(self, grade, settings, quando, corte, trava):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=corte)
+        gravar_config(ativo=True, corte=corte, historico_liberada=True)
         with hoje(*quando):
             resposta = grade.pedir("controle", 2026, 12)
         assert ("aviso" in resposta.data) is trava
@@ -195,7 +195,7 @@ class TestTravaDoMes:
 
     def test_o_ano_fixado_muda_o_que_e_historico(self, grade, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(*HOJE):
             assert "aviso" not in grade.pedir("controle", 2026, 12).data
             assert "aviso" in grade.pedir("controle", 2025, 12).data

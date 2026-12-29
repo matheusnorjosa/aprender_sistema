@@ -62,7 +62,7 @@ def _relogio():
 def ligada(settings):
     """Interruptor ligado e a chave de reserva LIGADA: o superusuário vê o histórico."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -193,7 +193,7 @@ def _resumo(usuario) -> dict[str, int]:
 
 def _com_corte_em_janeiro(demandas: MundoDasDemandas) -> Demanda:
     """5 de janeiro de 2027, com o corte em 01/01: 2026 é histórico e a concluída de 20/12 cai nos 30 dias do resumo."""
-    gravar_config(ativo=True, corte="2027-01-01")
+    gravar_config(ativo=True, corte="2027-01-01", historico_liberada=True)
     return demandas.demanda(date(2026, 12, 20), "CONCLUIDA")
 
 

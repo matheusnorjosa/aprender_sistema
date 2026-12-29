@@ -175,7 +175,7 @@ def ligar(settings: Any) -> None:
     """Os dois níveis do interruptor ligados (variável de ambiente e `ativo` no Config), com a chave de reserva do
     histórico LIGADA (a regra de antes: o superusuário e o DAT leem e escrevem o histórico)."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 def ligar_com_o_historico_fechado(settings: Any) -> None:

@@ -3,7 +3,7 @@ Virada de ano, PR 5a de 7: o total de compras do mapa (`/api/metrics/map/`: `tot
 município) conta só as compras que a pessoa vê. Interruptor desligado por padrão.
 
 Decisão de Matheus de 23/12/2026: o mapa conta só as compras do ano corrente para quem não é do histórico (a Diretoria
-passa a ver 1 onde via 2); o DAT e o superusuário seguem vendo todas (com a chave de reserva LIGADA, o padrão de `gravar_config`; desligada
+passa a ver 1 onde via 2); o DAT e o superusuário seguem vendo todas (com a chave de reserva LIGADA, `historico_liberada=True` explícito; desligada
 contam o mesmo que a Diretoria: `test_virada_dat_historico_fechado.py`). "Do ano corrente" é o recorte de visibilidade da
 própria compra (o `ano_uso`: o ano vigente, os seguintes e, até a data de corte, o anterior; ano nulo conta), o mesmo da
 lista de compras. A regra da compra (`services/compra_elegibilidade.py`: quem pode criar evento onde) segue aceitando
@@ -47,7 +47,7 @@ def _relogio():
 @pytest.fixture
 def ligada(settings):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture

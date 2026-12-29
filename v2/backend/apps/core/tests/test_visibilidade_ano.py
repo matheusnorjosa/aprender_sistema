@@ -74,7 +74,7 @@ def _cache_limpo():
 def ligada(settings):
     """Os dois níveis ligados (variável de ambiente e `ativo` no Config), sem ano fixado."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -142,7 +142,7 @@ class TestInterruptor:
     )
     def test_so_filtra_com_os_dois_niveis_ligados(self, settings, mestre, ativo, esperado):
         settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo)
+        gravar_config(ativo=ativo, historico_liberada=True)
         assert va.interruptor_ligado() is esperado
 
     def test_sem_a_chave_no_config_fica_desligado(self, settings):
@@ -190,7 +190,7 @@ class TestAnoVigente:
 
     def test_ano_fixado_vale_com_os_dois_niveis_ligados(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2030)
+        gravar_config(ativo=True, ano_fixado=2030, historico_liberada=True)
         with hoje(2027, 6, 15):
             assert va.ano_vigente() == 2030
 
@@ -202,7 +202,7 @@ class TestAnoVigente:
 
     def test_ano_fixado_sem_o_mestre_e_ignorado(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = False
-        gravar_config(ativo=True, ano_fixado=2030)
+        gravar_config(ativo=True, ano_fixado=2030, historico_liberada=True)
         with hoje(2027, 6, 15):
             assert va.ano_vigente() == 2027
 
@@ -210,7 +210,7 @@ class TestAnoVigente:
     def test_ano_fixado_malformado_cai_no_calendario(self, settings, lixo):
         """O que está no Config é JSON livre: um valor torto não pode derrubar toda lista."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=lixo)
+        gravar_config(ativo=True, ano_fixado=lixo, historico_liberada=True)
         with hoje(2027, 6, 15):
             assert va.ano_vigente() == 2027
 
@@ -243,11 +243,11 @@ class TestCarencia:
     def test_segue_o_ano_fixado(self, settings):
         """Fixar 2026 em fevereiro de 2027 desliga a carência (e 2026 e 2027 seguem visíveis pelo `>=`)."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(2027, 2, 15):
             assert va.ano_vigente() == 2026
             assert va.carencia_ativa() is False
-        gravar_config(ativo=True, ano_fixado=2027)
+        gravar_config(ativo=True, ano_fixado=2027, historico_liberada=True)
         with hoje(2027, 1, 15):
             assert va.carencia_ativa() is True
 
@@ -265,7 +265,7 @@ class TestCorteConfiguravel:
     @pytest.fixture
     def corte_6_de_janeiro(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-01-06")
+        gravar_config(ativo=True, corte="2027-01-06", historico_liberada=True)
 
     def test_sem_corte_o_padrao_e_primeiro_de_fevereiro_do_ano_vigente(self, ligada):
         with hoje(2027, 3, 1):
@@ -309,7 +309,7 @@ class TestCorteConfiguravel:
 
     def test_corte_depois_de_primeiro_de_fevereiro_alonga_a_carencia(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-03-01")
+        gravar_config(ativo=True, corte="2027-03-01", historico_liberada=True)
         with hoje(2027, 2, 15):
             assert va.carencia_ativa() is True
         with hoje(2027, 3, 1):
@@ -317,7 +317,7 @@ class TestCorteConfiguravel:
 
     def test_corte_em_primeiro_de_janeiro_nao_deixa_carencia(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-01-01")
+        gravar_config(ativo=True, corte="2027-01-01", historico_liberada=True)
         with hoje(2027, 1, 1, 0, 0):
             assert va.carencia_ativa() is False
 
@@ -342,11 +342,11 @@ class TestCorteConfiguravel:
 
     def test_segue_o_ano_fixado(self, settings):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2028, corte="2028-01-10")
+        gravar_config(ativo=True, ano_fixado=2028, corte="2028-01-10", historico_liberada=True)
         with hoje(2027, 6, 15):
             assert va.data_de_corte() == date(2028, 1, 10)
             assert va.carencia_ativa() is True
-        gravar_config(ativo=True, ano_fixado=2027, corte="2028-01-10")
+        gravar_config(ativo=True, ano_fixado=2027, corte="2028-01-10", historico_liberada=True)
         with hoje(2027, 6, 15):
             assert va.data_de_corte() == date(2027, 2, 1)
 
@@ -370,7 +370,7 @@ class TestCorteConfiguravel:
     )
     def test_corte_malformado_cai_no_padrao_e_avisa(self, settings, caplog, lixo):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=lixo)
+        gravar_config(ativo=True, corte=lixo, historico_liberada=True)
         with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             assert va.data_de_corte() == date(2027, 2, 1)
             assert va.carencia_ativa() is True
@@ -380,7 +380,7 @@ class TestCorteConfiguravel:
 
     def test_o_aviso_diz_o_tipo_e_nunca_o_texto_digitado(self, settings, caplog):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="maria@exemplo.org")
+        gravar_config(ativo=True, corte="maria@exemplo.org", historico_liberada=True)
         with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             va.data_de_corte()
         mensagem = caplog.records[0].getMessage()
@@ -389,7 +389,7 @@ class TestCorteConfiguravel:
 
     def test_avisa_uma_vez_por_valor_e_nao_a_cada_leitura(self, settings, caplog):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-1-6")
+        gravar_config(ativo=True, corte="2027-1-6", historico_liberada=True)
         with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             for _ in range(5):
                 va.data_de_corte()
@@ -397,7 +397,7 @@ class TestCorteConfiguravel:
 
     def test_corte_nulo_nao_avisa(self, settings, caplog):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=None)
+        gravar_config(ativo=True, corte=None, historico_liberada=True)
         with hoje(2027, 1, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             assert va.data_de_corte() == date(2027, 2, 1)
         assert caplog.records == []
@@ -406,7 +406,7 @@ class TestCorteConfiguravel:
     def test_desligado_o_corte_nao_muda_nada(self, settings, coordenadora, mestre, ativo):
         """Desligado em qualquer nível o `corte` do `Config` é ignorado e nenhum `Q` filtra."""
         settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo, corte="2027-01-06")
+        gravar_config(ativo=ativo, corte="2027-01-06", historico_liberada=True)
         SolicitacaoFactory(inicio=em(2026, 12, 10, 9), fim=em(2026, 12, 10, 11), status="aprovado")
         with hoje(2027, 1, 15):
             assert va.data_de_corte() == date(2027, 2, 1)
@@ -628,7 +628,7 @@ class TestQSolicitacao:
     def test_ano_fixado_para_tras_reabre_o_ano_e_a_virada_dele(self, settings, eventos, coordenadora):
         """Fixar 2026 em fevereiro de 2027: 2026 e 2027 visíveis, e a cláusula da virada passa a ser a de 2025 para 2026."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(2027, 2, 15):
             assert visiveis(eventos, coordenadora) == CORRENTES | TODOS_DE_2026 | {"cruza_a_virada_de_2025"}
 
@@ -636,14 +636,14 @@ class TestQSolicitacao:
         """Fixar 2028 em junho de 2027: a carência de 2028 mantém 2027 (com a virada de 2026 para 2027), e o resto de
         2026 é histórico."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2028)
+        gravar_config(ativo=True, ano_fixado=2028, historico_liberada=True)
         with hoje(2027, 6, 15):
             assert visiveis(eventos, coordenadora) == CORRENTES | {"cruza_a_virada"}
 
     @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
     def test_desligado_em_qualquer_nivel_nada_e_filtrado(self, settings, eventos, coordenadora, mestre, ativo):
         settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo)
+        gravar_config(ativo=ativo, historico_liberada=True)
         with hoje(2027, 2, 15):
             assert visiveis(eventos, coordenadora) == set(eventos)
 
@@ -860,7 +860,7 @@ class TestQDemanda:
 def test_desligado_nenhum_q_filtra_nem_para_anonimo_e_nulo(settings, pessoa, mestre, ativo):
     """Desligado, nenhuma função filtra nada: o anônimo e o nulo não são exceção (a view barra quem não entrou)."""
     settings.VIRADA_DE_ANO_ATIVA = mestre
-    gravar_config(ativo=ativo)
+    gravar_config(ativo=ativo, historico_liberada=True)
     antigo = _evento(em(2020, 3, 10, 9))
     with hoje(2027, 2, 15):
         assert antigo.pk in set(
@@ -925,11 +925,11 @@ class TestCasaTudo:
     def quem_nao_e_filtrado(self, request, settings, dat, coordenadora):
         if request.param == "dat":
             settings.VIRADA_DE_ANO_ATIVA = True
-            gravar_config(ativo=True)
+            gravar_config(ativo=True, historico_liberada=True)
             return dat
         if request.param == "superusuario":
             settings.VIRADA_DE_ANO_ATIVA = True
-            gravar_config(ativo=True)
+            gravar_config(ativo=True, historico_liberada=True)
             return UsuarioFactory(superuser=True)
         settings.VIRADA_DE_ANO_ATIVA = False
         return coordenadora if request.param == "desligado_coordenadora" else AnonymousUser()
@@ -1085,7 +1085,7 @@ class TestHistoricoSoLeitura:
     @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
     def test_desligado_ninguem_e_recusado_nem_o_anonimo(self, settings, coordenadora, controle, mestre, ativo):
         settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo)
+        gravar_config(ativo=ativo, historico_liberada=True)
         with hoje(2027, 2, 15):
             for quem in (coordenadora, controle, AnonymousUser(), None):
                 assert va.historico_so_leitura(quem, em(2020, 1, 1, 9)) is False
@@ -1093,7 +1093,7 @@ class TestHistoricoSoLeitura:
 
     def test_o_ano_fixado_vale_para_a_escrita(self, settings, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(2027, 2, 15):
             assert va.historico_so_leitura(coordenadora, em(2026, 12, 10, 9)) is False
             assert va.historico_so_leitura(coordenadora, 2025) is True
@@ -1135,7 +1135,7 @@ class TestHistoricoSoLeituraEmLote:
     @pytest.mark.parametrize(("mestre", "ativo"), [(False, False), (False, True), (True, False)])
     def test_desligado_nunca_recusa(self, settings, coordenadora, mestre, ativo):
         settings.VIRADA_DE_ANO_ATIVA = mestre
-        gravar_config(ativo=ativo)
+        gravar_config(ativo=ativo, historico_liberada=True)
         with hoje(2027, 2, 15):
             em_lote = va.historico_so_leitura_em_lote(coordenadora)
             assert all(em_lote(referencia, fim) is False for referencia, fim in self.REFERENCIAS)
@@ -1152,7 +1152,7 @@ class TestHistoricoSoLeituraEmLote:
 
     def test_vale_o_ano_fixado_no_momento_de_montar(self, settings, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(2027, 2, 15):
             em_lote = va.historico_so_leitura_em_lote(coordenadora)
             assert em_lote(em(2026, 12, 10, 9), em(2026, 12, 10, 11)) is False
@@ -1245,7 +1245,7 @@ class TestImpressaoDeVisibilidade:
         with hoje(2027, 2, 15):
             desligado = va.impressao_visibilidade(coordenadora)
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True)
+        gravar_config(ativo=True, historico_liberada=True)
         with hoje(2027, 2, 15):
             ligado = va.impressao_visibilidade(coordenadora)
         assert desligado != ligado
@@ -1273,7 +1273,7 @@ class TestAnoFixadoInvalido:
     @pytest.mark.parametrize("fixado", [0, -1, 1899, 2201, 10000, 99999999999999999999, "2030", True, 2030.5, [2030]])
     def test_fora_da_faixa_ou_nao_inteiro_cai_no_calendario_e_avisa(self, settings, caplog, fixado, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=fixado)
+        gravar_config(ativo=True, ano_fixado=fixado, historico_liberada=True)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             assert va.ano_vigente() == 2027
             assert va.carencia_ativa() is False
@@ -1285,7 +1285,7 @@ class TestAnoFixadoInvalido:
 
     def test_avisa_uma_vez_por_valor_e_nao_a_cada_leitura(self, settings, caplog):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=3000)
+        gravar_config(ativo=True, ano_fixado=3000, historico_liberada=True)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             for _ in range(5):
                 va.ano_vigente()
@@ -1294,7 +1294,7 @@ class TestAnoFixadoInvalido:
     @pytest.mark.parametrize("fixado", [1900, 2026, 2200])
     def test_os_extremos_da_faixa_valem(self, settings, caplog, fixado, coordenadora):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=fixado)
+        gravar_config(ativo=True, ano_fixado=fixado, historico_liberada=True)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             assert va.ano_vigente() == fixado
             Solicitacao.objects.filter(va.q_visivel_solicitacao(coordenadora)).count()  # `date(ano + 1)` não estoura
@@ -1310,7 +1310,7 @@ class TestAnoFixadoInvalido:
     def test_o_aviso_nao_leva_o_texto_digitado_no_config(self, settings, caplog, texto):
         """O `Config` é texto livre: o aviso diz o TIPO do que veio, nunca o que alguém digitou (pode ser nome)."""
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=texto)
+        gravar_config(ativo=True, ano_fixado=texto, historico_liberada=True)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             va.ano_vigente()
         assert len(caplog.records) == 1
@@ -1320,7 +1320,7 @@ class TestAnoFixadoInvalido:
 
     def test_o_aviso_de_um_inteiro_fora_da_faixa_diz_o_numero(self, settings, caplog):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, ano_fixado=3000)
+        gravar_config(ativo=True, ano_fixado=3000, historico_liberada=True)
         with hoje(2027, 6, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
             va.ano_vigente()
         assert "ano_fixado=3000 " in caplog.records[0].getMessage()

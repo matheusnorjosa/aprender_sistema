@@ -1,7 +1,7 @@
 """
 Virada de ano, PR 5a de 7, com a CHAVE DE RESERVA do histórico DESLIGADA (#2504, decisão de Matheus de 23/12/2026).
 
-Os testes dos outros arquivos `test_virada_dat_*` rodam com a chave LIGADA (o apoio `gravar_config` a liga por padrão): ali o
+Os testes dos outros arquivos `test_virada_dat_*` rodam com a chave LIGADA (`historico_liberada=True`, explícito: o padrão do apoio `gravar_config` é DESLIGADA, o estado de produção): ali o
 superusuário e o DAT veem e escrevem o histórico. Este arquivo cobre o estado em que o interruptor liga em produção: a chave
 DESLIGADA, e ninguém, nem o superusuário nem o DAT, lê ou escreve o histórico. Em cada tela do DAT, o superusuário e o DAT têm
 de receber EXATAMENTE o que recebe quem não é do histórico (o Controle, quando ele abre a tela; senão, só o corrente):

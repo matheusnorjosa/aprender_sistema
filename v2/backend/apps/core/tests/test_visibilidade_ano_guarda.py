@@ -90,7 +90,7 @@ REFERENCIA_PERMANENTE: tuple[str, ...] = (
 @pytest.mark.parametrize("nome", REFERENCIA_PERMANENTE)
 def test_a_referencia_permanente_nao_tem_ano_nem_filtro_com_o_mecanismo_ligado(settings, nome):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
     assert nome not in guarda.MODELOS_COM_ANO
     modelo = apps.get_model("core", nome)
     agora = datetime(2027, 2, 15, 12, tzinfo=dt_timezone.utc)
@@ -112,7 +112,7 @@ def test_nenhum_model_importa_a_visibilidade():
 def test_o_manager_continua_vendo_todos_os_anos_com_o_mecanismo_ligado(settings):
     """Com os dois níveis ligados e a data de 2027, o evento de 2020 segue em `Solicitacao.objects`."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
     antigo = SolicitacaoFactory(inicio=em(2020, 3, 10, 9), status="aprovado")
     agora = datetime(2027, 2, 15, 12, tzinfo=dt_timezone.utc)
     with mock.patch("django.utils.timezone.now", return_value=agora):

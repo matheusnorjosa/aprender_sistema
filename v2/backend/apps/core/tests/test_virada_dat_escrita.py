@@ -1,6 +1,6 @@
 """
 Virada de ano, PR 5a de 7: criar, editar e excluir compra, registro, cadastro, ação e plano de ano de histórico só quem
-é do histórico (o superusuário e o DAT, com a chave de reserva do histórico LIGADA, o padrão de `gravar_config`) faz. Com a chave
+é do histórico (o superusuário e o DAT, com a chave de reserva do histórico LIGADA, `historico_liberada=True` explícito) faz. Com a chave
 desligada, o estado de produção, ninguém faz: ver `test_virada_dat_historico_fechado.py`. Interruptor desligado por padrão.
 
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico.
@@ -60,7 +60,7 @@ def _relogio():
 @pytest.fixture
 def ligada(settings):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -271,7 +271,7 @@ def test_ligado_o_plano_sem_ano_nasce_no_ano_fixado_e_nao_no_do_calendario(setti
     calendário em 2027 e o ano fixado em 2029, o 2027 é histórico: o padrão pelo calendário daria a recusa de histórico ao
     Controle, que não mandou ano nenhum (revisão independente do #2505, A9)."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True, ano_fixado=2029)
+    gravar_config(ativo=True, ano_fixado=2029, historico_liberada=True)
     corpo = {"municipio": MunicipioFactory().pk, "projeto": ProjetoFactory().pk}
     resposta = cliente(gente.controle).post(URL_PLANOS, corpo, format="json")
     assert resposta.status_code == 201, resposta.content

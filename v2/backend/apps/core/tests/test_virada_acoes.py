@@ -62,7 +62,7 @@ def _relogio():
 def ligada(settings):
     """Interruptor ligado e a chave de reserva LIGADA: superusuário e DAT veem o histórico."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture

@@ -57,7 +57,7 @@ URL_COORDENADORES = "/api/dat/coordenadores/"
 URL_AUDITORIA = "/api/audit-logs/"
 URL_MAPA = "/api/metrics/map/"
 
-CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
+CODIGO_HISTORICO_FECHADO = "historico_so_o_dat_grava"
 
 
 class Pessoas(NamedTuple):

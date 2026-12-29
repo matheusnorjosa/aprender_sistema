@@ -36,7 +36,7 @@ from apps.core.services.dat_historico import exigir_ano_gravavel, exigir_linha_g
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory
 from apps.core.tests.virada_apoio import fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_dat_apoio import (
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     CORRENTE_EM_FEVEREIRO,
     CORRENTE_EM_JANEIRO,
     TODOS,
@@ -130,7 +130,7 @@ def _inexistente(linhas: dict) -> int:
 def _recusado(resposta, campo: str) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO, corpo
     assert corpo["detail"] == MENSAGEM_FECHADO, corpo
     assert corpo["errors"] == {campo: [MENSAGEM_FECHADO]}, corpo
 
@@ -555,7 +555,7 @@ def test_as_travas_do_servico_recusam_o_historico_ao_superusuario_e_ao_dat(fecha
             exigir_linha_gravavel(usuario, ano)
         with pytest.raises(ValidationAPIError) as erro:
             exigir_ano_gravavel(usuario, ano, campo="ano_uso")
-        assert erro.value.code == CODIGO_SO_O_DAT_GRAVA
+        assert erro.value.code == CODIGO_HISTORICO_FECHADO
     for ano in (2027, 2028, None):
         exigir_linha_gravavel(usuario, ano)
         exigir_ano_gravavel(usuario, ano)

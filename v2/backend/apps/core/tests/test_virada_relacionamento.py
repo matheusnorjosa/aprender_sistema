@@ -26,7 +26,7 @@ import pytest
 from apps.core.models import Demanda, EncaminhamentoDemanda
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, liberar_par
 from apps.core.tests.virada_5b_apoio import (
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     URL_CATEGORIAS,
     URL_DEMANDAS,
     URL_MUNICIPIOS,
@@ -389,7 +389,7 @@ def _corpo(demandas: MundoDasDemandas, contato: date, **extra: Any) -> dict[str,
 def _recusado(resposta) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO, corpo
     assert corpo["errors"] == {"data_contato": ["O histórico está fechado."]}, corpo
 
 

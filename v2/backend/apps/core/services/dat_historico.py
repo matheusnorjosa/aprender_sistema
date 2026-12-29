@@ -37,7 +37,7 @@ from django.http import Http404
 
 from apps.core.exceptions import ValidationAPIError
 from apps.core.models import DATAcao, DATCoordenador
-from apps.core.services.solicitacao_historico import CODIGO_SO_O_DAT_GRAVA, MENSAGEM_HISTORICO_FECHADO
+from apps.core.services.solicitacao_historico import CODIGO_HISTORICO_FECHADO, MENSAGEM_HISTORICO_FECHADO
 from apps.core.services.visibilidade_ano import UsuarioOuNulo, casa_tudo, historico_so_leitura, q_visivel_ano
 
 
@@ -48,7 +48,7 @@ def exigir_ano_gravavel(user: UsuarioOuNulo, ano: int | None, *, campo: str = "a
     (`ano_uso` na compra, `ano` nas demais).
     """
     if historico_so_leitura(user, ano):
-        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
+        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_HISTORICO_FECHADO)
 
 
 def exigir_linha_gravavel(user: UsuarioOuNulo, ano: int | None) -> None:

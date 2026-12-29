@@ -21,7 +21,7 @@ import pytest
 from apps.core.exceptions import ValidationAPIError, custom_exception_handler
 from apps.core.tests.factories import UsuarioFactory
 from apps.core.tests.virada_apoio import fechar_o_historico, hoje
-from apps.core.tests.virada_dat_apoio import CODIGO_SO_O_DAT_GRAVA, URL_COMPRAS, Mundo, cliente, pessoas
+from apps.core.tests.virada_dat_apoio import CODIGO_HISTORICO_FECHADO, URL_COMPRAS, Mundo, cliente, pessoas
 
 pytestmark = pytest.mark.django_db
 
@@ -57,10 +57,10 @@ def test_details_e_extra_continuam_somando_ao_field():
 
 
 def test_mensagem_e_codigo_nao_mudam():
-    exc = ValidationAPIError(message="Dado do histórico", field="ano", code=CODIGO_SO_O_DAT_GRAVA)
+    exc = ValidationAPIError(message="Dado do histórico", field="ano", code=CODIGO_HISTORICO_FECHADO)
     corpo = _corpo_do_handler(exc)
     assert corpo["detail"] == "Dado do histórico"
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO
 
 
 # --- pela API, com o corpo real que a tela recebe ---------------------------------------------------------------------------
@@ -76,7 +76,7 @@ def test_recusa_de_compra_no_historico_traz_a_mensagem_no_campo(settings):
             resposta = cliente(quem).post(URL_COMPRAS, mundo.corpo_da_compra(2026), format="json")
             assert resposta.status_code == 400, resposta.content
             corpo = resposta.json()
-            assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA
+            assert corpo["code"] == CODIGO_HISTORICO_FECHADO
             assert corpo["detail"] == MENSAGEM_FECHADO
             assert corpo["errors"] == {"ano_uso": [MENSAGEM_FECHADO]}, corpo
 

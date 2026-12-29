@@ -28,7 +28,7 @@ from apps.core.models import AuditLog, DATAcao, DATCompra, DATRegistro, Formacao
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory
 from apps.core.tests.virada_apoio import gravar_config, hoje
 from apps.core.tests.virada_dat_apoio import (
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     URL_ACOES,
     URL_CADASTROS,
     URL_COMPRAS,
@@ -76,7 +76,7 @@ def mundo(gente) -> Mundo:
 def _recusado(resposta, campo: str) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO, corpo
     assert corpo["errors"] == {campo: ["O histórico está fechado."]}, corpo
 
 
@@ -326,7 +326,7 @@ def test_o_serializer_de_registro_recusa_o_ano_de_historico_a_quem_nao_e_do_hist
     }
     with pytest.raises(ValidationAPIError) as erro:
         DATRegistroCreateSerializer(data=corpo, context=_contexto(gente.controle)).is_valid()
-    assert erro.value.code == CODIGO_SO_O_DAT_GRAVA
+    assert erro.value.code == CODIGO_HISTORICO_FECHADO
     with pytest.raises(ValidationAPIError):
         DATRegistroUpdateSerializer(
             mundo.registros[2027], data={"ano": 2026}, partial=True, context=_contexto(gente.controle)

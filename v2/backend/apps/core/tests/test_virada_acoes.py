@@ -25,7 +25,7 @@ import pytest
 from apps.core.models import AcaoInstancia, AuditLog, CicloAcoes, NotificacaoInterna
 from apps.core.tests.virada_5b_apoio import (
     ANOS_DO_CICLO,
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     CORRENTE_EM_FEVEREIRO,
     CORRENTE_EM_JANEIRO,
     HISTORICO_EM_FEVEREIRO,
@@ -336,7 +336,7 @@ def test_criar_ciclo_de_historico_e_recusado_a_quem_nao_e_do_historico_e_nada_e_
     antes = CicloAcoes.objects.count()
     resposta = cliente(gente.acoes).post(URL_CICLOS, _corpo_do_ciclo(mundo, 2026), format="json")
     assert resposta.status_code == 400
-    assert resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
     assert resposta.json()["errors"] == {"ano": ["O histórico está fechado."]}
     assert CicloAcoes.objects.count() == antes
     assert not AuditLog.objects.filter(action="CICLO_ACOES_CREATE").exists()
@@ -370,14 +370,14 @@ def test_ligada_quem_e_do_historico_cria_ciclo_de_historico(ligada, gente, mundo
 @pytest.mark.parametrize("persona", ["superusuario", "acoes_e_dat"])
 def test_fechada_nem_o_superusuario_nem_o_dat_criam_ciclo_de_historico(fechada, gente, mundo, persona):
     resposta = cliente(getattr(gente, persona)).post(URL_CICLOS, _corpo_do_ciclo(mundo, 2025), format="json")
-    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
 
 
 @pytest.mark.parametrize("estado", ["ligada", "fechada"])
 def test_levar_o_ano_do_ciclo_para_o_historico_e_recusado(request, gente, mundo, estado):
     request.getfixturevalue(estado)
     resposta = cliente(gente.acoes).patch(f"{URL_CICLOS}{mundo.ciclos[2027].pk}/", {"ano": 2026}, format="json")
-    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
     mundo.ciclos[2027].refresh_from_db()
     assert mundo.ciclos[2027].ano == 2027
 

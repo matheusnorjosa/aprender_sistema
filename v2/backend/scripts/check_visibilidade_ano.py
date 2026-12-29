@@ -47,6 +47,14 @@ update_or_create é ignorada (a escrita sobre histórico tem o teste dela, por a
 Só os `q_visivel_*` (e as funções de escopo vivas) cobrem: `ano_vigente()`, `casa_tudo()`, `ve_historico()` e os demais
 nomes do módulo não filtram nada.
 
+A DECISÃO DE QUEM VÊ O HISTÓRICO É UMA SÓ (F6 do #2504, ajustes B): `ve_historico` (e, por ela, os `q_visivel_*`). Uma função que lê
+com um `q_visivel_*` E decide por `is_superuser` ou pela capacidade `manage_admin_registries` no mesmo corpo é o sinal de uma
+superfície que passou a decidir por conta própria, sem a chave de reserva: reprova, a menos que conste em `CAPACIDADE_NA_LEITURA` com o
+porquê (as três de hoje decidem OUTRA coisa: a autoridade de aprovar e a visão do Home). É heurística por função, e o limite é este:
+só vê o nome `is_superuser` (atributo) e a string `"manage_admin_registries"` no corpo da função, não a decisão feita num helper,
+numa constante nem em outro arquivo (`user_has_any_perm(user, CAPACIDADE)`); um nome novo para a mesma ideia passa. Controle negativo:
+`test_a_regra_da_capacidade_*` no teste da guarda.
+
 Limites declarados: só enxerga `Modelo.objects` (também `_default_manager`, `_base_manager`, apelido de import e
 `modulo.Modelo.objects`) e as funções de `LEITORES_INDIRETOS` (`_compras_validas()`, que devolve `DATCompra.objects.filter(...)`
 e que o mapa de compras lê), não o manager reverso (`municipio.solicitacoes`, `coordenador.dat_acoes`: o teste de comportamento
@@ -66,8 +74,15 @@ PONTOS CEGOS (declarados na revisão independente do #2505 e do #2507; a guarda 
   - O apelido de import de um leitor indireto (`from ... import _compras_validas as cv; cv()`): só o nome solto e `modulo.nome` valem.
   - Serializer novo lendo `Modelo.objects` (serializers não são varridos) e serviço novo fora de `SERVICOS_DE_LEITURA`.
   - Manager reverso (`municipio.dat_compras.all()`, `municipio.planos_formacoes.all()`, `coordenador.dat_acoes`, `Count("demandas")`).
-  - `EncaminhamentoDemanda` (o texto da linha do tempo de uma demanda) e `NotificacaoInterna` NÃO estão em `MODELOS_COM_ANO`: uma view que as
-    leia por `.objects`, sem filtro, passa. O teste de comportamento do Relacionamento e o das notificações as protegem.
+  - `EncaminhamentoDemanda` (o texto da linha do tempo de uma demanda) NÃO está em `MODELOS_COM_ANO`: uma view que a leia por `.objects`,
+    sem filtro, passa. O teste de comportamento do Relacionamento a protege. `NotificacaoInterna` PASSOU a ser lida pela guarda nos ajustes B
+    (`MODELOS_LIDOS_ALEM_DOS_COM_ANO`, R2-10 do #2507: tirar o filtro de `NotificacaoInternaViewSet.get_queryset` passava calada); ela
+    continua fora de `MODELOS_COM_ANO` porque não tem ano nem linha na trilha, o filtro dela é o do ano da ação.
+  - O filtro que NÃO é leitura de modelo: o ano dentro da contagem `compras_do_corrente` da pendência de compra (`views/dat_module.py`), e o
+    `q_visivel_solicitacao(None)` de `eventos_do_corrente`. Tirar qualquer um passa pela guarda (ou acusa a leitura errada: a chave `#2` é
+    posicional). Quem os protege são os testes de comportamento da pendência (`test_virada_pendencias.py`, `test_virada_b_pendencias_*`).
+  - Cada uma das 4 leituras `regra` de `Formacao` (`plano__in=qs`, `plano_formacoes.py`) tem a chave de lista fixa: trocar o `qs` filtrado por
+    todos os planos passa. Cada uma é travada por UM caso de teste (`test_virada_dat_leitura.py`, caso `[controle]`).
   - A cobertura vale pelo NOME do `q_visivel_*`, não pelo campo: `q_visivel_ano(user, "id")` (o filtro certo no campo errado) cobre a leitura.
   - Tabela fora de `MODELOS_COM_ANO`: o `AcaoDAT` legado (`views_controle_dat.py`, rota `dat/acoes/`, só quem tem
     `manage_admin_registries`) lê todos os anos pela coluna `data_registro`; sem tela e sem coluna `ano`, não é um dos cinco modelos do
@@ -101,6 +116,12 @@ MODELOS_COM_ANO: tuple[str, ...] = (
 # A trilha de auditoria traz a justificativa e o retrato do evento: lida para pessoas, só nas views (nos serviços, as leituras
 # dela são regra de aprovação, PA-02).
 MODELOS_DA_TRILHA: tuple[str, ...] = ("AuditLog",)
+# Modelos que a guarda LÊ além dos 12 com ano: `NotificacaoInterna` não tem ano nem linha na trilha (o filtro dela é o do ano da ação:
+# `q_visivel_ano(user, "acao_instancia__ciclo__ano")`), então não entra em `MODELOS_COM_ANO`; mas uma leitura dela sem o filtro vaza o texto
+# do histórico (R2-10 do #2507), e a guarda passa a acusar.
+MODELOS_LIDOS_ALEM_DOS_COM_ANO: tuple[str, ...] = ("NotificacaoInterna",)
+# A capacidade que abre o histórico (a mesma de `services/visibilidade_ano.CAPACIDADE_DO_HISTORICO`; o script roda sem Django e não a importa).
+CAPACIDADE_DO_HISTORICO = "manage_admin_registries"
 # `scope_auditoria` cobre a LEITURA da trilha (a view passa por ele, e a guarda a dá por coberta), mas cada modelo com ano precisa
 # ter as suas linhas filtradas lá dentro: as de evento (`model_name="Solicitacao"`), de bloqueio, de deslocamento (PR 3), de
 # compra, registro, cadastro, ação e plano (PR 5a) e de ciclo, instância de ação e demanda (PR 5b). Quem acrescentar um modelo com
@@ -183,6 +204,21 @@ _EVENTO_QUE_ATENDE_A_COMPRA_DE_HISTORICO = (
 
 # "arquivo/relativo/a/apps/core::Classe.função::Modelo[#n]": (rótulo, comentário). Semeada de forma mecânica com TODAS as
 # leituras da árvore de hoje como `pendente`: classificar cada uma (maquina, regra ou filtrar) é decisão dos PRs 2 a 5.
+# F6 (#2504, ajustes B): funções que leem com um `q_visivel_*` e mencionam `is_superuser` ou `"manage_admin_registries"` no corpo, e por quê é
+# outra decisão (nunca a de quem vê o histórico, que é só de `ve_historico`). "arquivo::Classe.função": comentário.
+_AUTORIDADE_DE_APROVAR = (
+    "o `is_superuser` decide a AUTORIDADE de aprovar ou reprovar (PA-01 e PA-02: o evento da própria pessoa, a exceção do superusuário); "
+    "quem LÊ o evento já passou pelo `q_visivel_solicitacao` da consulta travada do lote"
+)
+CAPACIDADE_NA_LEITURA: dict[str, str] = {
+    "services/solicitacao_approval.py::batch_approve_solicitacoes": _AUTORIDADE_DE_APROVAR,
+    "services/solicitacao_approval.py::batch_reject_solicitacoes": _AUTORIDADE_DE_APROVAR,
+    "views/stats.py::HomeStatsView.get": (
+        "as capacidades decidem QUAL contador entra no Home (aprovações pendentes, minhas solicitações, próximos eventos: o escopo do papel, "
+        "PR 2); o recorte por ano de cada contador é o `q_visivel_solicitacao(user)` da consulta"
+    ),
+}
+
 ALLOWLIST: dict[str, tuple[str, str]] = {
     "services/solicitacao_approval.py::_autoridades_do_lote::Solicitacao": ("regra", _RELEITURA_DO_LOTE),
     "services/solicitacao_approval.py::_bloquear_decisao_impedida::Solicitacao": ("regra", _RELEITURA_DO_ATOR),
@@ -218,9 +254,10 @@ class Achados(NamedTuple):
     fora_da_lista: list[str]  # leitura sem filtro e sem entrada na lista
     obsoletas: list[str]  # entrada da lista sem leitura correspondente
     invalidas: list[str]  # entrada sem rótulo conhecido ou sem comentário
+    capacidade: tuple[str, ...] = ()  # função que lê com `q_visivel_*` e decide por `is_superuser`/capacidade, fora de CAPACIDADE_NA_LEITURA
 
     def vazio(self) -> bool:
-        return not (self.fora_da_lista or self.obsoletas or self.invalidas)
+        return not (self.fora_da_lista or self.obsoletas or self.invalidas or self.capacidade)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -371,7 +408,7 @@ def _coberta(
 def achar_leituras(fonte: str, caminho: str, escopos: frozenset[str] = frozenset()) -> list[str]:
     """Chaves ("caminho::função::Modelo") das leituras `Modelo.objects` que nenhum filtro cobre. Ver o módulo."""
     arvore = ast.parse(fonte)
-    lidos = MODELOS_COM_ANO + (MODELOS_DA_TRILHA if caminho.startswith("views") else ())
+    lidos = MODELOS_COM_ANO + MODELOS_LIDOS_ALEM_DOS_COM_ANO + (MODELOS_DA_TRILHA if caminho.startswith("views") else ())
     filtros, modelos = _importacoes(arvore, lidos)
     pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
     achadas: list[tuple[int, int, str]] = []
@@ -458,6 +495,48 @@ def arquivos_de_leitura(raiz: Path) -> list[Path]:
     return sorted(a for a in arquivos if "tests" not in a.relative_to(raiz).parts)
 
 
+def _decide_por_capacidade(funcao: ast.AST) -> bool:
+    """O corpo menciona `is_superuser` (atributo) ou a string `"manage_admin_registries"`."""
+    for no in ast.walk(funcao):
+        if isinstance(no, ast.Attribute) and no.attr == "is_superuser":
+            return True
+        if isinstance(no, ast.Constant) and no.value == CAPACIDADE_DO_HISTORICO:
+            return True
+    return False
+
+
+def capacidade_na_leitura(fonte: str, caminho: str) -> list[str]:
+    """Chaves ("caminho::Classe.função") das funções que leem com um `q_visivel_*` (chamado nelas mesmas) e decidem por superusuário ou
+    pela capacidade do DAT no mesmo corpo. Ver o módulo (F6)."""
+    arvore = ast.parse(fonte)
+    filtros, _ = _importacoes(arvore)
+    pais = {filho: pai for pai in ast.walk(arvore) for filho in ast.iter_child_nodes(pai)}
+    achadas: list[str] = []
+    for no in ast.walk(arvore):
+        if not isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not (_aplica_o_filtro(no, filtros, frozenset()) and _decide_por_capacidade(no)):
+            continue
+        nomes: list[str] = []
+        dono: ast.AST | None = no
+        while dono is not None:
+            if isinstance(dono, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                nomes.insert(0, dono.name)
+            dono = pais.get(dono)
+        achadas.append(f"{caminho}::{'.'.join(nomes)}")
+    return achadas
+
+
+def capacidade_da_arvore(raiz: Path) -> list[str]:
+    """Só as funções MAIS EXTERNAS de cada leitura contam uma vez cada (uma função aninhada que mistura também acusa a de fora: a chave
+    mais curta basta para listar)."""
+    return sorted(
+        chave
+        for arquivo in arquivos_de_leitura(raiz)
+        for chave in capacidade_na_leitura(arquivo.read_text(encoding="utf-8"), arquivo.relative_to(raiz).as_posix())
+    )
+
+
 def leituras_da_arvore(raiz: Path) -> list[str]:
     escopos = escopos_que_aplicam_o_filtro(raiz) | escopos_fora_do_arquivo_que_aplicam_o_filtro(raiz)
     return sorted(
@@ -472,14 +551,25 @@ def entradas_invalidas(allowlist: dict[str, tuple[str, str]]) -> list[str]:
     return sorted(c for c, (rotulo, texto) in allowlist.items() if rotulo not in ROTULOS or not texto.strip())
 
 
-def verificar(raiz: Path, allowlist: dict[str, tuple[str, str]] | None = None) -> Achados:
+def verificar(
+    raiz: Path, allowlist: dict[str, tuple[str, str]] | None = None, capacidade: dict[str, str] | None = None
+) -> Achados:
     lista = ALLOWLIST if allowlist is None else allowlist
+    permitidas = CAPACIDADE_NA_LEITURA if capacidade is None else capacidade
     achadas = set(leituras_da_arvore(raiz))
     return Achados(
         fora_da_lista=sorted(achadas - lista.keys()),
         obsoletas=sorted(lista.keys() - achadas),
         invalidas=entradas_invalidas(lista),
+        capacidade=tuple(sorted(set(capacidade_da_arvore(raiz)) - permitidas.keys())),
     )
+
+
+def capacidade_obsoleta(raiz: Path, capacidade: dict[str, str] | None = None) -> list[str]:
+    """Entradas de `CAPACIDADE_NA_LEITURA` cuja função já não mistura leitura filtrada e decisão por capacidade (ou não existe mais):
+    a lista não guarda lixo. À parte de `verificar` porque só vale para a árvore real."""
+    permitidas = CAPACIDADE_NA_LEITURA if capacidade is None else capacidade
+    return sorted(permitidas.keys() - set(capacidade_da_arvore(raiz)))
 
 
 def main(argv: list[str]) -> int:
@@ -491,7 +581,20 @@ def main(argv: list[str]) -> int:
         print(f"entrada da lista sem leitura correspondente (cobriu ou apagou a leitura? tire a entrada): {chave}")
     for chave in achados.invalidas:
         print(f"entrada da lista sem rótulo conhecido ou sem comentário: {chave}")
-    if achados.vazio():
+    for chave in achados.capacidade:
+        print(
+            "função que lê com `q_visivel_*` e também decide por `is_superuser` ou `manage_admin_registries` (quem vê o histórico é só "
+            f"`ve_historico`; se é outra decisão, liste em CAPACIDADE_NA_LEITURA com o porquê): {chave}"
+        )
+    obsoletas_da_capacidade = capacidade_obsoleta(raiz)
+    for chave in obsoletas_da_capacidade:
+        print(f"entrada de CAPACIDADE_NA_LEITURA sem a mistura correspondente (tire a entrada): {chave}")
+    if any(c.rsplit("#", 1)[-1].isdigit() for c in achados.fora_da_lista if "#" in c):
+        print(
+            "\nA chave com `#2`, `#3` é POSICIONAL (conta só as leituras sem filtro da função): confira as OUTRAS leituras da mesma função "
+            "antes de acrescentar o sufixo à lista, porque a leitura quebrada pode ser a que ficou SEM sufixo."
+        )
+    if achados.vazio() and not obsoletas_da_capacidade:
         print(f"visibilidade por ano: {len(ALLOWLIST)} leituras listadas, nenhuma fora da lista.")
         return 0
     print("\nCubra a leitura com o `Q` de services/visibilidade_ano.py ou liste-a em ALLOWLIST (rótulo e comentário).")

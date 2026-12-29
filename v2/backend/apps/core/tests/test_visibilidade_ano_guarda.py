@@ -1225,3 +1225,123 @@ def test_o_script_reprova_a_entrada_vencida(copia_da_arvore):
     assert resultado.returncode == 1
     assert chave in resultado.stdout
     assert "sem leitura correspondente" in resultado.stdout
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 6. Ajustes B (F6 do #2504, R2-10 do #2507): a decisão por capacidade junto da leitura filtrada, `NotificacaoInterna` e a chave posicional
+# ---------------------------------------------------------------------------------------------------------------
+
+VIEW_QUE_DECIDE_POR_CAPACIDADE = """\
+from apps.core.models import Solicitacao
+from apps.core.services.visibilidade_ano import q_visivel_solicitacao
+
+
+def listar(request):
+    qs = Solicitacao.objects.filter(q_visivel_solicitacao(request.user))
+    if request.user.is_superuser:
+        return qs
+    return qs.filter(usuario=request.user)
+
+
+class Painel:
+    def total(self, request):
+        if user_has_any_perm(request.user, "manage_admin_registries"):
+            return Solicitacao.objects.filter(q_visivel_solicitacao(request.user)).count()
+        return 0
+"""
+
+
+def test_a_regra_da_capacidade_acusa_a_funcao_que_mistura_a_leitura_filtrada_com_is_superuser_ou_a_capacidade_do_dat():
+    achadas = guarda.capacidade_na_leitura(VIEW_QUE_DECIDE_POR_CAPACIDADE, "views_x.py")
+    assert sorted(achadas) == ["views_x.py::Painel.total", "views_x.py::listar"]
+
+
+@pytest.mark.parametrize(
+    "fonte",
+    [
+        # o controle negativo: só a leitura filtrada
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n"
+        "def f(request):\n    return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))\n",
+        # só a capacidade, sem leitura filtrada
+        "def f(request):\n    return request.user.is_superuser or user_has_any_perm(request.user, 'manage_admin_registries')\n",
+        # outra capacidade qualquer junto da leitura filtrada
+        "from apps.core.services.visibilidade_ano import q_visivel_solicitacao\n"
+        "def f(request):\n    if user_has_any_perm(request.user, 'view_all_availability'):\n"
+        "        return Solicitacao.objects.filter(q_visivel_solicitacao(request.user))\n",
+    ],
+    ids=["so_a_leitura", "so_a_capacidade", "outra_capacidade"],
+)
+def test_a_regra_da_capacidade_nao_acusa_o_que_nao_mistura(fonte):
+    assert guarda.capacidade_na_leitura(fonte, "views_x.py") == []
+
+
+def test_a_funcao_que_mistura_reprova_a_arvore_e_a_lista_de_capacidade_a_libera(tmp_path):
+    raiz = tmp_path / "core"
+    raiz.mkdir()
+    (raiz / "views_x.py").write_text(VIEW_QUE_DECIDE_POR_CAPACIDADE, encoding="utf-8")
+    achados = guarda.verificar(raiz, allowlist={}, capacidade={})
+    assert achados.capacidade == ("views_x.py::Painel.total", "views_x.py::listar")
+    assert not achados.vazio()
+    liberadas = {"views_x.py::Painel.total": "outra decisão", "views_x.py::listar": "outra decisão"}
+    assert guarda.verificar(raiz, allowlist={}, capacidade=liberadas).capacidade == ()
+    assert guarda.capacidade_obsoleta(raiz, liberadas) == []
+    assert guarda.capacidade_obsoleta(raiz, {**liberadas, "views_x.py::sumiu": "x"}) == ["views_x.py::sumiu"]
+
+
+def test_a_regra_da_capacidade_nao_da_falso_positivo_na_arvore_de_hoje():
+    """Rodada na árvore real: as três funções que misturam estão na lista (cada uma com o porquê) e nenhuma entrada da lista é lixo."""
+    assert set(guarda.capacidade_da_arvore(APPS_CORE)) == set(guarda.CAPACIDADE_NA_LEITURA)
+    assert guarda.capacidade_obsoleta(APPS_CORE) == []
+    assert all(texto.strip() for texto in guarda.CAPACIDADE_NA_LEITURA.values())
+    assert guarda.verificar(APPS_CORE).capacidade == ()
+
+
+def test_uma_leitura_filtrada_que_passa_a_decidir_por_capacidade_numa_view_real_reprova(copia_da_arvore):
+    """Mutante: a view real ganha `if request.user.is_superuser` na mesma função de uma leitura com `q_visivel_*`."""
+    view = copia_da_arvore / "views_dashboard.py"
+    fonte = view.read_text(encoding="utf-8")
+    assert fonte.count("q_visivel_solicitacao") >= 1
+    view.write_text(
+        fonte
+        + "\n\ndef painel_do_superusuario(request):\n"
+        "    if request.user.is_superuser:\n"
+        "        return Solicitacao.objects.filter(q_visivel_solicitacao(request.user)).count()\n"
+        "    return 0\n",
+        encoding="utf-8",
+    )
+    achados = guarda.verificar(copia_da_arvore)
+    assert achados.capacidade == ("views_dashboard.py::painel_do_superusuario",)
+    resultado = _rodar_o_script(str(copia_da_arvore))
+    assert resultado.returncode == 1
+    assert "views_dashboard.py::painel_do_superusuario" in resultado.stdout
+    assert "quem vê o histórico é só `ve_historico`" in resultado.stdout
+
+
+def test_tirar_o_filtro_das_notificacoes_reprova_a_leitura():
+    """`NotificacaoInterna` não está em `MODELOS_COM_ANO` (não tem ano), mas a guarda a LÊ: tirar o filtro do `get_queryset` passava calado."""
+    assert "NotificacaoInterna" in guarda.MODELOS_LIDOS_ALEM_DOS_COM_ANO
+    assert "NotificacaoInterna" not in guarda.MODELOS_COM_ANO
+
+
+def test_tirar_o_filtro_de_notificacoes_numa_copia_da_arvore_reprova(copia_da_arvore):
+    alvo = copia_da_arvore / "views" / "acoes_notificacao.py"
+    fonte = alvo.read_text(encoding="utf-8")
+    filtro = 'q_visivel_ano(self.request.user, "acao_instancia__ciclo__ano")'
+    assert fonte.count(filtro) == 1, "o filtro de ano do `get_queryset` das notificações mudou: ajuste o mutante"
+    alvo.write_text(fonte.replace(filtro, "Q()", 1), encoding="utf-8")
+    achados = guarda.verificar(copia_da_arvore)
+    assert achados.fora_da_lista == ["views/acoes_notificacao.py::NotificacaoInternaViewSet.get_queryset::NotificacaoInterna"]
+
+
+def test_o_script_avisa_que_a_chave_posicional_pode_estar_na_leitura_errada(copia_da_arvore):
+    """R2-10: tirar o `q_visivel_solicitacao(None)` de `eventos_do_corrente` na pendência faz a guarda acusar `#2` (a leitura que está certa);
+    a mensagem agora diz que a chave é posicional e que a quebrada pode ser a que ficou sem sufixo."""
+    alvo = copia_da_arvore / "views" / "dat_module.py"
+    fonte = alvo.read_text(encoding="utf-8")
+    filtro = "q_visivel_solicitacao(None),\n            municipio_id=OuterRef"
+    assert fonte.count(filtro) == 1
+    alvo.write_text(fonte.replace(filtro, "municipio_id=OuterRef", 1), encoding="utf-8")
+    resultado = _rodar_o_script(str(copia_da_arvore))
+    assert resultado.returncode == 1
+    assert "views/dat_module.py::DATCompraViewSet.pendencias::Solicitacao#2" in resultado.stdout
+    assert "é POSICIONAL" in resultado.stdout and "SEM sufixo" in resultado.stdout

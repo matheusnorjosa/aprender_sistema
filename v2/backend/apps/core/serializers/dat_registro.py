@@ -217,6 +217,21 @@ class DATRegistroUpdateSerializer(serializers.ModelSerializer["DATRegistro"]):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Validate professor_qtde for por_professor calculation."""
         instance = self.instance
+        if instance and "ano" in attrs and attrs["ano"] != instance.ano:
+            # O serializer de edição não leva município e projeto (imutáveis), então o DRF não monta o validador de unicidade e a
+            # `unique_dat_registro_municipio_projeto_ano` estourava no banco (500). Roda depois do `validate_ano`, que recusa o ano de histórico
+            # a quem não é do histórico: o 400 abaixo nunca diz que existe uma linha de histórico.
+            if (
+                DATRegistro.objects.filter(
+                    municipio_id=instance.municipio_id,
+                    projeto_geral_id=instance.projeto_geral_id,
+                    projeto_id=instance.projeto_id,
+                    ano=attrs["ano"],
+                )
+                .exclude(pk=instance.pk)
+                .exists()
+            ):
+                raise serializers.ValidationError({"ano": "Já existe um registro deste município e projeto para esse ano."})
         if instance and instance.numeros_da_compra:
             # Registro criado pela compra: alunos e professores vêm das compras (`DATRegistro.save`), então o
             # que a tela enviar é ignorado e a exigência de professor_qtde não vale.

@@ -532,8 +532,10 @@ def capacidade_na_leitura(fonte: str, caminho: str) -> list[str]:
 
 
 def capacidade_da_arvore(raiz: Path) -> list[str]:
-    """Só as funções MAIS EXTERNAS de cada leitura contam uma vez cada (uma função aninhada que mistura também acusa a de fora: a chave
-    mais curta basta para listar)."""
+    """As funções (e métodos) dos arquivos de leitura que misturam a leitura filtrada e a decisão por capacidade. Uma função aninhada que
+    mistura acusa também a função de fora (cada uma tem a chave dela: "arquivo::Classe.fora" e "arquivo::Classe.fora.dentro"). Só vale o
+    `q_visivel_*` chamado de fato no corpo: um escopo vivo (`scope_solicitacoes`, `scope_auditoria`) não conta como leitura filtrada
+    nesta regra."""
     return sorted(
         chave
         for arquivo in arquivos_de_leitura(raiz)

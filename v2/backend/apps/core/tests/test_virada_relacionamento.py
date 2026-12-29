@@ -38,7 +38,7 @@ from apps.core.tests.virada_5b_apoio import (
     mesma_resposta,
     pessoas,
 )
-from apps.core.tests.virada_apoio import fechar_o_historico, gravar_config, hoje
+from apps.core.tests.virada_apoio import abrir_o_historico, fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_dat_apoio import ANOS, Mundo
 
 pytestmark = pytest.mark.django_db
@@ -115,7 +115,7 @@ def test_o_dat_nao_abre_o_relacionamento_com_a_chave_ligada_ou_desligada(setting
     dat = UsuarioFactory()
     com_pacote_do_dat(dat)
     settings.VIRADA_DE_ANO_ATIVA = True
-    for preparar in (gravar_config, fechar_o_historico):
+    for preparar in (abrir_o_historico, fechar_o_historico):
         cache.clear()
         preparar()
         assert cliente(dat).get(URL_DEMANDAS).status_code == 403

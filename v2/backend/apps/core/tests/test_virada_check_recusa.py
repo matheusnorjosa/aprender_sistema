@@ -8,7 +8,7 @@ evento para ela dão 400) recebe, em `check` e `check-many`, a MESMA recusa fixa
 "O histórico está fechado."), nunca `ok: true` com lista vazia. O choque segue inteiro para as janelas que a pessoa pode
 gravar (as do corrente e a cláusula de 31/12), mascarado como já era.
 
-- o `errors` do 400 segue o formato dos outros pontos (`{"field": "inicio"}`): o formato é do PR de ajustes B;
+- o `errors` do 400 segue o formato dos outros pontos (`{"inicio": ["O histórico está fechado."]}`, formato dos ajustes B);
 - `pendentes` não devolve o evento pendente que o ANO esconde (o que o escopo esconde segue como `oculto`);
 - os dois estados da chave de reserva e os dois estados do interruptor desligado.
 """
@@ -134,9 +134,7 @@ class TestJanelaDeHistoricoERecusada:
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
         assert resposta.data["detail"] == MENSAGEM
-        assert resposta.data["errors"] == {
-            "field": "inicio"
-        }, "o formato é o dos outros pontos (A1 é do PR de ajustes B)"
+        assert resposta.data["errors"] == {"inicio": [MENSAGEM]}, "o formato é o dos outros pontos"
         assert "ok" not in resposta.data and "results" not in resposta.data, "nunca `ok` nem lista vazia"
 
     @porRota
@@ -187,7 +185,7 @@ class TestJanelaDeHistoricoERecusada:
             return
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
-        assert resposta.data["errors"] == {"field": "inicio"}
+        assert resposta.data["errors"] == {"inicio": [MENSAGEM]}
         assert ao_criar.status_code == 201, "o bloqueio de 20/12 a 05/01 ainda vale (regra do fim): criar é permitido"
 
     @porRota

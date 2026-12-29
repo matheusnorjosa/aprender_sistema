@@ -316,12 +316,10 @@ class MonthlyAvailabilityView(APIView):
         # requisição). A chave do cache saiu da impressão de antes e a montagem pode ter lido a de depois: guardar assim serviria a
         # grade do histórico a quem não o vê (ou a podada a quem o vê). Relê a impressão; se mudou, responde e não guarda. A impressão
         # (classe, ano vigente e carência) carrega tudo o que decide `mes_visivel`, então reler o mês seria redundante.
-        if visibilidade_ano.impressao_visibilidade(request.user) != visibilidade:
-            return Response(data)
+        if visibilidade_ano.impressao_visibilidade(request.user) == visibilidade:
+            # ASQ-007: TTL with jitter to prevent cache stampede
+            from apps.core.utils.cache_utils import _ttl_with_jitter
 
-        # ASQ-007: TTL with jitter to prevent cache stampede
-        from apps.core.utils.cache_utils import _ttl_with_jitter
-
-        cache.set(cache_key, data, _ttl_with_jitter())
+            cache.set(cache_key, data, _ttl_with_jitter())
 
         return Response(com_o_aviso_do_historico(data, year, month, mes_aberto=visivel))

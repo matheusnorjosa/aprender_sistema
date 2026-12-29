@@ -31,7 +31,7 @@ from .rbac.policies import (
 )
 from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
-from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel
+from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel, so_o_fim_mudou
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
 from .services.solicitacao_historico import exigir_data_gravavel, ocultar_historico, sem_evento_de_historico
 from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
@@ -459,6 +459,7 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
             serializer.validated_data.get("inicio", instance.inicio),
             serializer.validated_data.get("fim", instance.fim),
             campo="inicio",
+            campo_do_fim="fim" if so_o_fim_mudou(serializer.validated_data, instance, "inicio", "fim") else None,
         )
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:

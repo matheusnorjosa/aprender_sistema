@@ -459,7 +459,7 @@ registro de histórico, o mesmo 404 de um id que não existe (a resposta inteira
 |---|---|
 | Lista, detalhe, `?owner=me`, `?usuario_id=` de bloqueio (`/api/availability-blocks/`) | `AvailabilityBlockViewSet.get_queryset`: `q_visivel_vigente(user, "inicio", "fim", com_hora=True)` depois do escopo do papel (AND: só tira, nunca dá alcance), em todos os ramos e nas ações de escrita |
 | Lista, detalhe e filtros de deslocamento (`/api/deslocamentos/`) | `DeslocamentoViewSet.get_queryset`: `q_visivel_vigente(user, "start_date", "end_date", com_hora=False)` depois do escopo do papel |
-| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_janela_gravavel` (`services/agenda_historico.py`; o mesmo erro, código e mensagem de `exigir_data_gravavel`, a do evento): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Só a janela que TERMINOU antes do primeiro ano visível é recusada. Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
+| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_janela_gravavel` (`services/agenda_historico.py`; o mesmo erro, código e mensagem de `exigir_data_gravavel`, a do evento): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Só a janela que TERMINOU antes do primeiro ano visível é recusada. **O erro aponta o campo que causou a recusa (A7 dos ajustes B):** o do início na criação e na edição que moveu o início (a janela inteira para o passado); o do FIM (`fim` ou `end_date`) na edição que só encurtou o fim, porque a janela só é histórica quando o fim já passou. Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
 | Editar e excluir o registro de histórico | `get_object` dá o 404 do id inexistente; a **corrida** (o corte passa entre a leitura e a gravação) cai em `exigir_registro_gravavel` (`services/agenda_historico.py`) sobre a linha lida, também 404, **antes** do 403 de quem não delega, e nada é gravado |
 | Grade Mensal (`/api/availability/monthly/`) | `mes_visivel` (só a data do mês) e linha a linha (`build_monthly_grid(..., para=user)`, `para` obrigatório): `q_visivel_solicitacao` (evento), `q_visivel_vigente` (bloqueio e deslocamento); as pessoas listadas por participação e a CH também só contam o que quem lê vê. O mês de histórico é montado só com o que a pessoa vê e vira a grade vazia com o aviso se não sobrar marca (`com_o_aviso_do_historico`; ajustes A). A chave do cache leva `impressao_visibilidade` e `mes_visivel` |
 | Conflitos `T` e `P` (bloqueio) do choque de agenda (`check`, `check-many`, 400 e 409 de criar, editar, aprovar e criar em lote) | `ocultar_historico` e `_guarda_para`: o bloqueio de histórico que a pessoa não vê continua barrando, mas sai sem `ref_id` e sem o horário ("Já há um bloqueio nesse horário"). O bloqueio que ainda vale (fim do primeiro ano visível em diante) **não** é histórico e não é mascarado (`ids_de_historico`, `q_visivel_vigente`). O `ref_id` de `T`/`P` é de outra tabela que o de `X`/`D`/`C`: o que se esconde é o par (origem, id) |
@@ -808,7 +808,7 @@ consultas em todas as rotas que o PR toca (bateria de comparação contra a `mai
 depois de normalizar o que não é regra (o nome do `SAVEPOINT`, o relógio real de `created_at` e a ordem de um `IN` que vem de `frozenset`). **Única
 diferença de SQL:** com a variável ligada e o cache do `Config` frio, no `check` e no `check-many` a leitura do `Config` vem antes do choque (as mesmas
 consultas, em outra ordem). Com a variável desligada, nenhuma leitura de `Config`. Frontend, migração, cache (F4 e F5) e o formato do `errors` do 400
-(A1) ficam de fora.
+(A1) ficam de fora (o formato é dos ajustes B).
 
 **R2: bloqueio e deslocamento que ainda valem (decisão de Matheus, 28/12/2026, opção B).** A licença de 15/12/2026 a 31/03/2027, que a decisão de
 22/12 chamava de "caso que não existe", existe. Bloqueio e deslocamento que COMEÇAM em ano de histórico mas AINDA VALEM no primeiro ano visível
@@ -845,7 +845,7 @@ consultas da Grade e a usar o cache (antes respondia sem consulta); o `gerencia_
 o código e o título do conflito, e o `pendentes` do `check-many` o intervalo exato do pendente escondido; sem teto de janela, 50 pessoas por
 chamada). Agora a janela que `historico_so_leitura(user, inicio, fim)` já considera histórica (a regra do EVENTO: criar e editar um evento para ela
 dão 400) recebe, em `check` e em `check-many`, a **mesma recusa fixa da escrita**: 400, `code: "historico_so_o_dat_grava"`, `detail: "O histórico
-está fechado."`, `errors: {"field": "inicio"}` (o formato dos outros pontos; o formato do `errors` é do PR de ajustes B). A recusa vem **depois** de
+está fechado."`, `errors: {"inicio": ["O histórico está fechado."]}` (o formato dos outros pontos, de `ValidationAPIError(field=...)` nos ajustes B). A recusa vem **depois** de
 levar `inicio` e `fim` para o fuso e **antes** de qualquer consulta de agenda, e é a mesma com ou sem ocupação (um teste prova a resposta idêntica);
 **nunca** `ok: true` com lista vazia. Com a chave desligada nem o DAT e o superusuário consultam o histórico; com ela ligada eles recebem a resposta de
 hoje. O choque segue **inteiro** para as janelas que a pessoa pode gravar (o corrente e a cláusula de 31/12), com a máscara de sempre.
@@ -917,7 +917,8 @@ fiéis. O que muda de comportamento com o interruptor DESLIGADO está na lista f
    `CODIGO_HISTORICO_FECHADO` e o VALOR do código (`historico_so_o_dat_grava`) não mudou, porque é contrato da API.
 10. **Apagar ciclo e ação por um serviço só, com rastro** (R2-3 e R2-4 do #2507): ver "Ciclos e ações internas". O admin do Django passa pelo mesmo serviço. **Pergunta a Matheus:** a linha
     de auditoria da exclusão do ciclo é gravada também com o interruptor desligado (escolhi "registrar tudo"); se preferir só com o interruptor ligado, é um `if` no serviço.
-11. **Regra fora de `services/`** (R2-12): a decisão por par da pendência e a contagem de demandas por categoria foram para `services/` (`compra_pendencias.py`,
+11. **A7: o campo do erro de encurtar a licença.** O 400 do PATCH de bloqueio ou deslocamento que só mexeu no FIM aponta `fim` ou `end_date` (antes apontava `inicio` ou `start_date`, que a pessoa nem tinha mandado). Quem move a janela inteira ou cria para o passado segue com o erro no início. Só a edição recusa (com o interruptor ligado): nada muda desligado.
+12. **Regra fora de `services/`** (R2-12): a decisão por par da pendência e a contagem de demandas por categoria foram para `services/` (`compra_pendencias.py`,
     `relacionamento_historico.categorias_com_total`). **Ficou na view, por decisão:** a CONSULTA da pendência (as anotações do SQL e a contagem do ano), porque mexer nela muda o SQL e a
     entrada `regra` da guarda; e a limpeza dos avisos (A5) foi para o serviço do item 10.
 

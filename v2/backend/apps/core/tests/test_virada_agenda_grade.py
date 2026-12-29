@@ -503,6 +503,17 @@ class TestCorridaDaChaveNoMeioDaRequisicao:
             reaberta
         ), "o DAT não recebe a grade podada que ficou guardada sob a chave do histórico"
 
+    def test_a_resposta_da_corrida_leva_o_aviso_do_mes_de_historico(self, grade, settings):
+        """A grade que não é guardada porque a chave virou sai pelo MESMO caminho da que é guardada: o mês de histórico leva o `aviso`
+        (ajustes A: o mês é montado e a resposta diz que é do histórico)."""
+        settings.VIRADA_DE_ANO_ATIVA = True
+        fechar_o_historico()
+        with hoje(*HOJE):
+            with mock.patch("apps.core.views_availability_monthly.build_monthly_grid", self._virando(True)):
+                da_corrida = grade.pedir("dat", 2026, 12)
+        assert da_corrida.status_code == 200
+        assert da_corrida.data["aviso"] == AVISO, "dezembro de 2026 é histórico para o DAT com a chave desligada"
+
     def test_sem_virada_a_grade_continua_guardada(self, grade, settings):
         """O controle negativo: nada vira no meio, e a segunda chamada vem do cache (a montagem não roda de novo)."""
         ligar(settings)

@@ -323,11 +323,50 @@ class TestEscrita:
             )
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
-        assert resposta.data["errors"] == {"field": tipo.campo}, "o formato é o dos outros pontos (A1 é de outro PR)"
+        # A7 (ajustes B): quem encurtou foi o FIM, então o erro aponta o campo do fim (`fim` ou `end_date`), não o do início
+        assert resposta.data["errors"] == {tipo.campo_do_fim: ["O histórico está fechado."]}
         depois = tipo.modelo.objects.filter(pk=alvo.pk).values().get()
         antes.pop("updated_at", None)
         depois.pop("updated_at", None)
         assert depois == antes, "nada foi gravado"
+
+    @porTipo
+    @porLigado
+    @pytest.mark.parametrize("persona", ["formador", "controle"])
+    @pytest.mark.parametrize(
+        "so_o_fim", [True, False], ids=["corpo_inteiro_com_o_mesmo_inicio", "janela_inteira_movida"]
+    )
+    def test_o_erro_aponta_o_fim_so_quando_so_o_fim_mexeu(self, agenda, settings, tipo, estado, persona, so_o_fim):
+        """A7: a janela só é histórica quando o FIM já passou. A edição que só mexeu no fim (mesmo mandando o corpo inteiro, com o
+        início que já estava) leva o erro no campo do fim; quem moveu a janela inteira para o passado leva o erro no início.
+        """
+        alvo = tipo.tudo(agenda)["licenca"]
+        LIGADOS[estado](settings)
+        inicio_que_ja_estava = em(2026, 12, 15, 8) if tipo.nome == "bloqueio" else date(2026, 12, 15)
+        inicio_novo = em(2026, 12, 1, 9) if tipo.nome == "bloqueio" else date(2026, 12, 1)
+        fim_no_historico = em(2026, 12, 20, 18) if tipo.nome == "bloqueio" else date(2026, 12, 20)
+        corpo = tipo.corpo(inicio_que_ja_estava if so_o_fim else inicio_novo, fim_no_historico)
+        with hoje(*HOJE):
+            resposta = cliente(agenda.personas[persona]).patch(_detalhe(tipo, alvo.pk), corpo, format="json")
+        assert resposta.status_code == 400, resposta.data
+        campo = tipo.campo_do_fim if so_o_fim else tipo.campo
+        assert resposta.data["errors"] == {campo: ["O histórico está fechado."]}
+
+    @porTipo
+    @porLigado
+    @pytest.mark.parametrize("persona", ["formador", "controle"])
+    def test_mexer_so_no_inicio_de_uma_licenca_que_ainda_vale_nunca_e_recusado(
+        self, agenda, settings, tipo, estado, persona
+    ):
+        """O início sozinho não põe a janela no histórico (ela só é histórica quando o FIM já passou): sem recusa e sem erro no início."""
+        alvo = tipo.tudo(agenda)["licenca"]
+        LIGADOS[estado](settings)
+        novo_inicio = em(2026, 12, 5, 9) if tipo.nome == "bloqueio" else date(2026, 12, 5)
+        with hoje(*HOJE):
+            resposta = cliente(agenda.personas[persona]).patch(
+                _detalhe(tipo, alvo.pk), {tipo.campo: novo_inicio.isoformat()}, format="json"
+            )
+        assert resposta.status_code == 200, resposta.data
 
     @porTipo
     @porLigado

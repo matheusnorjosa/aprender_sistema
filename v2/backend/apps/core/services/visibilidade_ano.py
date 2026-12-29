@@ -293,7 +293,8 @@ def _q_por_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None, *
 
 
 def q_visivel_datado(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None) -> Q:
-    """Para `DateTimeField` (evento, bloqueio): o ano é o do início, no calendário de Fortaleza.
+    """Para `DateTimeField` do EVENTO (e das leituras por participação nele): o ano é o do início, no calendário de Fortaleza.
+    O bloqueio (`DateTimeField`) NÃO usa este: segue `q_visivel_vigente`.
 
     Com `campo_fim`, soma a cláusula de quem cruza a virada.
     """
@@ -301,7 +302,8 @@ def q_visivel_datado(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | No
 
 
 def q_visivel_data(user: UsuarioOuNulo, campo_inicio: str, campo_fim: str | None = None) -> Q:
-    """Para `DateField` (deslocamento, demanda): comparação por data simples, sem fuso."""
+    """Para `DateField` da demanda: comparação por data simples, sem fuso. O deslocamento (`DateField`) NÃO usa este: segue
+    `q_visivel_vigente`."""
     return _q_por_data(user, campo_inicio, campo_fim, com_hora=False)
 
 

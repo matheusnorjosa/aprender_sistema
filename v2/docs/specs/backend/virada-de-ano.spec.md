@@ -11,7 +11,6 @@ sources_of_truth:
   - v2/backend/apps/core/services/horas_formacao.py
   - v2/backend/apps/core/services/agenda_historico.py
   - v2/backend/apps/core/services/trilha_agenda.py
-  - v2/backend/apps/core/services/agenda_historico.py
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/dat_historico.py
   - v2/backend/apps/core/serializers/ano_historico.py
@@ -638,9 +637,13 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
 ## Ajustes antes de ligar (A) (28/12/2026)
 
 Um PR só de ajustes de leitura e de aviso, em cima do PR 3 (#2501) e da chave de reserva (#2504), do que as revisões independentes deixaram
-"antes de ligar" (R1 a R6 e N1 do #2501, F3 do #2504). **Desligado (variável mestra desligada, ou ligada com `ativo` falso) o sistema é o da
-`main`**: mesmas respostas, mesmo SQL, nenhuma leitura de `Config` com a variável desligada. Frontend, migração, cache (F4 e F5) e o formato do
-`errors` do 400 (A1) ficam de fora.
+"antes de ligar" (R1 a R6 e N1 do #2501, F3 do #2504). **Desligado o sistema é o da `main`**: com a variável mestra desligada, ou
+ligada com o `Config` sem linha (o estado de produção desde 28/12/2026), ou ligada com `ativo` falso. Mesmo status, mesmo corpo e mesmo número de
+consultas em todas as rotas que o PR toca (bateria de comparação contra a `main`: 1.410 pedidos, frios e quentes, escritas incluídas); o SQL é o mesmo
+depois de normalizar o que não é regra (o nome do `SAVEPOINT`, o relógio real de `created_at` e a ordem de um `IN` que vem de `frozenset`). **Única
+diferença de SQL:** com a variável ligada e o cache do `Config` frio, no `check` e no `check-many` a leitura do `Config` vem antes do choque (as mesmas
+consultas, em outra ordem). Com a variável desligada, nenhuma leitura de `Config`. Frontend, migração, cache (F4 e F5) e o formato do `errors` do 400
+(A1) ficam de fora.
 
 **R2: bloqueio e deslocamento que ainda valem (decisão de Matheus, 28/12/2026, opção B).** A licença de 15/12/2026 a 31/03/2027, que a decisão de
 22/12 chamava de "caso que não existe", existe. Bloqueio e deslocamento que COMEÇAM em ano de histórico mas AINDA VALEM no primeiro ano visível
@@ -704,13 +707,14 @@ em andamento que chama `build_monthly_grid` sem `para` precisa acrescentar `para
 
 **F3: `ativo` torto.** Ver "Interruptor em dois níveis".
 
-**Conflitos prováveis com o PR 5b:** `services/trilha_agenda.py` (aqui só `_janela_do_corrente` e a docstring), `tests/test_visibilidade_ano_guarda.py` (as quatro
-linhas dos mutantes da agenda, que citam o filtro novo) e esta spec. O `scripts/check_visibilidade_ano.py` não foi tocado (`q_visivel_vigente` casa
-o prefixo `q_visivel_`).
+**Arquivos que este PR e o PR 5b mexem os dois:** `services/trilha_agenda.py` (aqui só `_janela_do_corrente` e a docstring),
+`tests/test_visibilidade_ano_guarda.py` (aqui só as quatro linhas dos mutantes da agenda, que citam o filtro novo) e esta spec. Quem entrar depois resolve o
+conflito de texto; um não muda o contrato do outro. Este PR não toca `scripts/check_visibilidade_ano.py`.
 
 **Perguntas para Matheus.** (1) Criar uma licença que começa no histórico e termina no corrente depois do corte é permitido (a mesma regra da
 leitura): é isso? (2) O mês de histórico que tem uma licença que ainda vale abre com o `aviso`, só com o que ainda vale e com a lista de pessoas da equipe: tudo bem? (3) O
-tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas?
+tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas? (5) O evento pendente de histórico que ocupa o corrente deixou de aparecer na prévia do
+`check-many`, nem como `oculto` (era só o horário dele): é isso?
 
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 

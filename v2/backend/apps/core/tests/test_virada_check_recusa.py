@@ -164,6 +164,33 @@ class TestJanelaDeHistoricoERecusada:
         assert resposta.data["code"] == "historico_so_o_dat_grava"
 
     @porRota
+    @porLigado
+    @pytest.mark.parametrize("persona", [*QUEM_NAO_E_DO_HISTORICO, "dat"])
+    def test_janela_que_comeca_antes_de_31_12_e_termina_em_2027_leva_o_400_do_evento(
+        self, mundo, settings, rota, estado, persona
+    ):
+        """A regra do `check` é a do EVENTO (início): a janela de 20/12 a 05/01 é de histórico para criar um evento, mesmo que um
+        bloqueio igual a ela ainda valesse (a regra do bloqueio e do deslocamento olha o fim e a aceitaria). O 400 tem de sair.
+        """
+        janela = (em(2026, 12, 20, 9), em(2027, 1, 5, 18))
+        mundo.aprovado((em(2026, 12, 28, 9), em(2027, 1, 5, 18)))
+        LIGADOS[estado](settings)
+        with hoje(*HOJE):
+            resposta = mundo.chamar(persona, rota, _iso(janela[0]), _iso(janela[1]))
+            ao_criar = cliente(mundo.cenario.personas["controle"]).post(
+                "/api/availability-blocks/",
+                {"inicio": _iso(janela[0]), "fim": _iso(janela[1]), "tipo": "T", "motivo": "x"},
+                format="json",
+            )
+        if persona == "dat" and estado == "chave_ligada":
+            assert resposta.status_code == 200, resposta.data
+            return
+        assert resposta.status_code == 400, resposta.data
+        assert resposta.data["code"] == "historico_so_o_dat_grava"
+        assert resposta.data["errors"] == {"field": "inicio"}
+        assert ao_criar.status_code == 201, "o bloqueio de 20/12 a 05/01 ainda vale (regra do fim): criar é permitido"
+
+    @porRota
     def test_o_corte_e_o_dia_da_recusa(self, mundo, settings, rota):
         ligar_com_o_historico_fechado(settings)
         with hoje(2027, 1, 31, 23, 59):  # carência: dezembro ainda vale

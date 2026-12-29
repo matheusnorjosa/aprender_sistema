@@ -761,9 +761,8 @@ class TestPredicados:
                 api.get(URL_TRILHA),
             ]
         assert [r.status_code for r in respostas] == [200] * 7, [r.status_code for r in respostas]
-        assert (
-            "aviso" not in respostas[4].data and "aviso" not in respostas[5].data
-        ), "desligado, o mês de histórico abre"
+        grades: list[dict[str, Any]] = [respostas[4].json(), respostas[5].json()]
+        assert all("aviso" not in grade_do_mes for grade_do_mes in grades), "desligado, o mês de histórico abre"
 
     def test_com_o_mestre_desligado_o_config_nao_e_lido(self, settings):
         agenda = Agenda()

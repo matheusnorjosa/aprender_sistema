@@ -106,11 +106,12 @@ def test_o_mestre_desligado_nem_le_o_config_nem_avisa(settings, caplog):
 
 def test_o_aviso_diz_so_o_tipo_e_nunca_o_que_foi_digitado(settings, caplog):
     settings.VIRADA_DE_ANO_ATIVA = True
-    _gravar({"ativo": "maria@exemplo.org"})
+    digitado = "valor-torto-para-o-teste"
+    _gravar({"ativo": digitado})
     with hoje(2027, 2, 15), caplog.at_level(logging.WARNING, logger=va.__name__):
         va.interruptor_ligado()
     mensagem = _avisos(caplog)[0]
-    assert "maria" not in mensagem and "@" not in mensagem and "str" in mensagem
+    assert digitado not in mensagem and "torto" not in mensagem and "str" in mensagem
 
 
 def test_avisa_uma_vez_por_tipo_e_nao_a_cada_leitura(settings, caplog):

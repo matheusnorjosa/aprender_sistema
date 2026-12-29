@@ -792,7 +792,7 @@ fiéis. O que muda de comportamento com o interruptor DESLIGADO está na lista f
    Provado em Node com as funções de `errors.ts` sobre o corpo real: "O histórico está fechado." no campo `ano_uso` (antes: "ano_uso"). O frontend não mudou.
 2. **Ano nas linhas novas da trilha de compra e de plano** (lacuna de auditoria do 5a): ver "A trilha de auditoria" do 5a. A compra grava `ano_uso` e o plano grava `ano`.
 3. **F4, o cache da Grade** (#2504). A chave do cache sai da `impressao_visibilidade` lida ANTES de montar; se a chave de reserva virar durante a montagem, a grade podia ser guardada
-   sob a impressão errada. Agora a impressão e o mês são relidos DEPOIS de montar (`views_availability_monthly.py`): se mudaram, a resposta sai e o cache não é gravado. Limite: se a
+   sob a impressão errada. Agora a impressão é relida DEPOIS de montar (`views_availability_monthly.py`): se mudou, a resposta sai e o cache não é gravado. A impressão (classe, ano vigente e carência) carrega tudo o que decide `mes_visivel`, então o mês não é relido (a mutação provou que a releitura era redundante). Limite: se a
    chave virar e desvirar dentro da mesma requisição, a impressão relida é igual e a grade é guardada (a janela é de milissegundos e o dado é o mesmo da impressão).
 4. **F5, o cache do `Config`** (#2504). O sinal `post_save` limpava o cache ANTES do commit: uma leitura concorrente relia a linha velha e a repunha por 5 minutos. Agora `post_save` e
    `post_delete` limpam na hora **e** de novo no `transaction.on_commit` (fora de `atomic()` o `on_commit` dispara na hora: as duas limpezas ficam juntas; dentro, depois do commit

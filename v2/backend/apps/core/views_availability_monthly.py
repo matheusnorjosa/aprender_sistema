@@ -314,11 +314,9 @@ class MonthlyAvailabilityView(APIView):
 
         # Virada de ano (F4 do #2504): a chave de reserva pode virar ENQUANTO a grade é montada (o `save()` do `Config` no meio da
         # requisição). A chave do cache saiu da impressão de antes e a montagem pode ter lido a de depois: guardar assim serviria a
-        # grade do histórico a quem não o vê (ou a podada a quem o vê). Relê a impressão e o mês; se mudou, responde e não guarda.
-        if (
-            visibilidade_ano.impressao_visibilidade(request.user) != visibilidade
-            or visibilidade_ano.mes_visivel(request.user, year, month) != visivel
-        ):
+        # grade do histórico a quem não o vê (ou a podada a quem o vê). Relê a impressão; se mudou, responde e não guarda. A impressão
+        # (classe, ano vigente e carência) carrega tudo o que decide `mes_visivel`, então reler o mês seria redundante.
+        if visibilidade_ano.impressao_visibilidade(request.user) != visibilidade:
             return Response(data)
 
         # ASQ-007: TTL with jitter to prevent cache stampede

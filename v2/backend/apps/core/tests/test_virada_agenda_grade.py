@@ -445,7 +445,7 @@ class TestChaveDoCache:
 class TestCorridaDaChaveNoMeioDaRequisicao:
     """F4 (#2504, ajustes B): a chave de reserva vira ENQUANTO a Grade é montada. A chave do cache já saiu da impressão de antes e a
     montagem leu a de depois: guardar o resultado sob a chave de antes serviria a grade do histórico a quem não o vê (ou a podada a
-    quem o vê). A impressão (e o mês) é relida depois de montar, e se mudou a grade não é guardada."""
+    quem o vê). A impressão é relida depois de montar, e se mudou a grade não é guardada."""
 
     @staticmethod
     def _virando(nova: bool):

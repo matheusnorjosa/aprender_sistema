@@ -329,6 +329,65 @@ class CompraCriaORegistroDasChavesTests(_Base):
         assert not self._registros().exists()
         assert not AuditLog.objects.filter(model_name="DATCompra").exists()
 
+    def _outra_requisicao_cria_o_registro_depois_da_conferencia(self):
+        """FC-07: a outra requisição grava o registro do mesmo par entre o `.exists()` e o `create` desta."""
+        from unittest.mock import patch
+
+        from django.db.models import QuerySet
+
+        exists_real = QuerySet.exists
+        criado = []
+
+        def exists_com_corrida(qs):
+            resultado = exists_real(qs)
+            if qs.model is DATRegistro and not criado and not resultado:
+                criado.append(
+                    DATRegistro.objects.create(
+                        municipio=self.municipio,
+                        projeto_geral=self.pg,
+                        projeto=self.proj,
+                        ano=2026,
+                        numeros_da_compra=True,
+                        created_by=self.dat_user,
+                    )
+                )
+            return resultado
+
+        return patch.object(QuerySet, "exists", exists_com_corrida), criado
+
+    def test_registro_criado_por_outra_requisicao_no_meio_nao_derruba_a_compra(self):
+        corrida, criado = self._outra_requisicao_cria_o_registro_depois_da_conferencia()
+        with corrida:
+            r = self.client.post(COMPRAS_URL, self._payload(tipo="Aluno", quantidade=40), format="json")
+        assert criado, "a corrida não aconteceu: o teste não exercitou o IntegrityError"
+        assert r.status_code == status.HTTP_201_CREATED, f"recusou: {r.data}"
+        assert DATCompra.objects.count() == 1
+        reg = self._registros().get()  # o da outra requisição; nenhum duplicado
+        assert reg.pk == criado[0].pk
+        assert (reg.aluno_qtde, reg.professor_qtde) == (40, 0)  # a soma desta compra entrou
+
+    def test_registro_criado_no_meio_nao_vira_registro_criado_id_da_trilha(self):
+        corrida, _ = self._outra_requisicao_cria_o_registro_depois_da_conferencia()
+        with corrida:
+            self.client.post(COMPRAS_URL, self._payload(), format="json")
+        trilha = AuditLog.objects.get(model_name="DATCompra", action=AuditLog.Action.CREATE)
+        assert trilha.details.get("registro_criado_id") is None
+
+
+class GarantirRegistroOutroErroTests(_Base):
+    def test_integrity_error_sem_registro_do_par_nao_e_engolido(self):
+        """FC-07: só a corrida do mesmo par é absorvida; outro IntegrityError sobe."""
+        from unittest.mock import patch
+
+        from django.db import IntegrityError
+
+        from apps.core.services.dat_codigos import garantir_registro
+
+        compra = self._compra()
+        with patch.object(DATRegistro.objects, "create", side_effect=IntegrityError("outra coisa")):
+            with pytest.raises(IntegrityError):
+                garantir_registro(compra, self.dat_user)
+
 
 class TrilhaDaCompraTests(_Base):
     def test_criar_grava_auditlog_create_so_com_ids_e_numeros(self):

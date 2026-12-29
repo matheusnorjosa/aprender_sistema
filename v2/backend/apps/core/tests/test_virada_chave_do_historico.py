@@ -576,23 +576,39 @@ class TestBloqueiosEDeslocamentosComAChave:
 class TestChoqueDeAgendaComAChave:
     @pytest.mark.parametrize("persona", QUEM_PERDE_O_HISTORICO)
     def test_o_evento_de_historico_barra_mas_nao_e_citado(self, cenario, settings, persona):
-        """O choque lê todos os anos e continua barrando; a resposta mascara o evento que a pessoa não vê."""
+        """O choque lê todos os anos e continua barrando; a resposta mascara o evento que a pessoa não vê.
+
+        Ajustes A (R1 e N1 do #2501): com a chave desligada a janela de dezembro é de histórico e leva o 400 da escrita (nem o
+        DAT a consulta); o choque mascarado vale para a janela de janeiro, que bate num evento de histórico que ocupa janeiro.
+        """
         eventos = cenario.eventos("controle")
         evento = eventos["dez_aprovado"]
         formador = cenario.personas["formador"]
         Participation.objects.create(solicitacao=evento, usuario=formador, role="FORMADOR")
+        longo = cenario.evento(
+            cenario.autor, (em(2026, 12, 28, 9), em(2027, 1, 5, 18)), "aprovado", cenario.projeto_super
+        )
+        Participation.objects.create(solicitacao=longo, usuario=formador, role="FORMADOR")
         api = cliente(cenario.personas[persona])
         corpo = {"usuarios_ids": [formador.id], "inicio": DEZEMBRO[0].isoformat(), "fim": DEZEMBRO[1].isoformat()}
+        janeiro = {
+            "usuarios_ids": [formador.id],
+            "inicio": em(2027, 1, 2, 10).isoformat(),
+            "fim": em(2027, 1, 2, 12).isoformat(),
+        }
         with hoje(*HOJE):
             ligar(settings)
             aberta = api.post("/api/availability/check-many/", corpo, format="json")
             ligar_com_o_historico_fechado(settings)
-            fechada = api.post("/api/availability/check-many/", corpo, format="json")
+            fechada_dezembro = api.post("/api/availability/check-many/", corpo, format="json")
+            fechada = api.post("/api/availability/check-many/", janeiro, format="json")
         assert f"#{evento.id}" in str(aberta.data), "ligada: o detalhe de antes"
+        assert fechada_dezembro.status_code == 400 and fechada_dezembro.data["code"] == "historico_so_o_dat_grava"
         resultado = fechada.data["results"][0]
         assert resultado["ok"] is False, "o evento de histórico continua barrando a agenda"
+        assert resultado["conflicts"]
         for conflito in resultado["conflicts"]:
-            assert f"#{evento.id}" not in str(conflito)
+            assert f"#{longo.id}" not in str(conflito)
             assert conflito.get("ref_id") is None
             assert cenario.municipio.nome not in str(conflito)
 

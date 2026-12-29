@@ -121,6 +121,7 @@ Endpoints DRF (rota em `apps/core/urls.py`):
 
 - `GET /api/availability/check/` — params `usuario_id` (obrig.), `inicio`/`fim` ISO8601 (obrig.), `municipio_id` (opc.). Resposta `{ "ok": bool, "conflicts": [{code,title,detail,ref_id}], "warnings": [] }` (`warnings` sempre vazio).
 - `POST /api/availability/check-many/` — body `{ "usuarios_ids": [...], "inicio", "fim", "municipio_id"?, "projetos_ids"?, "is_online"? }` (o 1o id de `projetos_ids` e o principal). Resposta `{ "ok", "results": [{usuario_id, ok, conflicts, warnings}] }`; `warnings` traz os `C` com a `chave` que a criacao aceita em `confirmar_alertas`.
+- **Virada de ano (ajustes A, desligada; ver [virada-de-ano.spec.md](../backend/virada-de-ano.spec.md)):** o choque (RD-01 a RD-04) segue lendo todos os anos, mas `check/` e `check-many/` recusam, para quem nao e do historico, a janela que ja e de historico (a que criar ou editar um evento tambem recusa) com o mesmo 400 da escrita (`historico_so_o_dat_grava`), nunca `ok: true` com lista vazia.
 - `GET /api/availability/monthly/` — grade mensal (legenda/celulas); ver `GUIDE_AVAILABILITY.md`.
 - `GET/POST /api/availability-blocks/` — CRUD de `AvailabilityBlock` (formador declara os proprios; RD-02/RD-03).
 

@@ -132,7 +132,7 @@ class TestHoras:
         assert (pessoa.pk, visita.pk) not in ocupacoes
 
     def test_a_grade_mostra_a_pessoa_ocupada_e_sem_horas(self, setor, pessoa, visita):
-        grade = build_monthly_grid(year=2027, month=3, role="COORDENADOR", gerencia_id=setor.pk)
+        grade = build_monthly_grid(year=2027, month=3, role="COORDENADOR", gerencia_id=setor.pk, para=None)
 
         linha = next(i for i, p in enumerate(grade["people"]) if p["id"] == pessoa.pk)
         assert grade["cells"][linha][DIA.day - 1] == "E"

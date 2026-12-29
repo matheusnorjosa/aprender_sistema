@@ -59,9 +59,8 @@ from .rbac.policies import (
     vinculos_alvo_deslocamento,
 )
 from .serializers import DeslocamentoSerializer, UsuarioOptionSerializer
-from .services.agenda_historico import exigir_registro_gravavel
-from .services.solicitacao_historico import exigir_data_gravavel
-from .services.visibilidade_ano import q_visivel_data
+from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel
+from .services.visibilidade_ano import q_visivel_vigente
 from .utils.net import get_client_ip
 from .views_options import formadores_do_setor
 
@@ -216,7 +215,9 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
 
         # Virada de ano (PR 3): quem não é do histórico vê só o deslocamento corrente, também nas ações de escrita (o id de
         # histórico dá o 404 de um id que não existe). É um AND: o ano só tira, nunca dá alcance. Data simples, sem fuso.
-        queryset = queryset.filter(q_visivel_data(user, "start_date", "end_date"))
+        # Ajustes A (R2, 28/12/2026): o que começou em ano de histórico mas ainda vale (o fim é do primeiro ano visível em
+        # diante) segue visível; só o que terminou antes é histórico.
+        queryset = queryset.filter(q_visivel_vigente(user, "start_date", "end_date", com_hora=False))
 
         # Filter by usuario_id
         usuario_id = self.request.query_params.get("usuario_id")
@@ -307,7 +308,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         request_user = self.request.user
         target = serializer.validated_data.get("usuario")
         # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam, com a chave de reserva ligada).
-        exigir_data_gravavel(
+        exigir_janela_gravavel(
             request_user,
             serializer.validated_data["start_date"],
             serializer.validated_data["end_date"],
@@ -351,7 +352,7 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
         # #1454 (audit 2026-07-10): editar viagem de outro exige delegação, mesmo
         # que o escopo de leitura entregue o registro do colega.
         self._ensure_owner_or_delegate(instance)
-        exigir_data_gravavel(
+        exigir_janela_gravavel(
             self.request.user,
             serializer.validated_data.get("start_date", instance.start_date),
             serializer.validated_data.get("end_date", instance.end_date),

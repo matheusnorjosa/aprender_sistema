@@ -225,7 +225,7 @@ class TestMarcaSemConfirmacaoSegueOcupando:
         )
 
         assert (formador.id, marcado.pk) in ocupacoes_aprovadas(de=DIA, ate=DIA)
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}[formador.id]
         assert grade["cells"][linha][DIA.day - 1] == "E"
         assert grade["people"][linha]["ch_month"] == 4.0
@@ -273,7 +273,7 @@ class TestHorasEGrade:
         _evento(_local(DIA, 8), _local(DIA, 12), formador=formador, projeto=projeto_super, cancelado=False)
         _evento(_local(outro_dia, 8), _local(outro_dia, 12), formador=formador, projeto=projeto_super, cancelado=True)
 
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}[formador.id]
 
         assert grade["cells"][linha][DIA.day - 1] == "E"

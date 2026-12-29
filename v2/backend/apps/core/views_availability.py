@@ -31,11 +31,11 @@ from .rbac.policies import (
 )
 from .serializers import AvailabilityBlockSerializer, UsuarioOptionSerializer
 from .serializers.campos import ListaComTeto
-from .services.agenda_historico import exigir_registro_gravavel
+from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel
 from .services.availability_service import Aviso, check_conflicts, check_conflicts_uncached, pendentes_sobrepostos
 from .services.solicitacao_historico import exigir_data_gravavel, ocultar_historico, sem_evento_de_historico
 from .services.solicitacao_scope import scope_solicitacoes, scope_usuarios_por_gerencia, user_is_solicitacao_global
-from .services.visibilidade_ano import q_visivel_datado
+from .services.visibilidade_ano import q_visivel_solicitacao, q_visivel_vigente
 
 # F3 (scan 16/10/2026): o check-many roda ~5 consultas sem cache por pessoa; o assistente manda os
 # participantes de UM evento. Acima disso é abuso (a lista crua prendia o worker por minutos).
@@ -281,7 +281,9 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
 
         # Virada de ano (PR 3): quem não é do histórico vê só o bloqueio corrente, em todos os ramos acima e nas ações de
         # escrita (o id de histórico dá o 404 de um id que não existe). É um AND: o ano só tira, nunca dá alcance.
-        qs = qs.filter(q_visivel_datado(user, "inicio", "fim"))
+        # Ajustes A (R2, 28/12/2026): o que começou em ano de histórico mas ainda vale (o fim é do primeiro ano visível em
+        # diante) segue visível; só o que terminou antes é histórico.
+        qs = qs.filter(q_visivel_vigente(user, "inicio", "fim", com_hora=True))
 
         # ?owner=me (MyBlocks): restringe aos do próprio requester, mesmo para quem vê todos.
         if self.request.query_params.get("owner") == "me":
@@ -357,7 +359,9 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
 
         request_user = self.request.user
         # Virada de ano: criar para dentro do histórico é escrever nele (só o DAT e o superusuário gravam, com a chave de reserva ligada).
-        exigir_data_gravavel(request_user, serializer.validated_data["inicio"], serializer.validated_data["fim"])
+        exigir_janela_gravavel(
+            request_user, serializer.validated_data["inicio"], serializer.validated_data["fim"], campo="inicio"
+        )
         target_id = serializer.validated_data.pop("usuario_id", None)
 
         # Caso 1: sem usuario_id ou self-target → fluxo original.
@@ -450,10 +454,11 @@ class AvailabilityBlockViewSet(viewsets.ModelViewSet):
         # histórico não existe para esta pessoa) e a de depois da edição (levar a data para dentro do histórico: 400).
         exigir_registro_gravavel(self.request.user, instance.inicio, instance.fim)
         is_delegated = self._assert_can_mutate(instance)
-        exigir_data_gravavel(
+        exigir_janela_gravavel(
             self.request.user,
             serializer.validated_data.get("inicio", instance.inicio),
             serializer.validated_data.get("fim", instance.fim),
+            campo="inicio",
         )
         target_id = serializer.validated_data.pop("usuario_id", None)
         if target_id is not None and target_id != instance.usuario_id:
@@ -625,6 +630,10 @@ class AvailabilityCheckView(APIView):
         if timezone.is_naive(fim):
             fim = timezone.make_aware(fim, timezone.utc)
 
+        # Virada de ano (R1 do #2501): uma janela de histórico, que criar e editar um evento já recusam, recebe a MESMA recusa
+        # aqui (400), nunca `ok: true` com lista vazia. Antes dela o choque (que lê todos os anos) entregava a ocupação do histórico.
+        exigir_data_gravavel(request.user, inicio, fim)
+
         # Executar checagem
         result = check_conflicts(usuario=usuario, inicio=inicio, fim=fim, municipio=municipio)
 
@@ -746,6 +755,9 @@ class AvailabilityCheckManyView(APIView):
         if timezone.is_naive(fim):
             fim = timezone.make_aware(fim, timezone.utc)
 
+        # Virada de ano (R1 e N1 do #2501): a mesma recusa do `check`, uma vez, antes de qualquer consulta de agenda.
+        exigir_data_gravavel(request.user, inicio, fim)
+
         municipio_id = request.data.get("municipio_id")
         municipio = None
         if municipio_id:
@@ -787,6 +799,8 @@ class AvailabilityCheckManyView(APIView):
         excluir_pendente = excluir_id if excluir_id is not None and visiveis.filter(pk=excluir_id).exists() else None
         # Virada de ano: o id de um evento de histórico também não tira o evento do choque (o `ok` viraria um oráculo).
         excluir_do_choque = sem_evento_de_historico(request.user, excluir_id)
+        # O pendente que o ANO esconde (o de histórico que ocupa o corrente) nem sai como `oculto`: trazia o intervalo exato.
+        no_ano = q_visivel_solicitacao(request.user)
 
         for usuario_id in usuarios_ids:
             usuario = usuarios_por_id.get(usuario_id)
@@ -838,7 +852,12 @@ class AvailabilityCheckManyView(APIView):
                     ],
                     # Só informação, em leitura à parte: não muda `ok` (ver `pendentes_sobrepostos`).
                     "pendentes": pendentes_sobrepostos(
-                        usuario, inicio, fim, visiveis=visiveis, exclude_solicitacao_id=excluir_pendente
+                        usuario,
+                        inicio,
+                        fim,
+                        visiveis=visiveis,
+                        exclude_solicitacao_id=excluir_pendente,
+                        no_ano=no_ano,
                     ),
                 }
             )

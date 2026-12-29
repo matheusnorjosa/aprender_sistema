@@ -136,7 +136,7 @@ class TestForaDasListas:
         membro = _pessoa(f"membro_{role}")
         _vincula(membro, vidas, role)
 
-        grid = build_monthly_grid(year=2026, month=10, role=role, gerencia_id=vidas.id)
+        grid = build_monthly_grid(year=2026, month=10, role=role, gerencia_id=vidas.id, para=None)
 
         assert {p["id"] for p in grid["people"]} == {membro.id}
 

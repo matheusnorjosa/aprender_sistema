@@ -6,7 +6,8 @@ de origem e destino, a observação, o IP e o navegador. Quem lê a trilha (o Co
 lê na lista: só o superusuário e o DAT veem as linhas dos registros de histórico.
 
 - a linha some para o Controle se QUALQUER janela dela (a de depois e, na edição, a de antes) é de histórico; a janela
-  segue a mesma regra do `Q` do banco (início em 2027, ou a cláusula da virada), medida na data de Fortaleza;
+  segue a mesma regra do `Q` do banco (`q_visivel_vigente`, ajustes A: é de histórico só o que TERMINOU antes de 01/01/2027,
+  e o que começa em 2027 vale), medida na data de Fortaleza;
 - a conta é feita NO BANCO, sobre o texto do retrato JSON: nenhuma linha vai para o Python, nenhuma consulta a mais, o SQL
   não cresce com o número de linhas, e uma data torta ou fora do calendário fecha a linha em vez de derrubar a trilha;
 - linha sem data, ou com data em formato que a conta não sabe ler (fuso estranho, texto solto), é fechada (a falta de dado
@@ -59,10 +60,12 @@ def agenda() -> Agenda:
 
 
 def _e_historico(agenda: Agenda, settings: Any, inicio: Any, fim: Any = None) -> bool:
-    """O oráculo: o predicado de ESCRITA do núcleo (Python puro sobre a data), para o Controle, na data de hoje do teste."""
+    """O oráculo: o predicado de ESCRITA do núcleo (Python puro sobre a data), na regra do bloqueio e do deslocamento
+    (`vigente=True`: é histórico só o que terminou antes do primeiro ano visível), para o Controle, na data de hoje do teste.
+    """
     ligar(settings)
     with hoje(*HOJE):
-        return va.historico_so_leitura(agenda.personas["controle"], inicio, fim)
+        return va.historico_so_leitura(agenda.personas["controle"], inicio, fim, vigente=True)
 
 
 def _ids_da_trilha(api: Any, **filtros: Any) -> set[int]:
@@ -301,9 +304,10 @@ class TestContaNoTextoDoBloqueio:
         ok = _linha_do_bloqueio(FORMAS["fortaleza"](em(2027, 3, 10, 9)), FORMAS["fortaleza"](em(2027, 3, 10, 11)))
         vistas = _vistas_pelo_controle(agenda, settings)
         assert ok.id in vistas
-        # o início torto sempre fecha; o fim torto só pesa onde a cláusula da virada o lê, e um início de março não o lê
-        assert a.id not in vistas and b.id not in vistas
-        assert c.id in vistas
+        # a linha vale pelo início OU pelo fim (ajustes A, R2): as duas tortas fecham (a falta de dado nega), e basta uma ponta
+        # legível do corrente para a linha ficar (o início torto com o fim corrente abria só a cláusula da virada, que a lia)
+        assert a.id not in vistas
+        assert b.id in vistas and c.id in vistas
 
     def test_linha_sem_janela_e_fechada(self, agenda, settings):
         sem_nada = AuditLog.objects.create(action="DELEGATE_BLOCK_CREATE", model_name=BLOCO, details={})
@@ -318,13 +322,17 @@ class TestContaNoTextoDoBloqueio:
         de_corrente_para_corrente = _linha_do_bloqueio(*corrente, antes={"inicio": corrente[0], "fim": corrente[1]})
         de_historico_para_corrente = _linha_do_bloqueio(*corrente, antes={"inicio": antigo[0], "fim": antigo[1]})
         de_corrente_para_historico = _linha_do_bloqueio(*antigo, antes={"inicio": corrente[0], "fim": corrente[1]})
-        antes_torto = _linha_do_bloqueio(*corrente, antes={"inicio": "lixo", "fim": corrente[1]})
+        antes_com_o_inicio_torto = _linha_do_bloqueio(*corrente, antes={"inicio": "lixo", "fim": corrente[1]})
+        antes_com_as_duas_pontas_tortas = _linha_do_bloqueio(*corrente, antes={"inicio": "lixo", "fim": "lixo"})
         antes_vazio = _linha_do_bloqueio(*corrente, antes={})
         vistas = _vistas_pelo_controle(agenda, settings)
         assert de_corrente_para_corrente.id in vistas
         assert de_historico_para_corrente.id not in vistas
         assert de_corrente_para_historico.id not in vistas
-        assert antes_torto.id not in vistas
+        assert (
+            antes_com_o_inicio_torto.id in vistas
+        ), "uma ponta legível do corrente basta (a regra olha o início ou o fim)"
+        assert antes_com_as_duas_pontas_tortas.id not in vistas
         assert antes_vazio.id in vistas, "`antes` sem a janela: vale a de depois (a mesma janela)"
 
     def test_o_dia_da_linha_segue_a_data_de_hoje(self, agenda, settings):
@@ -357,7 +365,10 @@ class TestContaNoTextoDoDeslocamento:
         ["2027-13-45", "2027-00-10", "", "texto", "20270101", None, 20270101, "2027-01-01T10:00:00", "2027-1-1"],
     )
     def test_data_torta_fecha_a_linha_sem_derrubar_a_trilha(self, agenda, settings, torta):
-        linha = AuditLog.objects.create(
+        duas_tortas = AuditLog.objects.create(
+            action="CREATE_DESLOCAMENTO", model_name=DESLOC, details={"start_date": torta, "end_date": torta}
+        )
+        so_o_inicio_torto = AuditLog.objects.create(
             action="CREATE_DESLOCAMENTO", model_name=DESLOC, details={"start_date": torta, "end_date": "2027-03-10"}
         )
         ok = AuditLog.objects.create(
@@ -366,7 +377,9 @@ class TestContaNoTextoDoDeslocamento:
             details={"start_date": "2027-03-10", "end_date": "2027-03-10"},
         )
         vistas = _vistas_pelo_controle(agenda, settings)
-        assert linha.id not in vistas and ok.id in vistas
+        assert duas_tortas.id not in vistas and ok.id in vistas
+        # a linha vale pelo início OU pelo fim (ajustes A, R2): o fim legível do corrente basta, o início torto não a fecha
+        assert so_o_inicio_torto.id in vistas
 
     def test_a_data_de_antes_da_edicao_tambem_conta(self, agenda, settings):
         base = {"start_date": "2027-03-10", "end_date": "2027-03-10"}

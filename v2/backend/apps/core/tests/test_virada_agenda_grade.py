@@ -120,18 +120,22 @@ PRINCIPAIS = [(False, "wide"), (True, "gerencia")]
 
 
 class TestTravaDoMes:
+    """O mês de histórico PURO é novembro de 2026: dezembro tem o evento que cruza a virada e o bloqueio e o deslocamento
+    que ainda valem (fim em 2027), e abre com só o que a pessoa vê (ajustes A, R3 e R2: `test_virada_vigente_grade_trilha.py`).
+    """
+
     @pytest.mark.parametrize("com_gerencia", [False, True], ids=["wide", "gerencia"])
     def test_o_controle_recebe_a_grade_vazia_com_o_aviso_num_mes_de_historico(self, grade, settings, com_gerencia):
         ligar(settings)
         with hoje(*HOJE):
-            resposta = grade.pedir("controle", 2026, 12, gerencia=com_gerencia)
+            resposta = grade.pedir("controle", 2026, 11, gerencia=com_gerencia)
         assert resposta.status_code == 200, resposta.data
         corpo = resposta.data
         assert corpo["aviso"] == AVISO
         assert (
             corpo["people"] == [] and corpo["cells"] == [] and corpo["details_index"] == {} and corpo["pendentes"] == []
         )
-        assert corpo["days"] == list(range(1, 32))
+        assert corpo["days"] == list(range(1, 31))
         assert "legend" in corpo
         texto = json.dumps(corpo)
         assert str(grade.formador) not in texto
@@ -172,7 +176,7 @@ class TestTravaDoMes:
     def test_a_gerente_da_gerencia_tambem_e_travada(self, grade, settings):
         ligar(settings)
         with hoje(*HOJE):
-            resposta = grade.pedir("gerente", 2026, 12, gerencia=True)
+            resposta = grade.pedir("gerente", 2026, 11, gerencia=True)
         assert resposta.data["aviso"] == AVISO and resposta.data["people"] == []
 
     @pytest.mark.parametrize(
@@ -189,7 +193,7 @@ class TestTravaDoMes:
         settings.VIRADA_DE_ANO_ATIVA = True
         gravar_config(ativo=True, corte=corte)
         with hoje(*quando):
-            resposta = grade.pedir("controle", 2026, 12)
+            resposta = grade.pedir("controle", 2026, 11)
         assert ("aviso" in resposta.data) is trava
         assert bool(resposta.data["people"]) is not trava
 
@@ -205,7 +209,11 @@ class TestLinhasDoMesAberto:
     """Janeiro de 2027, em 15/02/2027: o mês é aberto, e cada linha passa pelo `Q` dela."""
 
     @pytest.mark.parametrize("com_gerencia", [False, True], ids=["wide", "gerencia"])
-    def test_o_controle_nao_ve_o_historico_que_ocupa_janeiro(self, grade, settings, com_gerencia):
+    def test_o_controle_nao_ve_o_evento_de_historico_que_ocupa_janeiro_mas_ve_o_bloqueio_e_o_deslocamento_que_valem(
+        self, grade, settings, com_gerencia
+    ):
+        """Ajustes A (R2, 28/12/2026, opção B): o EVENTO de 28/12 a 05/01 segue pela data de INÍCIO e é histórico; o bloqueio e o
+        deslocamento de 28/12 a 05/01 ainda valem (o fim é de 2027) e marcam os dias 2 a 5 para o Controle."""
         ligar(settings)
         with hoje(*HOJE):
             resposta = grade.pedir("controle", 2027, 1, gerencia=com_gerencia)
@@ -216,11 +224,11 @@ class TestLinhasDoMesAberto:
         assert ("evento", grade.eventos["cruza"].pk) in itens  # cruza a virada: corrente
         assert ("bloqueio", grade.bloqueio_jan.pk) in itens
         assert ("deslocamento", grade.desloc_jan.pk) in itens
-        assert ("bloqueio", grade.bloqueio_longo.pk) not in itens
-        assert ("deslocamento", grade.desloc_longo.pk) not in itens
-        # dias 2 a 5 só tinham o evento, o bloqueio e o deslocamento de histórico: ficam vazios para o Controle
+        assert ("bloqueio", grade.bloqueio_longo.pk) in itens
+        assert ("deslocamento", grade.desloc_longo.pk) in itens
+        # dias 2 a 5: o evento de histórico não marca, o bloqueio que ainda vale marca ("T", o bloqueio vence o deslocamento)
         marcados = grade.dias_marcados(resposta)
-        assert not {2, 3, 4, 5} & set(marcados), marcados
+        assert {dia: marcados.get(dia) for dia in (2, 3, 4, 5)} == {2: "T", 3: "T", 4: "T", 5: "T"}, marcados
         assert {1, 12, 20, 25} <= set(marcados)
 
     @pytest.mark.parametrize("persona", ["dat", "superusuario"])
@@ -411,7 +419,11 @@ class TestCacheComAChaveDeReserva:
         assert "aviso" not in aberto.data
         assert fechado.status_code == 200
         assert fechado.data["aviso"] == AVISO
-        assert fechado.data["people"] == []
+        # dezembro abre só com o que a pessoa vê (ajustes A): o evento e o bloqueio de 10/12 não, o que ainda vale sim
+        assert ("evento", grade.eventos["dez"].pk) in grade.itens(aberto)
+        assert ("evento", grade.eventos["dez"].pk) not in grade.itens(fechado)
+        assert ("bloqueio", grade.bloqueio_dez.pk) not in grade.itens(fechado)
+        assert ("bloqueio", grade.bloqueio_longo.pk) in grade.itens(fechado)
         assert "aviso" not in reaberto.data
         assert grade.itens(reaberto) == grade.itens(aberto)
 

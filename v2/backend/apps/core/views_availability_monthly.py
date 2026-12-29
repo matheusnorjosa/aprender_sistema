@@ -52,7 +52,7 @@ from apps.core.serializers.openapi_critical_contract import (
 )
 from apps.core.services import visibilidade_ano
 from apps.core.services.config_service import parametros_disponibilidade
-from apps.core.services.monthly_grid_service import build_monthly_grid, grade_do_mes_de_historico
+from apps.core.services.monthly_grid_service import build_monthly_grid, com_o_aviso_do_historico
 
 logger = logging.getLogger(__name__)
 
@@ -197,11 +197,11 @@ class MonthlyAvailabilityView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Virada de ano (PR 3): o mês que acaba antes do primeiro dia visível é histórico. Quem não é do histórico recebe a
-        # grade vazia com o aviso, antes de qualquer consulta e sem tocar o cache. Desligado, `mes_visivel` é sempre verdadeiro.
+        # Virada de ano (PR 3): o mês que acaba antes do primeiro dia visível é histórico. Desligado, `mes_visivel` é sempre
+        # verdadeiro. Ajustes A (R3 e R2): o mês de histórico também é montado, só com o que a pessoa vê (o bloqueio e o
+        # deslocamento que ainda valem, o que cruza a virada), e vira a grade vazia com o aviso se não sobrar nenhuma marca
+        # (`com_o_aviso_do_historico`); a decisão é do que a própria grade devolveu, nunca de registro de outro escopo.
         visivel = visibilidade_ano.mes_visivel(request.user, year, month)
-        if not visivel:
-            return Response(grade_do_mes_de_historico(year, month))
 
         sector = request.GET.get("sector", None)
         q = request.GET.get("q", None)
@@ -290,7 +290,7 @@ class MonthlyAvailabilityView(APIView):
         # Tentar buscar do cache
         cached_data = cache.get(cache_key)
         if cached_data is not None:
-            return Response(cached_data)
+            return Response(com_o_aviso_do_historico(cached_data, year, month, mes_aberto=visivel))
 
         # Compor grade
         try:
@@ -316,4 +316,4 @@ class MonthlyAvailabilityView(APIView):
 
         cache.set(cache_key, data, _ttl_with_jitter())
 
-        return Response(data)
+        return Response(com_o_aviso_do_historico(data, year, month, mes_aberto=visivel))

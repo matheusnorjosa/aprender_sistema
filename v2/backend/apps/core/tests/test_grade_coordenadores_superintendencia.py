@@ -64,7 +64,7 @@ def _atua(pessoa, *, fluxo: str = "SUPER", status: str = "aprovado", dia: date =
 
 
 def _ids(gerencia, role: str = "COORDENADOR", **filtros) -> list[int]:
-    grade = build_monthly_grid(year=2026, month=3, role=role, gerencia_id=gerencia.pk, **filtros)
+    grade = build_monthly_grid(year=2026, month=3, role=role, gerencia_id=gerencia.pk, **filtros, para=None)
     return [p["id"] for p in grade["people"]]
 
 
@@ -73,7 +73,7 @@ def test_gerente_ou_apoio_formador_aparece_nos_coordenadores_com_o_dia_marcado(s
     pessoa = _pessoa(papel, gerencia=superintendencia)
     _atua(pessoa)
 
-    grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR", gerencia_id=superintendencia.pk)
+    grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR", gerencia_id=superintendencia.pk, para=None)
 
     assert [p["id"] for p in grade["people"]] == [pessoa.id]
     assert grade["cells"][0][DIA.day - 1] == "E"

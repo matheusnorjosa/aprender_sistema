@@ -365,7 +365,7 @@ class TestHorasGradeConvite:
 
     def test_grade_mostra_o_coordenador_extra_na_aba_coordenadores(self, c):
         _evento_aprovado(criador=c["coord"], extras=[c["c2"]], inicio=_hora(8), fim=_hora(12), projeto=c["super"])
-        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="COORDENADOR")
+        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="COORDENADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         assert c["c2"].id in linha
         assert grade["people"][linha[c["c2"].id]]["ch_month"] == 4.0
@@ -381,7 +381,7 @@ class TestHorasGradeConvite:
             fim=_hora(12),
             projeto=c["super"],
         )
-        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="COORDENADOR")
+        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="COORDENADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         assert grade["cells"][linha[c["c2"].id]][_DIA.day - 1] == "E"
         assert len(grade["details_index"][f"{linha[c['c2'].id]}:{_DIA.day - 1}"]) == 1
@@ -420,7 +420,7 @@ class TestHorasGradeConvite:
             fim=_hora(12, outro_dia),
             projeto=c["super"],
         )
-        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="FORMADOR")
+        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="FORMADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         assert grade["cells"][linha[c["c2"].id]][outro_dia.day - 1] == "E"
         assert grade["people"][linha[c["c2"].id]]["ch_month"] == 6.0
@@ -437,7 +437,7 @@ class TestHorasGradeConvite:
             inicio=_hora(8, outro_dia),
             fim=_hora(12, outro_dia),
         )
-        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="FORMADOR")
+        grade = build_monthly_grid(year=_DIA.year, month=_DIA.month, role="FORMADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         assert grade["cells"][linha[c["c2"].id]][outro_dia.day - 1] == "E"
         assert grade["people"][linha[c["c2"].id]]["ch_month"] == 6.0
@@ -445,7 +445,11 @@ class TestHorasGradeConvite:
     def test_grade_por_gerencia_mostra_o_coordenador_extra(self, c):
         _evento_aprovado(criador=c["coord"], extras=[c["c2"]], inicio=_hora(8), fim=_hora(12))
         grade = build_monthly_grid(
-            year=_DIA.year, month=_DIA.month, role="COORDENADOR", gerencia_id=c["projeto"].gerencia_id
+            year=_DIA.year,
+            month=_DIA.month,
+            role="COORDENADOR",
+            gerencia_id=c["projeto"].gerencia_id,
+            para=None,
         )
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         assert grade["cells"][linha[c["c2"].id]][_DIA.day - 1] == "E"

@@ -65,7 +65,7 @@ class TestMonthlyGridChYear:
         self._evento_4h(mes=3, dia=10)
         self._evento_4h(mes=1, dia=15)
 
-        result = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        result = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         person = next(p for p in result["people"] if p["id"] == self.user_formador.id)
 
         # CH Mês = só março (4h). CH Ano = março + janeiro (8h).

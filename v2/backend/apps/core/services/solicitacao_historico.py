@@ -25,7 +25,7 @@ viriam junto; no bloqueio, o horário dele) e, no aviso, o `caso` (diz se o even
 Vale para a consulta (`check`, `check-many`) e para a recusa de criar, editar, aprovar e criar em lote
 (`solicitacao_availability.raise_if_blocked`): a sobreposição direta com o histórico ocorre quando o evento novo cruza a
 virada ou o de histórico tem vários dias. Os conflitos T e P (bloqueio, PR 3) entram na mesma máscara; o `ref_id` deles é de
-outra tabela, e por isso o que se esconde é o par (origem, id).
+outra tabela, e por isso o que se esconde é o par (origem, id). O bloqueio que ainda vale (ajustes A, R2) não entra nela.
 
 Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 """
@@ -45,8 +45,8 @@ from apps.core.services.availability_service import Aviso, Conflict
 from apps.core.services.visibilidade_ano import (
     UsuarioOuNulo,
     historico_so_leitura,
-    q_visivel_datado,
     q_visivel_solicitacao,
+    q_visivel_vigente,
     ve_historico,
 )
 
@@ -124,8 +124,9 @@ def ids_de_historico(user: UsuarioOuNulo, itens: Iterable[Conflict]) -> Escondid
         eventos = Solicitacao.objects.filter(pk__in=citados[ORIGEM_EVENTO]).exclude(q_visivel_solicitacao(user))
         escondidos |= {(ORIGEM_EVENTO, pk) for pk in eventos.values_list("pk", flat=True)}
     if citados[ORIGEM_BLOQUEIO]:
+        # O bloqueio que ainda vale (o fim é do primeiro ano visível em diante) NÃO é histórico: não se mascara.
         bloqueios = AvailabilityBlock.objects.filter(pk__in=citados[ORIGEM_BLOQUEIO]).exclude(
-            q_visivel_datado(user, "inicio", "fim")
+            q_visivel_vigente(user, "inicio", "fim", com_hora=True)
         )
         escondidos |= {(ORIGEM_BLOQUEIO, pk) for pk in bloqueios.values_list("pk", flat=True)}
     return frozenset(escondidos)

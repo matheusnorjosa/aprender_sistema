@@ -31,6 +31,7 @@ from apps.core.models import Participation, Solicitacao
 from apps.core.services.availability_service import check_conflicts_uncached, pendentes_sobrepostos
 from apps.core.services.config_service import bust_cfg
 from apps.core.services.solicitacao_scope import scope_solicitacoes
+from apps.core.services.visibilidade_ano import casa_tudo
 from apps.core.tests.factories import (
     GerenciaFactory,
     MunicipioFactory,
@@ -154,7 +155,7 @@ def _evento(pessoa, projeto, municipio, *, papel="FORMADOR", inicio=None, fim=No
 
 def _pendentes(pessoa, inicio, fim, **extra):
     """`pendentes_sobrepostos` de quem enxerga tudo (global): o item sai completo."""
-    return pendentes_sobrepostos(pessoa, inicio, fim, visiveis=Solicitacao.objects.all(), **extra)
+    return pendentes_sobrepostos(pessoa, inicio, fim, no_ano=casa_tudo(), visiveis=Solicitacao.objects.all(), **extra)
 
 
 def _visiveis(quem):
@@ -284,7 +285,7 @@ class TestPendentesSobrepostos:
 
         def consultas() -> int:
             with CaptureQueriesContext(connection) as ctx:
-                pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=visiveis)
+                pendentes_sobrepostos(formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=visiveis)
             return len(ctx)
 
         _evento(formador, projeto_a, cidade)
@@ -312,21 +313,25 @@ class TestPendenteOculto:
     def test_de_outra_gerencia_vem_so_com_o_horario(self, coordenador, formador, projeto_reservado, cidade):
         _evento(formador, projeto_reservado, cidade)
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+        achados = pendentes_sobrepostos(
+            formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(coordenador)
+        )
 
         assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
     def test_o_proprio_pendente_vem_completo(self, coordenador, formador, projeto_a, cidade):
         meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+        achados = pendentes_sobrepostos(
+            formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(coordenador)
+        )
 
         assert achados == [{"ref_id": meu.pk, "detail": f"#{meu.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"}]
 
     def test_gerente_ve_completo_o_pendente_da_gerencia_dele(self, gerente, formador, projeto_a, cidade):
         pendente = _evento(formador, projeto_a, cidade)  # criado por outra pessoa, na gerência do gerente
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(gerente))
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(gerente))
 
         assert achados == [
             {"ref_id": pendente.pk, "detail": f"#{pendente.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"}
@@ -335,7 +340,7 @@ class TestPendenteOculto:
     def test_gerente_nao_ve_o_pendente_de_outra_gerencia(self, gerente, formador, projeto_reservado, cidade):
         _evento(formador, projeto_reservado, cidade)
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(gerente))
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(gerente))
 
         assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
@@ -345,14 +350,16 @@ class TestPendenteOculto:
         """Mesma gerência, mas o escopo da coordenadora só mostra o pendente dela: o do colega é só horário."""
         _evento(formador, projeto_a, cidade)
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+        achados = pendentes_sobrepostos(
+            formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(coordenador)
+        )
 
         assert achados == [{"oculto": True, "detail": self.HORARIO}]
 
     def test_quem_enxerga_tudo_ve_completo_o_de_outra_gerencia(self, aprovador, formador, projeto_reservado, cidade):
         pendente = _evento(formador, projeto_reservado, cidade)
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(aprovador))
+        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(aprovador))
 
         assert achados == [
             {"ref_id": pendente.pk, "detail": f"#{pendente.pk}, Projeto Reservado, Sobral-CE, {self.HORARIO}"}
@@ -364,7 +371,9 @@ class TestPendenteOculto:
         meu = _evento(formador, projeto_a, cidade, usuario=coordenador)
         _evento(formador, projeto_reservado, cidade, inicio=_utc(12, 30), fim=_utc(14, 30))
 
-        achados = pendentes_sobrepostos(formador, _utc(13), _utc(15), visiveis=_visiveis(coordenador))
+        achados = pendentes_sobrepostos(
+            formador, _utc(13), _utc(15), no_ano=casa_tudo(), visiveis=_visiveis(coordenador)
+        )
 
         assert achados == [
             {"ref_id": meu.pk, "detail": f"#{meu.pk}, Projeto Alfa, Sobral-CE, {self.HORARIO}"},

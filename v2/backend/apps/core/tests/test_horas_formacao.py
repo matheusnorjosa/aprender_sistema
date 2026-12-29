@@ -208,7 +208,7 @@ class TestGradeEPainel:
         _evento(_local(DIA, 7), _local(DIA, 23), formador=formador, projeto=projeto_super)
         _evento(_local(date(2026, 1, 5), 7), _local(date(2026, 1, 5), 23), formador=formador, projeto=projeto_super)
 
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         pessoa = next(p for p in grade["people"] if p["id"] == formador.id)
 
         assert pessoa["ch_month"] == 8.0
@@ -222,7 +222,7 @@ class TestGradeEPainel:
             )
             Participation.objects.create(solicitacao=sol, usuario=coord, role=Participation.Role.COORDENADOR)
 
-        grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR", para=None)
         ch = {p["id"]: p["ch_month"] for p in grade["people"]}
 
         assert ch == {coordenador.id: 4.0, outro.id: 0.0}
@@ -237,7 +237,7 @@ class TestGradeEPainel:
             )
             Participation.objects.create(solicitacao=sol, usuario=coord, role=Participation.Role.COORDENADOR)
 
-        grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="COORDENADOR", para=None)
         linha = {p["id"]: i for i, p in enumerate(grade["people"])}
         coluna = DIA.day - 1
 
@@ -255,7 +255,7 @@ class TestGradeEPainel:
         agora = _local(date(2026, 3, 31), 12)
         monkeypatch.setattr("django.utils.timezone.now", lambda: agora)
 
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         ch_grade = next(p for p in grade["people"] if p["id"] == formador.id)["ch_month"]
 
         client = APIClient()
@@ -304,7 +304,7 @@ class TestGradeEPainel:
         _evento(_local(date(2026, 3, 12), 14), datetime(2026, 3, 12, 15, 20, tzinfo=TZ), formador=formador)
         monkeypatch.setattr("django.utils.timezone.now", lambda: _local(date(2026, 3, 31), 12))
 
-        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR")
+        grade = build_monthly_grid(year=2026, month=3, role="FORMADOR", para=None)
         ch_grade = next(p for p in grade["people"] if p["id"] == formador.id)["ch_month"]
         client = APIClient()
         client.force_authenticate(user=UsuarioFactory(is_superuser=True, email="adm_ch4@example.invalid"))

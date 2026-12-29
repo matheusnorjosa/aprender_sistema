@@ -767,7 +767,11 @@ def test_grade_mensal_nao_leva_cpf_no_nome_nem_no_email(gerencia_com_sem_nome, c
         sem_nome = _membro_super_sem_nome()
     hoje = timezone.localdate()
     grade = build_monthly_grid(
-        year=hoje.year, month=hoje.month, role="FORMADOR", gerencia_id=g.id if com_gerencia else None
+        year=hoje.year,
+        month=hoje.month,
+        role="FORMADOR",
+        gerencia_id=g.id if com_gerencia else None,
+        para=None,
     )
     pessoa = next(p for p in grade["people"] if p["id"] == sem_nome.id)
     assert pessoa["name"] == f"Usuario #{sem_nome.id}"
@@ -787,6 +791,7 @@ def test_grade_mensal_busca_so_com_digitos_do_cpf_nao_acha_ninguem(gerencia_com_
         role="FORMADOR",
         gerencia_id=g.id if com_gerencia else None,
         q=sem_nome.cpf[2:7],
+        para=None,
     )
     assert grade["people"] == []
 
@@ -804,7 +809,12 @@ def test_grade_mensal_busca_sem_acento_acha_nome_acentuado_e_com_digito_nao_casa
 
     def _grade(q: str) -> set[int]:
         grade = build_monthly_grid(
-            year=hoje.year, month=hoje.month, role="FORMADOR", gerencia_id=g.id if com_gerencia else None, q=q
+            year=hoje.year,
+            month=hoje.month,
+            role="FORMADOR",
+            gerencia_id=g.id if com_gerencia else None,
+            q=q,
+            para=None,
         )
         return {p["id"] for p in grade["people"]}
 

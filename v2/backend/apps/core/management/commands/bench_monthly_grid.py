@@ -72,6 +72,7 @@ class Command(BaseCommand):
             role=role,
             gerencia_id=gerencia_id,
             sector=sector,
+            para=None,  # a máquina: nada é filtrado por ano (virada de ano, R6 do #2501)
         )
 
         # Temporarily enable query logging for this process.

@@ -277,7 +277,9 @@ não filtra.
   mesma impressão veem o mesmo recorte do tempo. É determinística entre processos (sem `hash()` do Python).
 - **`mes_visivel(user, ano, mes)`** (PR 3): o mês é de quem lê? Quem não vê tudo só abre os meses cujo último dia não vem antes
   do primeiro dia visível (o `1º de janeiro` do primeiro ano visível); quem vê tudo e o mecanismo desligado abrem qualquer mês.
-  Só olha o mês consultado: cada linha dele ainda passa pelo `Q` dela.
+  Só olha o mês consultado: cada linha dele ainda passa pelo `Q` dela. **Desde os ajustes A ele não fecha mais o mês sozinho:** o mês
+  que ele conta como histórico é montado com o que a pessoa vê e só vira a grade vazia com o `aviso` se não sobrar marca
+  (`com_o_aviso_do_historico`; ver "Ajustes antes de ligar (A)").
 - **`janela_visivel(user)`** (PR 3): as duas datas que o `Q` de data usa (`primeiro`, 01/01 do primeiro ano visível, e
   `clausula`, 31/12 do ano anterior a ele), ou `None` para quem vê tudo. Existe para o escopo da trilha, que compara a data
   como TEXTO dentro do retrato JSON e não pode ter uma segunda cópia da regra.
@@ -659,14 +661,17 @@ Fortaleza, inclusive; no deslocamento, a data); só o que terminou antes é hist
 - **Consequências aceitas, para Matheus conferir:** (1) criar uma licença que começa no histórico e termina no corrente (20/12/2026 a 10/01/2027,
   depois do corte) é permitido, porque é o que a leitura mostraria; (2) levar o início de uma licença que ainda vale mais para dentro do histórico
   (mantendo o fim no corrente) também; (3) na trilha, a linha com o início ilegível e o fim do corrente abre (antes o início torto sempre fechava; o fim
-  torto com o início do corrente já abria); (4) a Grade de novembro de 2026 e dos meses anteriores segue fechada: a parte de novembro de uma licença
-  que começa em novembro não aparece na Grade (aparece na lista).
+  torto com o início do corrente já abria); (4) qualquer mês de histórico, de novembro de 2026 para trás, que tenha uma marca que ainda vale (uma
+  licença que começa em novembro e vai até março) é montado e abre com o `aviso` e só com o que a pessoa vê; o mês sem nenhuma marca segue vazio.
 
 **R3: a Grade de dezembro.** `mes_visivel` não mudou (só a data do mês). O mês que `mes_visivel` conta como histórico é **montado** com `para=quem
 pede` (só o que a pessoa vê) e `com_o_aviso_do_historico` decide: sem nenhuma marca (`details_index` vazio), a grade vazia com o aviso, como antes;
 com marca (a licença, o bloqueio de 31/12 a 01/01, o evento da cláusula), a grade montada **com o `aviso`**, que diz que o resto do mês é histórico.
 A decisão sai só do que a própria grade devolveu, nunca de uma consulta global (não revela registro de outro escopo). Dezembro de 2026 abre depois
-do corte; novembro, sem nada que ainda valha, segue vazio. Desligado, `mes_visivel` é verdadeiro e o caminho é o de antes.
+do corte; novembro, sem nada que ainda valha, segue vazio; um mês anterior com uma licença que ainda vale (ex.: de 10/11 a 31/03) abre com o aviso e as marcas
+dela. Desligado, `mes_visivel` é verdadeiro e o caminho é o de antes. **Efeitos com o interruptor LIGADO:** o mês de histórico passa a rodar as
+consultas da Grade e a usar o cache (antes respondia sem consulta); o `gerencia_id` inválido num mês de histórico passa a dar 400, como num mês aberto
+(R11 do #2501, de brinde).
 
 **R1 e N1: `check` e `check-many`.** Quem não é do histórico reconstruía o calendário de 2025 e 2026 pelo `check` (a resposta trazia `ok: false`,
 o código e o título do conflito, e o `pendentes` do `check-many` o intervalo exato do pendente escondido; sem teto de janela, 50 pessoas por
@@ -704,7 +709,7 @@ linhas dos mutantes da agenda, que citam o filtro novo) e esta spec. O `scripts/
 o prefixo `q_visivel_`).
 
 **Perguntas para Matheus.** (1) Criar uma licença que começa no histórico e termina no corrente depois do corte é permitido (a mesma regra da
-leitura): é isso? (2) A Grade de novembro e dos meses anteriores segue fechada mesmo quando uma licença que ainda vale começa neles: tudo bem? (3) O
+leitura): é isso? (2) O mês de histórico que tem uma licença que ainda vale abre com o `aviso`, só com o que ainda vale e com a lista de pessoas da equipe: tudo bem? (3) O
 tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas?
 
 ## Decisões do projeto (18/12/2026) que o núcleo implementa

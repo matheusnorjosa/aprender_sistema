@@ -172,6 +172,26 @@ class TestGradeComALicenca:
     @porTipo
     @porLigado
     @porEscopo
+    def test_a_licenca_que_comeca_em_novembro_abre_novembro_com_o_aviso_e_so_com_ela(
+        self, settings, tipo, estado, com_gerencia
+    ):
+        """Qualquer mês de histórico com marca que ainda vale abre (não só dezembro): a licença de 10/11 a 31/03 marca 10 a 30/11 para o
+        Controle, com o aviso; o que acabou em dezembro não marca nada em novembro."""
+        grade = Grade(tipo)
+        grade.licenca.delete()
+        longa = grade.registrar(em(2026, 11, 10, 8), em(2027, 3, 31, 18))
+        LIGADOS[estado](settings)
+        with hoje(*HOJE):
+            resposta = grade.pedir("controle", 2026, 11, gerencia=com_gerencia)
+        assert resposta.status_code == 200, resposta.data
+        assert resposta.data["aviso"] == AVISO
+        assert grade.dias_marcados(resposta) == _marcas(grade, 10, 30)
+        assert (tipo, longa.pk) in grade.itens(resposta)
+        assert (tipo, grade.acabou.pk) not in grade.itens(resposta)
+
+    @porTipo
+    @porLigado
+    @porEscopo
     def test_o_mes_aberto_sem_nenhuma_marca_segue_com_as_pessoas_e_sem_aviso(
         self, settings, tipo, estado, com_gerencia
     ):
@@ -655,7 +675,8 @@ class TestPredicados:
     def test_o_q_do_bloqueio_nao_depende_do_fuso_ativo(self, settings, fuso):
         """O corte é a meia-noite de FORTALEZA, como no `q_visivel_datado`: um fuso ativo diferente (outra requisição, outro
         `timezone.activate`) não o desloca. (Trocar `_ponto` por uma data pura é um mutante EQUIVALENTE com `TIME_ZONE` de
-        Fortaleza: o Django lê a data pura no fuso padrão, não no ativo; o SQL é o mesmo. O teste guarda a propriedade.)"""
+        Fortaleza: o Django lê a data pura no fuso padrão, não no ativo; o SQL é o mesmo. O teste guarda a propriedade.)
+        """
         from django.utils import timezone as dj_timezone
 
         agenda = Agenda()

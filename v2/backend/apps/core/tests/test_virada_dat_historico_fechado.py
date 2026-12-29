@@ -675,12 +675,10 @@ def test_o_detalhe_da_linha_escondida_da_trilha_da_o_404_do_id_que_nao_existe(fe
 
 
 @pytest.mark.parametrize("chave_ligada", [True, False])
-def test_a_compra_do_corrente_lancada_e_apagada_so_deixa_rastro_a_quem_e_do_historico(
-    settings, gente, mundo, chave_ligada
-):
-    """Efeito da decisão 3 (a compra e o plano apagados somem da trilha: o retrato não leva o ano) sob a chave desligada: nem o
-    DAT nem o superusuário leem a criação e a exclusão de uma compra do corrente que foi apagada. Ligada, eles as leem.
-    """
+def test_a_compra_do_corrente_lancada_e_apagada_deixa_rastro_a_quem_le_a_trilha(settings, gente, mundo, chave_ligada):
+    """Ajustes B: a linha nova da compra leva o `ano_uso`, então a criação e a exclusão de uma compra do corrente que foi apagada
+    seguem na trilha do Controle, do DAT e do superusuário, com a chave ligada ou desligada (antes sumiam para todos com a chave
+    desligada: o retrato não levava o ano e a linha viva já não existia). `test_virada_b_trilha_compra_plano.py` cobre o resto."""
     settings.VIRADA_DE_ANO_ATIVA = True
     gravar_config(historico_liberada=chave_ligada)
     resposta = cliente(gente.controle).post(URL_COMPRAS, mundo.corpo_da_compra(2027), format="json")
@@ -695,7 +693,7 @@ def test_a_compra_do_corrente_lancada_e_apagada_so_deixa_rastro_a_quem_e_do_hist
     assert len(linhas) >= 2, "a criação e a exclusão foram gravadas"
     for persona in ("superusuario", "dat", "controle"):
         vistas = linhas & _ids_da_trilha(cliente(getattr(gente, persona)), model_name="DATCompra")
-        assert vistas == (linhas if chave_ligada and persona != "controle" else set()), persona
+        assert vistas == linhas, persona
 
 
 # ---------------------------------------------------------------------------------------------------------------

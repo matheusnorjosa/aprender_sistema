@@ -369,10 +369,14 @@ class DATCompraFilter(filters.FilterSet):
 
 
 def _grava_trilha(usuario: Any, acao: Any, compra: Any, registro_criado_id: int | None = None) -> None:
-    """AuditLog da compra criada/apagada pela tela, só com ids e números (LGPD: sem nome, CPF ou e-mail)."""
+    """AuditLog da compra criada/apagada pela tela, só com ids e números (LGPD: sem nome, CPF ou e-mail).
+
+    Leva o `ano_uso` (virada de ano, ajustes B): sem ele a linha de uma compra APAGADA não tem de onde tirar o ano e some para todos.
+    """
     details: dict[str, Any] = {
         "dat_compra_id": compra.id,
         "origem": "tela_compras",
+        "ano_uso": compra.ano_uso,
         "municipio_id": compra.municipio_id,
         "projeto_id": compra.projeto_id,
         "quantidade": compra.quantidade,
@@ -487,6 +491,7 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                         details={
                             "dat_compra_id": c.id,
                             "origem": "tela_compras",
+                            "ano_uso": c.ano_uso,
                             "campo": campo,
                             "de": de,
                             "para": getattr(c, campo),

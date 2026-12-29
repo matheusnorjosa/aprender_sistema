@@ -179,6 +179,7 @@ class PlanoFormacoesViewSet(viewsets.ModelViewSet):
                 model_name="PlanoFormacoes",
                 details={
                     "plano_id": instance.pk,
+                    "ano": instance.ano,  # virada de ano: a linha do plano apagado só tem de onde tirar o ano aqui
                     "municipio": instance.municipio.nome,
                     "projeto": instance.projeto.nome,
                     "formacoes": instance.formacoes.count(),

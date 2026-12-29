@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.dispatch import receiver
 
@@ -40,22 +41,27 @@ from apps.core.services.rbac_permissions import (
 from apps.core.utils.cache_utils import invalidate_availability_cache, invalidate_static_cache
 
 
-@receiver(post_save, sender=Config)
+@receiver([post_save, post_delete], sender=Config)
 def _cfg_invalidate(
     sender: type[Config], instance: Config, **kwargs: Any
 ) -> None:  # pyright: ignore[reportUnusedFunction]
     """
-    Invalida cache quando Config é salvo.
+    Invalida cache quando Config é salvo ou apagado.
 
     Args:
         sender: Model class (Config)
-        instance: Instância do Config salvo
+        instance: Instância do Config salvo ou apagado
         **kwargs: Argumentos extras do signal
 
     Side effects:
-        - Chama bust_cfg(instance.key) para invalidar cache
+        - Chama bust_cfg(instance.key) agora E de novo no `on_commit`. Só a limpeza antes do commit deixa uma leitura
+          concorrente reler a linha velha e repô-la no cache por 5 minutos (F5 da revisão do #2504); a de depois do
+          commit fecha a janela. Fora de `atomic()` o `on_commit` roda na hora (as duas limpezas ficam juntas).
+        - A limpeza imediata continua: os testes (que nunca fazem commit) e o ORM seguem vendo o valor novo.
     """
-    bust_cfg(instance.key)
+    chave = instance.key
+    bust_cfg(chave)
+    transaction.on_commit(lambda: bust_cfg(chave))
 
 
 # ================================================================

@@ -157,8 +157,9 @@ Compra, registro, cadastro, ação e plano de formações leem e escrevem pelo f
 ano nulo sempre visível). Com a chave de reserva do histórico ligada só o superusuário e o DAT veem e escrevem o ano de histórico; desligada (o
 padrão, #2504) nem eles, e todos recebem o que o Controle recebe. O Controle e os demais veem só o corrente e levam, para o id de
 histórico, o mesmo 404 de um id que não existe; criar ou levar o ano para o histórico é recusado no validador do campo do ano
-(`historico_so_o_dat_grava`). Interruptor desligado, tudo como hoje. O contrato inteiro (tabela de superfícies, trilha de auditoria, mapa de compras,
-pendência de compra em aberto, limites) está em [`virada-de-ano.spec.md`](./virada-de-ano.spec.md), seção "DAT"; o código, em
+(`historico_so_o_dat_grava`). Interruptor desligado, tudo como hoje. **Pendência de compra (PR 5b, decisão de Matheus de 28/12/2026):** o evento de histórico não
+atende a compra do corrente, para todos (`q_visivel_solicitacao(None)` na leitura do evento; a compra de histórico e a sem ano de uso são atendidas por evento de qualquer ano). O contrato inteiro (tabela de superfícies, trilha de
+auditoria, mapa de compras, pendência de compra, limites) está em [`virada-de-ano.spec.md`](./virada-de-ano.spec.md), seção "DAT"; o código, em
 [`services/dat_historico.py`](../../../backend/apps/core/services/dat_historico.py) e
 [`serializers/ano_historico.py`](../../../backend/apps/core/serializers/ano_historico.py).
 

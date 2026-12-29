@@ -20,7 +20,7 @@ from django.utils import timezone
 from apps.core.models import DATCompra, Demanda, Formacao, Municipio, Participation, Solicitacao
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.solicitacao_projetos import rotulo_dos_projetos
-from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_solicitacao
+from apps.core.services.visibilidade_ano import UsuarioOuNulo, q_visivel_ano, q_visivel_demanda, q_visivel_solicitacao
 
 SEM_CATEGORIA = "Sem categoria"
 
@@ -94,21 +94,22 @@ def _linha_do_tempo(
 
 
 def historico_do_municipio(municipio: Municipio, user: UsuarioOuNulo) -> dict[str, Any]:
-    """O que o município viveu, para `user`: com a virada de ano ligada, o evento de histórico fica fora (só o DAT e o
-    superusuário o veem, e só com a chave de reserva ligada). As demandas, as compras e as formações seguem o PR 5b (hoje as
-    compras e as formações são lidas de qualquer ano)."""
+    """O que o município viveu, para `user`: com a virada de ano ligada, o que é de histórico fica fora (só o DAT e o superusuário
+    o veem, e só com a chave de reserva ligada): o evento (pelo início), a demanda concluída (pelo contato; a aberta fica), a
+    compra (pelo ano de uso) e a formação (pelo ano do plano). A linha do tempo e os totais por ano nascem das listas já filtradas.
+    """
     demandas = list(
-        Demanda.objects.filter(municipio=municipio).select_related(
+        Demanda.objects.filter(q_visivel_demanda(user), municipio=municipio).select_related(
             "municipio", "categoria", "colecao", "registrada_por"
         )
     )
     compras = list(
-        DATCompra.objects.filter(municipio=municipio, ativo=True)
+        DATCompra.objects.filter(q_visivel_ano(user, "ano_uso"), municipio=municipio, ativo=True)
         .select_related("projeto__projeto_geral", "produto")
         .order_by(F("ano_uso").desc(nulls_last=True), F("data_compra").desc(nulls_last=True), "-id")
     )
     formacoes = list(
-        Formacao.objects.filter(plano__municipio=municipio, plano__ativo=True)
+        Formacao.objects.filter(q_visivel_ano(user, "plano__ano"), plano__municipio=municipio, plano__ativo=True)
         .select_related("plano__projeto")
         .order_by(F("plano__ano").desc(nulls_last=True), "plano__projeto__nome", "numero_formacao")
     )

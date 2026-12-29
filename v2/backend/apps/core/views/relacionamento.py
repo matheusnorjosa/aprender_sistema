@@ -45,7 +45,9 @@ from apps.core.serializers.relacionamento import (
 )
 from apps.core.services.audit import registrar_auditoria
 from apps.core.services.compra_elegibilidade import municipios_liberados
+from apps.core.services.demanda_historico import exigir_demanda_gravavel
 from apps.core.services.relacionamento_historico import historico_do_municipio
+from apps.core.services.visibilidade_ano import janela_visivel, q_visivel_demanda
 from apps.core.views.mixins import LockOnWriteMixin
 
 MES_INVALIDO = "Use o formato AAAA-MM."
@@ -182,7 +184,9 @@ class DemandaViewSet(
     filterset_class = DemandaFilter
 
     def get_queryset(self) -> QuerySet[Demanda]:
-        queryset = super().get_queryset()  # PATCH trava a linha (LockOnWriteMixin)
+        # PATCH trava a linha (LockOnWriteMixin). Virada de ano: a demanda de histórico (concluída, contato antes do primeiro ano
+        # visível) só aparece a quem é do histórico, e o id dela dá o 404 de um id que não existe; a aberta nunca some (D6).
+        queryset = super().get_queryset().filter(q_visivel_demanda(self.request.user))
         if self.action == "retrieve":
             queryset = queryset.prefetch_related(linha_do_tempo())
         return queryset
@@ -223,6 +227,7 @@ class DemandaViewSet(
     def perform_update(self, serializer: DemandaEscritaSerializer) -> None:
         """Mudar a situação e corrigir. Sem mudança real, não grava nada. Já vem em transação (LockOnWriteMixin)."""
         demanda: Demanda = serializer.instance
+        exigir_demanda_gravavel(self.request.user, demanda)  # virada de ano: 404 da corrida
         mudados = [campo for campo, valor in serializer.validated_data.items() if getattr(demanda, campo) != valor]
         if not mudados:
             return
@@ -243,6 +248,7 @@ class DemandaViewSet(
     @action(detail=True, methods=["post"])
     def encaminhamentos(self, request: Request, pk: str | None = None) -> Response:
         demanda = self.get_object()
+        exigir_demanda_gravavel(request.user, demanda)  # virada de ano: 404 da corrida
         serializer = EncaminhamentoDemandaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
@@ -271,7 +277,7 @@ class DemandaViewSet(
         hoje = timezone.localdate()
         aberta = ~Q(situacao=Demanda.Situacao.CONCLUIDA)
         return Response(
-            Demanda.objects.aggregate(
+            Demanda.objects.filter(q_visivel_demanda(request.user)).aggregate(
                 em_aberto=Count("id", filter=aberta),
                 prazo_vencido=Count("id", filter=aberta & Q(prazo__lt=hoje)),
                 insatisfacoes_em_aberto=Count("id", filter=aberta & Q(tipo=Demanda.Tipo.INSATISFACAO)),
@@ -296,7 +302,9 @@ class DemandaViewSet(
         seguinte = (inicio + timedelta(days=31)).replace(day=1)
         no_mes = Q(data_contato__gte=inicio)
         insatisfacao = Q(tipo=Demanda.Tipo.INSATISFACAO)
-        janela = Demanda.objects.filter(data_contato__gte=anterior, data_contato__lt=seguinte).order_by()
+        janela = Demanda.objects.filter(
+            q_visivel_demanda(request.user), data_contato__gte=anterior, data_contato__lt=seguinte
+        ).order_by()
         mes = janela.filter(no_mes)
         contagem = {"total": Count("id", filter=no_mes), "total_mes_anterior": Count("id", filter=~no_mes)}
 
@@ -385,6 +393,16 @@ class CategoriaDemandaViewSet(
     queryset = CategoriaDemanda.objects.annotate(total_demandas=Count("demandas")).order_by(Lower("nome"))
     serializer_class = CategoriaDemandaSerializer
 
+    def get_queryset(self) -> QuerySet[CategoriaDemanda]:
+        """Virada de ano: o total de demandas da categoria conta só as que a pessoa vê (o número sai do mesmo recorte da lista).
+        Quem vê tudo, e o interruptor desligado, recebem a contagem de sempre."""
+        if janela_visivel(self.request.user) is None:
+            return super().get_queryset()
+        visiveis = Demanda.objects.filter(q_visivel_demanda(self.request.user)).values("pk")
+        return CategoriaDemanda.objects.annotate(
+            total_demandas=Count("demandas", filter=Q(demandas__in=visiveis))
+        ).order_by(Lower("nome"))
+
     def perform_create(self, serializer: CategoriaDemandaSerializer) -> None:
         with _nome_unico():
             categoria = serializer.save()
@@ -421,7 +439,8 @@ class MunicipioHistoricoViewSet(mixins.RetrieveModelMixin, _RelacionamentoViewSe
         """Só quem tem compra válida, ou alguma demanda (Matheus, 21/12/2026); o inativo também entra."""
         com_compra = municipios_liberados(Municipio.objects.all(), None)
         municipios = Municipio.objects.filter(
-            Q(pk__in=com_compra.values("pk")) | Q(Exists(Demanda.objects.filter(municipio_id=OuterRef("pk"))))
+            Q(pk__in=com_compra.values("pk"))
+            | Q(Exists(Demanda.objects.filter(q_visivel_demanda(request.user), municipio_id=OuterRef("pk"))))
         ).order_by("nome", "uf")
         return Response(MunicipioOptionSerializer(municipios, many=True).data)
 

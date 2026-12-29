@@ -69,6 +69,7 @@ def _sql(consulta: dict[str, str]) -> str:
 
 _FILTROS_DE_ANO = (
     "apps.core.views.dat_module.q_visivel_ano",
+    "apps.core.views.dat_module.q_visivel_solicitacao",
     "apps.core.views.dat.q_visivel_ano",
     "apps.core.views.plano_formacoes.q_visivel_ano",
     "apps.core.views.metrics.map_metrics.q_visivel_ano",

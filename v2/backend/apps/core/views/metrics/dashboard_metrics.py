@@ -21,6 +21,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from apps.core.models import AuditLog, Solicitacao
 from apps.core.rbac.policies import CanViewTeamDashboard
+from apps.core.services.solicitacao_scope import scope_auditoria
 from apps.core.services.visibilidade_ano import q_visivel_solicitacao
 
 
@@ -175,12 +176,16 @@ def quality_metrics(request: Request) -> Response:
     conflict_rate = (with_conflicts / total * 100) if total > 0 else 0.0
 
     # Rework rate: count solicitações that have UPDATE actions in AuditLog
-    # (edited after creation)
+    # (edited after creation). Virada de ano (decisão de 23/12/2026): o numerador conta só os eventos que a pessoa vê, como o
+    # denominador (`total`): a trilha passa pelo mesmo escopo da tela de auditoria (`scope_auditoria`).
     reworked_ids = (
-        AuditLog.objects.filter(
-            action=AuditLog.Action.UPDATE,
-            model_name="Solicitacao",
-            created_at__gte=cutoff,
+        scope_auditoria(
+            AuditLog.objects.filter(
+                action=AuditLog.Action.UPDATE,
+                model_name="Solicitacao",
+                created_at__gte=cutoff,
+            ),
+            request.user,
         )
         .values_list("details__solicitacao_id", flat=True)
         .distinct()

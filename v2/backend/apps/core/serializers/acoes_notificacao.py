@@ -6,9 +6,12 @@ Serializers for Acoes/Notificacoes API endpoints (issue #872).
 
 from __future__ import annotations
 
+from typing import cast
+
 from rest_framework import serializers
 
 from apps.core.models import AcaoInstancia, CicloAcoes, Municipio, NotificacaoInterna, Projeto
+from apps.core.serializers.ano_historico import ano_gravavel
 
 
 class CicloAcoesSerializer(serializers.ModelSerializer):
@@ -50,6 +53,10 @@ class CicloAcoesSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate_ano(self, value: int) -> int:
+        """Virada de ano: quem não é do histórico não grava o ciclo de ano de histórico (antes do validador de unicidade)."""
+        return cast("int", ano_gravavel(self, value))
 
 
 class AcaoInstanciaSerializer(serializers.ModelSerializer):

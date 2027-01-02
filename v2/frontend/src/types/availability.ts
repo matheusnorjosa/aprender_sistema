@@ -226,4 +226,9 @@ export interface MonthlyGridResponse {
    * `pendente: true`. Não conta horas nem choque. A legenda ganha a chave `pendente` na mesma visão.
    */
   pendentes?: string[];
+  /**
+   * Virada de ano (#2458): só no mês de histórico visto por quem não é do histórico. A grade vem vazia (sem pessoas) e
+   * este texto diz por quê ("Mês do histórico"). Ausente nos demais meses.
+   */
+  aviso?: string;
 }

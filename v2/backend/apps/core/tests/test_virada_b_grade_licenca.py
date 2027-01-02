@@ -12,7 +12,7 @@ Quem vê tudo (a chave de reserva ligada: o superusuário e o DAT) e o interrupt
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02).
 """
 
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false
+# pyright: reportIndexIssue=false, reportMissingParameterType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportUnknownMemberType=false, reportAttributeAccessIssue=false, reportArgumentType=false
 
 from __future__ import annotations
 
@@ -106,12 +106,19 @@ def mundo() -> Mundo:
 MESES_DA_LICENCA = [(2026, 12), (2027, 1), (2027, 2), (2027, 3)]
 
 
+def _ligado(settings: Any, estado: str) -> None:
+    """O interruptor ligado, com a chave de reserva ligada ou desligada."""
+    if estado == "chave_ligada":
+        ligar(settings)
+    else:
+        settings.VIRADA_DE_ANO_ATIVA = True
+        fechar_o_historico()
+
+
 @pytest.mark.parametrize("estado", ["chave_ligada", "chave_desligada"])
 @pytest.mark.parametrize(("ano", "mes"), MESES_DA_LICENCA)
 def test_quem_tem_licenca_vigente_aparece_na_aba_geral_mesmo_sem_evento_visivel(settings, mundo, estado, ano, mes):
-    (ligar if estado == "chave_ligada" else lambda s: (setattr(s, "VIRADA_DE_ANO_ATIVA", True), fechar_o_historico()))(
-        settings
-    )
+    _ligado(settings, estado)
     with hoje(*HOJE):
         listadas = mundo.pessoas("controle", ano, mes)
     assert {
@@ -124,9 +131,7 @@ def test_quem_tem_licenca_vigente_aparece_na_aba_geral_mesmo_sem_evento_visivel(
 
 @pytest.mark.parametrize("estado", ["chave_ligada", "chave_desligada"])
 def test_fora_do_mes_da_licenca_a_pessoa_nao_entra(settings, mundo, estado):
-    (ligar if estado == "chave_ligada" else lambda s: (setattr(s, "VIRADA_DE_ANO_ATIVA", True), fechar_o_historico()))(
-        settings
-    )
+    _ligado(settings, estado)
     with hoje(*HOJE):
         listadas = mundo.pessoas("controle", 2027, 4)
     assert mundo.bia.pk not in listadas and mundo.caio.pk not in listadas

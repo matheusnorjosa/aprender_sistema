@@ -102,7 +102,9 @@ def _codigo_de_antes() -> Iterator[None]:
         pilha.enter_context(
             mock.patch("apps.core.serializers.acoes_notificacao.ano_gravavel", lambda _s, ano, *_a: ano)
         )
-        pilha.enter_context(mock.patch("apps.core.views.relacionamento.janela_visivel", lambda *_args: None))
+        pilha.enter_context(
+            mock.patch("apps.core.services.relacionamento_historico.janela_visivel", lambda *_args: None)
+        )
         pilha.enter_context(
             mock.patch("apps.core.services.solicitacao_scope.filtrar_linhas_do_dat", lambda qs, user: qs)
         )

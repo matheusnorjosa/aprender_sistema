@@ -237,7 +237,7 @@ class TestDecisaoIndividualSobTrava:
         evento = cenario.eventos("gerente_superintendencia")["dez_pendente"]
         lido_antes = Solicitacao.objects.get(pk=evento.pk)
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-01-04")
+        gravar_config(ativo=True, corte="2027-01-04", historico_liberada=True)
         pedido = APIRequestFactory().patch("/")
         extra = {"justificativa": "Motivo de teste"} if servico is reject_solicitacao else {}
         gerente = cenario.personas["gerente_superintendencia"]

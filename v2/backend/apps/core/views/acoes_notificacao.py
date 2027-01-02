@@ -33,8 +33,9 @@ from apps.core.serializers import (
     NotificacaoInternaSerializer,
     RegistrarAncoraSerializer,
 )
+from apps.core.services.acoes_internas_exclusao import apagar_ciclo
 from apps.core.services.dat_historico import exigir_linha_gravavel
-from apps.core.services.visibilidade_ano import historico_so_leitura, q_visivel_ano
+from apps.core.services.visibilidade_ano import q_visivel_ano
 
 # Issue #1219 (Epic 1 RBAC Access Policy Realignment, 2026-04-24):
 # Módulo "Ações Internas" é superuser-only por ora (feature em desenvolvimento).
@@ -96,15 +97,9 @@ class CicloAcoesViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance: CicloAcoes) -> None:
         exigir_linha_gravavel(self.request.user, instance.ano)  # virada de ano: 404 da corrida
-        if historico_so_leitura(None, instance.ano):
-            # Ciclo de HISTÓRICO (só o DAT e o superusuário chegam aqui, com a chave de reserva ligada). `NotificacaoInterna.acao_instancia`
-            # é `SET_NULL` e a notificação sem ação nunca some da caixa: os avisos do ciclo voltariam a quem não vê o histórico, sem ação
-            # e com o texto (município e projeto). Saem junto com ele (achado A5 do #2507). Desligado, ou ciclo do corrente: como sempre.
-            with transaction.atomic():
-                NotificacaoInterna.objects.filter(acao_instancia__ciclo=instance).delete()
-                instance.delete()
-            return
-        instance.delete()
+        # O serviço apaga o ciclo, os avisos dele quando é de histórico (achado A5 do #2507; o admin passa pelo mesmo serviço) e grava a linha
+        # de auditoria da exclusão.
+        apagar_ciclo(instance, ator=self.request.user, origem="api")
 
     def perform_create(self, serializer: CicloAcoesSerializer) -> None:
         with transaction.atomic():

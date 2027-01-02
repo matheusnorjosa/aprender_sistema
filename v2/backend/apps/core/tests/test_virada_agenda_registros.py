@@ -244,7 +244,7 @@ class TestFronteirasDeData:
         quando, corte, fixado, historico_visivel = FRONTEIRAS[fronteira]
         _com_tudo(tipo, agenda)
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=corte, ano_fixado=fixado)
+        gravar_config(ativo=True, corte=corte, ano_fixado=fixado, historico_liberada=True)
         # o registro de 2025 some em todas as datas desta tabela (é mais antigo que o ano anterior)
         esperado = tuple(n for n in tipo.historico if n in historico_visivel) + tipo.correntes
         with hoje(*quando):
@@ -268,7 +268,9 @@ class TestCriar:
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
         assert resposta.data["detail"] == "O histórico está fechado."
-        assert resposta.data["errors"] == {"field": tipo.campo}, "o erro aponta para o campo da data"
+        assert resposta.data["errors"] == {
+            tipo.campo: ["O histórico está fechado."]
+        }, "o erro aponta para o campo da data"
         assert not tipo.modelo.objects.exists(), "nada foi gravado"
 
     @porTipo
@@ -339,7 +341,7 @@ class TestEditar:
             resposta = api.patch(_detalhe(tipo, alvo), tipo.corpo("historico"), format="json")
         assert resposta.status_code == 400, resposta.data
         assert resposta.data["code"] == "historico_so_o_dat_grava"
-        assert resposta.data["errors"] == {"field": tipo.campo}
+        assert resposta.data["errors"] == {tipo.campo: ["O histórico está fechado."]}
         antes.pop("updated_at", None)
         depois = tipo.modelo.objects.filter(pk=alvo).values().get()
         depois.pop("updated_at", None)

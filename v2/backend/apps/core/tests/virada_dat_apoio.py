@@ -4,7 +4,7 @@ Apoio dos testes do DAT na virada de ano (PR 5a de 7): o "mundo" de compras, reg
 
 Não é arquivo de teste. Cada tabela tem uma linha por ano (a chave natural de todas leva o `ano`, então o mesmo
 município e o mesmo projeto servem a todos os anos). Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são
-histórico para quem não é do histórico (o DAT e o superusuário, quando a chave de reserva está LIGADA, o padrão de `gravar_config`; com
+histórico para quem não é do histórico (o DAT e o superusuário, quando a chave de reserva está LIGADA, `historico_liberada=True` explícito; com
 ela desligada, nem eles: `test_virada_dat_historico_fechado.py`); o ano sem ano (nulo) e 2027 em diante são do corrente.
 """
 
@@ -57,7 +57,7 @@ URL_COORDENADORES = "/api/dat/coordenadores/"
 URL_AUDITORIA = "/api/audit-logs/"
 URL_MAPA = "/api/metrics/map/"
 
-CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
+CODIGO_HISTORICO_FECHADO = "historico_so_o_dat_grava"
 
 
 class Pessoas(NamedTuple):

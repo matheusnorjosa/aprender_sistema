@@ -15,8 +15,11 @@ Uso:
     teto_h = parametros["AVAILABILITY_DAILY_LIMIT_HOURS"]
 
 Invalidação automática:
-    - Via signal post_save em apps/core/signals.py
-    - Chama bust_cfg(key) automaticamente quando Config é salvo
+    - Via signal post_save e post_delete em apps/core/signals.py
+    - Chama bust_cfg(key) quando Config é salvo ou apagado, na hora E de novo no `on_commit` (a limpeza só de antes do
+      commit deixava uma leitura concorrente repor a linha velha por 5 min; fora de `atomic()` o `on_commit` roda já)
+    - NÃO passam por sinal: `QuerySet.update()`, `bulk_update` e SQL cru. Quem os usa chama bust_cfg(key) DEPOIS da
+      gravação (e confere pela API): o valor velho vale até o TTL
 """
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownParameterType=false, reportUnknownArgumentType=false, reportMissingParameterType=false, reportOptionalMemberAccess=false, reportCallIssue=false, reportOptionalSubscript=false, reportArgumentType=false, reportMissingTypeStubs=false, reportAttributeAccessIssue=false, reportReturnType=false, reportGeneralTypeIssues=false

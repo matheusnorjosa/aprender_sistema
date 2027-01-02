@@ -116,12 +116,12 @@ class TestConfigService:
         result1 = get_cfg("test_cache", {})
         assert result1 == {"VALUE": 500}
 
-        # Deletar config do DB
-        Config.objects.filter(key="test_cache").delete()
+        # Mudar o DB por fora dos sinais: `.delete()` passou a limpar o cache (post_delete, ajustes B da virada), e `.update()` não
+        Config.objects.filter(key="test_cache").update(value={"VALUE": 999})
 
         # Segunda leitura (hit, ainda retorna do cache)
         result2 = get_cfg("test_cache", {})
-        assert result2 == {"VALUE": 500}, "Deve retornar do cache mesmo após delete no DB"
+        assert result2 == {"VALUE": 500}, "Deve retornar do cache mesmo após mudar o DB sem sinal"
 
     def test_bust_cfg_manual(self):
         """

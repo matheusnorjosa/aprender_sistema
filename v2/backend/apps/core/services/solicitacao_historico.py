@@ -67,9 +67,10 @@ TEXTOS_DO_HISTORICO = {
     "P": "Já há um bloqueio nesse horário.",
 }
 
-# O código é contrato da API e não muda (o nome ficou de antes da chave de reserva); a mensagem vale para todos: com a chave
-# desligada nem o DAT grava, e "só o DAT grava" seria falso.
-CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
+# O VALOR do código é contrato da API e não muda (`historico_so_o_dat_grava` ficou de antes da chave de reserva); o NOME da constante diz a
+# verdade (ajustes B, F9 do #2504): o histórico está fechado para quem não é do histórico, e com a chave desligada nem o DAT grava. A mensagem
+# vale para todos: "só o DAT grava" seria falso.
+CODIGO_HISTORICO_FECHADO = "historico_so_o_dat_grava"
 MENSAGEM_HISTORICO_FECHADO = "O histórico está fechado."
 
 
@@ -92,7 +93,7 @@ def exigir_data_gravavel(
     nome da data no corpo (`inicio` no evento e no bloqueio, `start_date` no deslocamento).
     """
     if historico_so_leitura(user, inicio, fim):
-        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
+        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_HISTORICO_FECHADO)
 
 
 type Escondidos = frozenset[tuple[str, int]]

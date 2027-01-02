@@ -59,7 +59,7 @@ from .rbac.policies import (
     vinculos_alvo_deslocamento,
 )
 from .serializers import DeslocamentoSerializer, UsuarioOptionSerializer
-from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel
+from .services.agenda_historico import exigir_janela_gravavel, exigir_registro_gravavel, so_o_fim_mudou
 from .services.visibilidade_ano import q_visivel_vigente
 from .utils.net import get_client_ip
 from .views_options import formadores_do_setor
@@ -357,6 +357,10 @@ class DeslocamentoViewSet(viewsets.ModelViewSet):
             serializer.validated_data.get("start_date", instance.start_date),
             serializer.validated_data.get("end_date", instance.end_date),
             campo="start_date",
+            campo_do_fim=(
+                "end_date" if so_o_fim_mudou(serializer.validated_data, instance, "start_date", "end_date") else None
+            ),
+            inicio_anterior=instance.start_date,
         )
 
         # #1454: bloqueia reatribuição do dono para terceiro sem delegação.

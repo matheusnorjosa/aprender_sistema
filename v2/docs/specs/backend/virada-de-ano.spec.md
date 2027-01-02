@@ -1,7 +1,7 @@
 ---
 title: Virada de ano (visibilidade por ano, núcleo)
 status: draft
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 sources_of_truth:
   - v2/backend/apps/core/services/visibilidade_ano.py
   - v2/backend/apps/core/services/solicitacao_historico.py
@@ -14,6 +14,12 @@ sources_of_truth:
   - v2/backend/apps/core/services/availability_service.py
   - v2/backend/apps/core/services/dat_historico.py
   - v2/backend/apps/core/services/demanda_historico.py
+  - v2/backend/apps/core/services/acoes_internas_exclusao.py
+  - v2/backend/apps/core/services/compra_pendencias.py
+  - v2/backend/apps/core/services/config_service.py
+  - v2/backend/apps/core/signals.py
+  - v2/backend/apps/core/exceptions.py
+  - v2/backend/apps/core/admin.py
   - v2/backend/apps/core/views/acoes_notificacao.py
   - v2/backend/apps/core/views/relacionamento.py
   - v2/backend/apps/core/serializers/acoes_notificacao.py
@@ -65,6 +71,15 @@ sources_of_truth:
   - v2/backend/apps/core/tests/test_virada_5b_auditoria.py
   - v2/backend/apps/core/tests/test_virada_5b_desligado.py
   - v2/backend/apps/core/tests/test_virada_pendencias.py
+  - v2/backend/apps/core/tests/test_virada_b_config_cache.py
+  - v2/backend/apps/core/tests/test_virada_b_erro_de_recusa.py
+  - v2/backend/apps/core/tests/test_virada_b_trilha_compra_plano.py
+  - v2/backend/apps/core/tests/test_virada_b_maquina_explicita.py
+  - v2/backend/apps/core/tests/test_virada_b_ano_duplicado.py
+  - v2/backend/apps/core/tests/test_virada_b_ciclo_exclusao.py
+  - v2/backend/apps/core/tests/test_virada_b_pendencias_evento_que_nao_atende.py
+  - v2/backend/apps/core/tests/test_virada_b_piso_do_inicio.py
+  - v2/backend/apps/core/tests/test_virada_b_grade_licenca.py
   - v2/backend/apps/core/tests/test_virada_vigente.py
   - v2/backend/apps/core/tests/test_virada_vigente_grade_trilha.py
   - v2/backend/apps/core/tests/test_virada_check_recusa.py
@@ -80,7 +95,7 @@ related:
 
 # Virada de ano: visibilidade por ano
 
-> **Estado: núcleo (PR 1 de 7), eventos (PR 2 de 7), Grade, bloqueios e deslocamentos (PR 3 de 7), painéis, relatórios, mapa e Google (PR 4 de 7), DAT (compras, registros, cadastros, ações e plano, mais o mapa de compras: PR 5a de 7) e ciclos e ações internas, Relacionamento e taxa de retrabalho (PR 5b de 7), DESLIGADOS.** O interruptor nasce desligado e, desligado, o sistema se
+> **Estado: núcleo (PR 1 de 7), eventos (PR 2 de 7), Grade, bloqueios e deslocamentos (PR 3 de 7), painéis, relatórios, mapa e Google (PR 4 de 7), DAT (compras, registros, cadastros, ações e plano, mais o mapa de compras: PR 5a de 7) e ciclos e ações internas, Relacionamento e taxa de retrabalho (PR 5b de 7), mais os **ajustes B** (qualidade e auditoria, sem regra nova: ver "Ajustes B"), DESLIGADOS.** O interruptor nasce desligado e, desligado, o sistema se
 > comporta exatamente como hoje. O PR 2 liga o filtro de ano nas leituras de **evento** (`Solicitacao`) e a recusa de
 > escrita no evento de histórico; o PR 3 faz o mesmo com o **bloqueio** (`AvailabilityBlock`), o **deslocamento** e a **Grade
 > mensal** (e com as linhas deles na trilha de auditoria); o PR 4 liga o mesmo filtro nos painéis, relatórios, mapa e telas do
@@ -138,6 +153,10 @@ usuário, até o anônimo e o nulo) e o sistema se comporta como hoje.
 | mestre (implantação) | variável de ambiente `VIRADA_DE_ANO_ATIVA` lida em `settings.py` (`ler_virada_de_ano_ativa`) | quem recria a stack | **desligado** |
 | operacional | campo `ativo` do `Config` `virada_de_ano` (`{"ativo": bool, "ano_fixado": int \| null, "corte": "AAAA-MM-DD" \| null, "historico_liberada": bool}`) | só o superusuário (rota do PR 6) | desligado (sem a chave); corte 01/02; `historico_liberada` desligada |
 
+- **Estado de produção (29/12/2026):** o MESTRE está **LIGADO** desde 28/12 e o `ativo` do `Config` está **DESLIGADO** (sem linha): o sistema responde
+  como antes, mas lê o `Config` (a chave `virada_de_ano`), que o cache guarda por 5 minutos. A leitura **FRIA** custa 1 consulta por 5 minutos
+  (por processo ou por cache), e nenhuma outra consulta muda. Só com a variável desligada nem o `Config` é consultado. Ligar é UMA gravação no
+  `Config` (`ativo=true`), sem deploy no meio: os itens "antes de ligar" estão listados em "O que ainda NÃO existe" e nos ajustes B.
 - `VIRADA_DE_ANO_ATIVA`: `true` ou `1` ligam; ausente, vazio, `false` e `0` desligam; qualquer outro valor derruba a
   subida (erro de digitação no kill switch não passa calado). É lida **na hora da chamada** (`settings.VIRADA_DE_ANO_ATIVA`),
   e com o mestre desligado o `Config` nem é consultado. Trocar exige recriar a stack pelo procedimento de produção
@@ -214,11 +233,14 @@ reserva no `Config` `virada_de_ano`, o campo `historico_liberada`, o reabre para
 - **Como se vira.** Não há tela nem rota (a do superusuário é do PR 6). A chave **não** entra nos `_CAMPOS_POR_CHAVE` do
   `PUT /api/config/` (um teste prova que quem tem `manage_admin_registries` não a liga por ali). Por enquanto só quem tem
   gravação em produção, a pedido de Matheus, grava `"historico_liberada": true` na **mesma** linha do `Config` `virada_de_ano`
-  (`update_or_create`, uma linha só). Pelo ORM (`save`, `update_or_create`) o sinal limpa o cache do `Config` e vale na hora;
-  por SQL cru ou `QuerySet.update()` o sinal não roda e o valor antigo vale por até 5 minutos (o TTL de `get_cfg`).
+  (`update_or_create`, uma linha só). Pelo ORM (`save`, `update_or_create`, `.delete()`) o sinal `post_save` e `post_delete` limpa o cache do `Config` na hora **e de novo no
+  `on_commit`** (ver "Cache do `Config`", abaixo); por SQL cru, `QuerySet.update()` ou `bulk_update` o sinal não roda e o valor antigo vale por até 5
+  minutos (o TTL de `get_cfg`): quem os usa chama `bust_cfg("virada_de_ano")` DEPOIS da gravação.
 - **Fora da chave, a decidir por Matheus** (leem ou escrevem em todos os anos sem passar por `ve_historico`; nada disso mudou):
   - o admin do Django (`admin.py`, `admin_site`, só do superusuário: evento, bloqueio, deslocamento, participação, ação do DAT,
-    ciclo, trilha de auditoria e outros);
+    ciclo, trilha de auditoria e outros). **A exclusão de ciclo e de ação interna pelo admin passa pelo mesmo serviço da API** (ajustes B,
+    `services/acoes_internas_exclusao.py`): limpa os avisos do ciclo de histórico e grava a linha de auditoria; o resto do admin segue exceção
+    escrita (F1 do #2504, decisão de Matheus);
   - a exportação do próprio titular (`lgpd_export_service`: eventos, participações e bloqueios dele, de qualquer ano);
   - os importadores `SuperuserOnly` de bloqueios e deslocamentos (`ImportBloqueiosView`, `ImportJobBloqueiosUploadView` e
     `ImportDeslocamentosView`);
@@ -229,9 +251,12 @@ reserva no `Config` `virada_de_ano`, o campo `historico_liberada`, o reabre para
     aqui; cada superfície tem teste nos dois estados dela (ligada e desligada).
   - o `AcaoDAT` legado (`dat/acoes/`, só quem tem `manage_admin_registries`: o DAT e o superusuário): lê todos os anos mesmo com a chave desligada;
     sem tela, sem coluna `ano`, fora dos cinco modelos do PR 5a e da guarda.
-  - as três decisões "a máquina vê tudo" que não passam por `ve_historico`: a ausência de `request` no contexto do serializer do ano
-    (`serializers/ano_historico.py`), o cartão do coordenador sem `request` e `acoes_do_coordenador(sem_usuario=True)`. Um chamador novo que esqueça
-    o `request` conta o histórico inteiro, com a chave ligada ou não.
+  - as decisões "a máquina vê tudo" que não passam por `ve_historico` agora são **declaradas** (ajustes B, A6 do #2505 e A10 do #2507): a máquina (uma
+    tarefa, um comando) pede `context={"maquina": True}` nos serializers do ano (`serializers/ano_historico.py`: o validador do ano da compra, do
+    registro, do cadastro, da ação, do plano e do ciclo), na `data_contato` da demanda e no cartão do coordenador, e `maquina=True` em
+    `acoes_do_coordenador`. Sem o `request` e sem a declaração vale o **usuário nulo**: só o corrente, e a escrita no histórico é recusada (com o
+    interruptor desligado, nada é recusado). Um chamador novo que esqueça o `request` fica fechado, não aberto. Hoje nenhum código de produção
+    usa a declaração: o importador e os comandos gravam pelo ORM, sem serializer; ela existe para quem vier.
 - **A tela Todos os Eventos** (`/solicitacoes/todos-eventos`, só o DAT e o superusuário a abrem) lê `/api/solicitacoes/`: segue a
   regra, e com a chave desligada mostra só o corrente.
 
@@ -436,7 +461,7 @@ registro de histórico, o mesmo 404 de um id que não existe (a resposta inteira
 |---|---|
 | Lista, detalhe, `?owner=me`, `?usuario_id=` de bloqueio (`/api/availability-blocks/`) | `AvailabilityBlockViewSet.get_queryset`: `q_visivel_vigente(user, "inicio", "fim", com_hora=True)` depois do escopo do papel (AND: só tira, nunca dá alcance), em todos os ramos e nas ações de escrita |
 | Lista, detalhe e filtros de deslocamento (`/api/deslocamentos/`) | `DeslocamentoViewSet.get_queryset`: `q_visivel_vigente(user, "start_date", "end_date", com_hora=False)` depois do escopo do papel |
-| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_janela_gravavel` (`services/agenda_historico.py`; o mesmo erro, código e mensagem de `exigir_data_gravavel`, a do evento): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Só a janela que TERMINOU antes do primeiro ano visível é recusada. Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
+| Criar (POST) e levar a data para o histórico (PUT e PATCH) | `exigir_janela_gravavel` (`services/agenda_historico.py`; o mesmo erro, código e mensagem de `exigir_data_gravavel`, a do evento): 400 `historico_so_o_dat_grava`, no campo `inicio` (bloqueio) ou `start_date` (deslocamento). Só a janela que TERMINOU antes do primeiro ano visível é recusada. **O erro aponta o campo que causou a recusa (A7 dos ajustes B):** o do início na criação e na edição que moveu o início (a janela inteira para o passado); o do FIM (`fim` ou `end_date`) na edição que só encurtou o fim, porque a janela só é histórica quando o fim já passou. Na edição vale o valor de **depois** (`inicio` e `fim`, ou `start_date` e `end_date`); o de antes o `get_object` já barrou |
 | Editar e excluir o registro de histórico | `get_object` dá o 404 do id inexistente; a **corrida** (o corte passa entre a leitura e a gravação) cai em `exigir_registro_gravavel` (`services/agenda_historico.py`) sobre a linha lida, também 404, **antes** do 403 de quem não delega, e nada é gravado |
 | Grade Mensal (`/api/availability/monthly/`) | `mes_visivel` (só a data do mês) e linha a linha (`build_monthly_grid(..., para=user)`, `para` obrigatório): `q_visivel_solicitacao` (evento), `q_visivel_vigente` (bloqueio e deslocamento); as pessoas listadas por participação e a CH também só contam o que quem lê vê. O mês de histórico é montado só com o que a pessoa vê e vira a grade vazia com o aviso se não sobrar marca (`com_o_aviso_do_historico`; ajustes A). A chave do cache leva `impressao_visibilidade` e `mes_visivel` |
 | Conflitos `T` e `P` (bloqueio) do choque de agenda (`check`, `check-many`, 400 e 409 de criar, editar, aprovar e criar em lote) | `ocultar_historico` e `_guarda_para`: o bloqueio de histórico que a pessoa não vê continua barrando, mas sai sem `ref_id` e sem o horário ("Já há um bloqueio nesse horário"). O bloqueio que ainda vale (fim do primeiro ano visível em diante) **não** é histórico e não é mascarado (`ids_de_historico`, `q_visivel_vigente`). O `ref_id` de `T`/`P` é de outra tabela que o de `X`/`D`/`C`: o que se esconde é o par (origem, id) |
@@ -588,9 +613,10 @@ o Controle inclusive, veem só o corrente e levam, para o id de histórico, o me
   aplicada à compra; **pergunta a Matheus** (relatório da revisão independente do #2505, pergunta 1).
 - Com a chave de reserva ligada o superusuário e o DAT escrevem em tudo (desligada, nem eles); o interruptor desligado e a carência não recusam
   ninguém. A tela de Compras oferece 2026 no seletor de ano de uso e a tela não muda neste PR (frontend fora do escopo). **A recusa chega à tela
-  com o formato `errors: {"field": "ano_uso"}`** (o mesmo do evento, do bloqueio e do deslocamento, `ValidationAPIError(field=...)`), que
-  `errosDosCampos` e `mensagemDoErro` não leem como erro de campo: a tela mostra "Corrija os campos destacados." sem destacar nada, e o texto do
-  `detail` não aparece (achado A1 da revisão independente; a correção é na origem comum, em PR de ajustes à parte, antes de ligar).
+  com o formato `errors: {"ano_uso": ["O histórico está fechado."]}`** (o mesmo do evento, do bloqueio, do deslocamento, da demanda e do ciclo,
+  `ValidationAPIError(field=...)`), que `errosDosCampos` e `mensagemDoErro` leem como erro de campo: a tela mostra a mensagem no campo. Antes
+  saía `errors: {"field": "ano_uso"}` e a tela mostrava só o nome do campo (achado A1 da revisão independente; corrigido na origem comum nos ajustes B,
+  ver "Ajustes B").
 - **Máquina e importadores não passam por aqui:** o `export_contract_importer`, os comandos `criar_registros_das_compras` e `split_dat_registros_por_ano`,
   `recompute_registros` (que regrava o `nr_codigos` de todos os anos do par, valor derivado) e a regra da compra leem e escrevem todos os anos, sem
   usuário e sem filtro. As rotas de importação por tela (`ControleImportAcoesView`, `DATImportCadastrosView`) exigem `SuperuserOnly` e gravam pelo ORM
@@ -611,8 +637,14 @@ evento de novembro de 2026 do mesmo projeto: o par é **pendente para todos**, c
 A conta é por **par** (município, projeto), e o par junta compras de anos diferentes: o par com ao menos uma compra do corrente (com ano) só é atendido por
 evento do corrente; o par só com compra de histórico ou sem ano, por evento de qualquer ano. O ano da compra entra como contagem (`compras_do_corrente`) e a
 decisão sai em Python, porque um termo por `ano_uso` dentro do `GROUP BY` partiria o par em um por ano. Desligado, o `annotate` é o de sempre (mesmo SQL).
-A leitura do evento de qualquer ano é `regra` na guarda, com este porquê escrito. A regra mora na consulta de `DATCompraViewSet.pendencias` e
-tem teste nos dois estados da chave de reserva.
+A leitura do evento de qualquer ano é `regra` na guarda, com este porquê escrito. A consulta (as anotações `evento_do_corrente` e `evento_de_qualquer_ano`
+e a contagem `compras_do_corrente`) mora em `DATCompraViewSet.pendencias`, **na view** (mover as leituras mexeria no SQL e na entrada da guarda: ficam, por
+decisão registrada nos ajustes B); a **decisão por par** (pura, em Python) mora em `services/compra_pendencias.py` (R2-12 do #2507). Tem teste nos dois estados da
+chave de reserva e com o interruptor desligado. **O filtro `?ano_uso=` (e os demais filtros da lista de compras) recorta as compras ANTES da decisão por par**
+(R2-5 do #2507): o par com compra de 2025 e de 2027 e só evento de 2025 é pendente sem filtro e deixa de ser pendente com `?ano_uso=2025` para quem vê o histórico
+(a compra de 2025 sozinha é de histórico e é atendida pelo evento de 2025); para quem não vê o histórico o filtro de histórico devolve vazio. É consequência do
+desenho por par (o filtro já mudava o par antes da virada), não erro: o veredito vale para o **recorte por ano de uso**, e a tela deveria dizer isso. O evento que NÃO
+atende (reprovado, ou cancelado na agenda com o Cancelar confirmado) não atende nenhuma das duas contas, e isso tem teste (`test_virada_b_pendencias_evento_que_nao_atende.py`).
 
 **A trilha de auditoria** (`/api/audit-logs/`, Controle e DAT; `scope_auditoria` → `filtrar_linhas_do_dat`, em `services/trilha_agenda.py`). A
 linha dos cinco modelos some para quem não é do histórico quando o ano dela é de histórico. O ano vem de **duas fontes**, e a linha só fica se nenhuma
@@ -620,23 +652,26 @@ delas é de histórico:
 
 | Modelo na trilha | Id do retrato | Ano no retrato | Linha viva |
 |---|---|---|---|
-| `DATCompra` (a tela e o importador) | `dat_compra_id` | **não traz** (a tela grava só ids e números) | `ano_uso` |
+| `DATCompra` (a tela e o importador) | `dat_compra_id` | `ano_uso` **nas linhas novas da tela** (ajustes B: criação, edição de/para e exclusão); as antigas e as do importador **não trazem** | `ano_uso` |
 | `DATRegistro` | `registro_id` | `ano` | `ano` |
-| `PlanoFormacoes` (a exclusão) | `plano_id` | **não traz** | `ano` |
+| `PlanoFormacoes` (a exclusão) | `plano_id` | `ano` **nas linhas novas** (ajustes B); as antigas **não trazem** | `ano` |
 | `DATCadastro`, `DATAcao` | `dat_cadastro_id`, `dat_acao_id` | `ano` (nenhum código grava hoje: forma esperada) | `ano` |
 
 Regra: o retrato **não** diz um ano de histórico (a chave não existe, o JSON é nulo, ou o ano é legível e não vem antes do primeiro ano visível) **e** (a
 linha viva existe e é do corrente, **ou** ela não existe mais e o retrato traz o ano). Sem nenhuma das duas fontes, a linha **fecha** (a falta de dado
-nega): a **exclusão de compra e a de plano** (a linha viva já não existe e o retrato não leva o ano) somem para o Controle; o DAT as lê. **Todas** as linhas de uma compra ou de um plano
-apagado somem (a de criação, as de edição e a de exclusão), não só a de exclusão, porque nenhuma delas traz o ano: enquanto a compra existe, o ano dela vale
-para todas as linhas; apagada ela, nenhuma tem de onde tirar o ano. Acrescentar o
-ano ao retrato mudaria o conteúdo da trilha (e não seria igual à `main` desligado): fica para depois do PR 7, se Matheus quiser. A conta é no banco,
+nega): a **exclusão de compra e a de plano GRAVADAS ANTES dos ajustes B** (a linha viva já não existe e o retrato não leva o ano) somem para o Controle; o DAT as lê
+(só com a chave ligada). **Todas** as linhas antigas de uma compra ou de um plano apagado somem (a de criação, as de edição e a de exclusão), não só a de exclusão, porque nenhuma delas traz o
+ano: enquanto a compra existe, o ano dela vale para todas as linhas; apagada ela, nenhuma tem de onde tirar o ano. **Ajustes B:** as linhas NOVAS (da tela) levam o `ano_uso`
+da compra (criação, edição de/para e exclusão) e o `ano` do plano (a exclusão, a única linha dele): apagada a compra ou o plano, o retrato diz o ano e a linha aparece ao
+Controle e ao DAT quando é do corrente (com a chave desligada também), e só a quem vê o histórico quando é de histórico. O `filtrar_linhas_do_dat` já lia essa chave quando a linha
+viva não existe mais: só faltava quem a gravasse. As linhas antigas continuam fechadas (sem data-fix); as do importador (`_ligar_produto`) não levam o ano. O
+conteúdo das linhas novas ganha uma chave (`ano_uso` ou `ano`): é a única diferença de conteúdo da trilha; status, corpo das listas de dados e SQL seguem os da `main` desligada. A conta é no banco,
 sobre o texto do retrato (`COLLATE "C"`, quatro algarismos ASCII), com SQL de tamanho fixo (subconsultas, nenhum `IN` por linha) e nenhuma consulta nova.
 Ano ilegível (texto, decimal, sinal, cinco algarismos, lista, booleano) e retrato que não é um objeto **não casam com nada** e a linha fecha, sem derrubar
 a trilha. Um teste de paridade compara a conta de texto com `historico_so_leitura` para os anos de 1900 a 9999. O detalhe por id da linha escondida dá o
 404 de um id inexistente. O superusuário e o DAT (com a chave de reserva ligada) e o interruptor desligado recebem a trilha inteira; com a chave
-desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação e a exclusão de uma compra ou de um plano do corrente que foi apagado
-(o retrato não leva o ano; acrescentá-lo fica para depois do PR 7, se Matheus quiser, como dito acima).
+desligada eles recebem o que o Controle recebe: leem a criação e a exclusão de uma compra ou de um plano do corrente que foi apagado **se a linha for nova** (ajustes B), e nem eles leem a
+antiga.
 
 **Limites declarados.**
 
@@ -652,8 +687,8 @@ desligada eles recebem o que o Controle recebe, e **nem eles leem** a criação 
   `ano` (só `data_registro`), sem tela que a leia (o modelo se diz LEGACY; o importador `dat_cadastros_import` ainda escreve nela). Lê todos os anos
   e **não é um dos cinco modelos** deste PR nem consta em `MODELOS_COM_ANO`: fica fora da guarda e fora da chave, a decidir por Matheus (ver "Fora da chave").
 - **Desligado = a `main`**: mesmas rotas, corpo, status e SQL, na bateria comparada da revisão. A única diferença de consulta é a leitura do `Config`
-  (`core_config`, chave `virada_de_ano`): com a variável de ambiente ligada e `ativo` desligado, a primeira leitura a frio acrescenta 1 consulta (o Redis
-  guarda o `Config` por 5 minutos); com a variável desligada, que é o estado de produção hoje, nenhuma. "Mesmas consultas SQL" vale com o cache aquecido.
+  (`core_config`, chave `virada_de_ano`): com a variável de ambiente ligada e `ativo` desligado (**o estado de produção desde 28/12/2026**, o mestre está ligado), a primeira leitura a
+  frio acrescenta 1 consulta (o Redis guarda o `Config` por 5 minutos: 1 por 5 minutos por cache); com a variável desligada, nenhuma. "Mesmas consultas SQL" vale com o cache aquecido.
 - A leitura de compras do **dashboard de compras** e das **pendências** que passa por `get_queryset` herda o filtro; o total de municípios de referência
   e a cobertura do dashboard (`MunicipioReferencia`) não dependem do ano.
 - **A tela de Compras e os cadastros no frontend** não mudam neste PR: o seletor de ano oferece 2026 depois do corte e a recusa volta como 400.
@@ -687,6 +722,16 @@ Relacionamento: nos dois casos a comparação útil, com a chave desligada, é "
 - **Criar ou levar o ano do ciclo para o histórico** (POST, PUT e PATCH) é recusado a quem não é do histórico com erro de validação no campo `ano`
   (`code: "historico_so_o_dat_grava"`, "O histórico está fechado."). Sai do **validador do campo** (`serializers/ano_historico.py`, o mesmo do DAT),
   antes do validador de unicidade: a resposta é igual exista ou não o ciclo da chave natural (projeto, município, semestre, ano).
+- **Apagar o ciclo e a ação (ajustes B; serviço único `services/acoes_internas_exclusao.py`, chamado pela API e pelo admin do Django).** Os avisos
+  (`NotificacaoInterna`, `acao_instancia` é `SET_NULL`) do ciclo saem junto **só quando o ciclo é de histórico e o interruptor está ligado**
+  (`historico_so_leitura(None, ano)`, a mesma condição da API de antes), e o filtro é **por ciclo** (`acao_instancia__ciclo=<este>`), nunca por ano: dois ciclos do
+  mesmo ano não perdem os avisos um do outro. Ciclo do corrente, ou com o interruptor desligado: o aviso fica sem ação, como na `main`. **Apagar o ciclo grava UMA linha
+  de auditoria** (`AuditLog.Action.DELETE`, `model_name="CicloAcoes"`, na mesma transação): quem, quando (a data da linha), `ciclo_id`, `projeto_id`, `municipio_id`, `semestre`,
+  `ano`, `via` (`api` ou `django_admin`), `acoes_removidas` e `avisos_removidos`, só ids e números. Grava **com o interruptor ligado ou desligado** (decisão "registrar
+  tudo"; é rastro, não regra), e a linha passa pelo filtro de ano da trilha como as demais do 5b: a de um ciclo de histórico só aparece a quem vê o histórico (hoje, ninguém), a do corrente
+  ao Controle e ao DAT. Apagar a **ação** sozinha (só o admin) limpa os avisos dela pela mesma regra e **não grava linha própria** (o `LogEntry` do admin a guarda; a linha de
+  `AcaoInstancia` na trilha vale pelo ano da linha viva, e a apagada fecharia). Sem campo novo, sem migração. As leituras de contagem do serviço são do ciclo que o ator já
+  achou, fora de `SERVICOS_DE_LEITURA` da guarda.
 - **Editar e excluir o ciclo, registrar âncora e concluir a ação** de histórico: o `get_object` dá o 404; a **corrida** (o corte passa entre a leitura e a
   gravação) cai em `exigir_linha_gravavel` (`services/dat_historico.py`) sobre a linha lida (o `ano` do ciclo vem do `select_related`, **sem
   consulta a mais**), no `perform_update`, no `perform_destroy`, no `registrar_ancora` e no `concluir`: o mesmo 404, e nada é gravado. A releitura sob trava
@@ -705,7 +750,7 @@ ano vem da linha viva (no ciclo, também do retrato da criação):
 
 | Modelo na trilha | Id do retrato | Ano no retrato | Linha viva |
 |---|---|---|---|
-| `CicloAcoes` (criação; a edição e a exclusão não são auditadas) | `ciclo_id` | `ano` | `ano` |
+| `CicloAcoes` (criação e, desde os ajustes B, a **exclusão**; a edição não é auditada) | `ciclo_id` | `ano` | `ano` |
 | `AcaoInstancia` (âncora e conclusão) | `acao_instancia_id` | **não traz** | `ciclo__ano` |
 | `Demanda` | `demanda_id` | **não traz** | `q_visivel_demanda` (concluída e antiga é histórico; a aberta fica) |
 | `EncaminhamentoDemanda` | `demanda_id` | **não traz** | a mesma demanda (a linha do tempo segue a demanda) |
@@ -741,8 +786,9 @@ compras, formações e eventos). Um teste trava as duas pontas (`test_a_busca_se
 
 **Limites declarados.**
 
-- **`NotificacaoInterna` não passa pela guarda** (`MODELOS_COM_ANO` não a lista): o teste de comportamento a protege (`test_virada_notificacoes.py`). O mesmo
-  vale para `Count("demandas")` (manager reverso). `Formacao` passou a ser vista pela guarda no PR 5b (achado A2 da revisão do #2505).
+- **`NotificacaoInterna` passou a ser LIDA pela guarda nos ajustes B** (`MODELOS_LIDOS_ALEM_DOS_COM_ANO`; R2-10 do #2507: tirar o filtro do `get_queryset` passava
+  calado), embora siga fora de `MODELOS_COM_ANO` (não tem ano nem linha na trilha); o teste de comportamento também a protege (`test_virada_notificacoes.py`). Fica de
+  fora o manager reverso: `Count("demandas")`. `Formacao` passou a ser vista pela guarda no PR 5b (achado A2 da revisão do #2505).
 - **A guarda não vê `CategoriaDemanda`:** a contagem por categoria é coberta por teste, não pelo scanner (e o SQL dela, para quem vê tudo, tem teste próprio:
   achado A13 do #2507).
 - **Pontos cegos da guarda declarados no PR 5b** (achado A9; a guarda não acusa nenhum, a revisão humana é quem os pega): `EncaminhamentoDemanda` não está em
@@ -764,7 +810,7 @@ consultas em todas as rotas que o PR toca (bateria de comparação contra a `mai
 depois de normalizar o que não é regra (o nome do `SAVEPOINT`, o relógio real de `created_at` e a ordem de um `IN` que vem de `frozenset`). **Única
 diferença de SQL:** com a variável ligada e o cache do `Config` frio, no `check` e no `check-many` a leitura do `Config` vem antes do choque (as mesmas
 consultas, em outra ordem). Com a variável desligada, nenhuma leitura de `Config`. Frontend, migração, cache (F4 e F5) e o formato do `errors` do 400
-(A1) ficam de fora.
+(A1) ficam de fora (o formato é dos ajustes B).
 
 **R2: bloqueio e deslocamento que ainda valem (decisão de Matheus, 28/12/2026, opção B).** A licença de 15/12/2026 a 31/03/2027, que a decisão de
 22/12 chamava de "caso que não existe", existe. Bloqueio e deslocamento que COMEÇAM em ano de histórico mas AINDA VALEM no primeiro ano visível
@@ -801,7 +847,7 @@ consultas da Grade e a usar o cache (antes respondia sem consulta); o `gerencia_
 o código e o título do conflito, e o `pendentes` do `check-many` o intervalo exato do pendente escondido; sem teto de janela, 50 pessoas por
 chamada). Agora a janela que `historico_so_leitura(user, inicio, fim)` já considera histórica (a regra do EVENTO: criar e editar um evento para ela
 dão 400) recebe, em `check` e em `check-many`, a **mesma recusa fixa da escrita**: 400, `code: "historico_so_o_dat_grava"`, `detail: "O histórico
-está fechado."`, `errors: {"field": "inicio"}` (o formato dos outros pontos; o formato do `errors` é do PR de ajustes B). A recusa vem **depois** de
+está fechado."`, `errors: {"inicio": ["O histórico está fechado."]}` (o formato dos outros pontos, de `ValidationAPIError(field=...)` nos ajustes B). A recusa vem **depois** de
 levar `inicio` e `fim` para o fuso e **antes** de qualquer consulta de agenda, e é a mesma com ou sem ocupação (um teste prova a resposta idêntica);
 **nunca** `ok: true` com lista vazia. Com a chave desligada nem o DAT e o superusuário consultam o histórico; com ela ligada eles recebem a resposta de
 hoje. O choque segue **inteiro** para as janelas que a pessoa pode gravar (o corrente e a cláusula de 31/12), com a máscara de sempre.
@@ -837,6 +883,78 @@ leitura): é isso? (2) O mês de histórico que tem uma licença que ainda vale 
 tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esconder? (4) A varredura de 31/12 e a folga D (acima) são aceitas? (5) O evento pendente de histórico que ocupa o corrente deixou de aparecer na prévia do
 `check-many`, nem como `oculto` (era só o horário dele): é isso?
 
+**Respondidas por Matheus em 29/12/2026:** (1) piso e sem puxar para trás (item 13 dos ajustes B); (2) a aba geral mostra quem tem licença vigente (item 14); (3) e (4) mantidos como
+estão (item 15). A (5) segue como está.
+
+## Ajustes B (29/12/2026): qualidade e auditoria; e as decisões de Matheus de 29/12/2026 sobre a revisão do #2509
+
+Um PR de ajustes antes de ligar o `ativo` (refs #2458, parcial). O erro fica legível, a trilha ganha o ano, e os caches e os apoios ficam
+fiéis; e entram as quatro decisões de Matheus de 29/12/2026 sobre as perguntas do #2509 (itens 13 a 15 abaixo: duas mudam regra e ficam registradas aqui). O que muda de comportamento com o interruptor DESLIGADO está na lista fechada do fim desta seção.
+
+1. **Erro de recusa legível** (A1 do #2505, A4 do #2507). `ValidationAPIError(message=..., field=...)` publica `errors: {campo: [mensagem]}` (formato do erro de campo do DRF,
+   que `errosDosCampos` e `mensagemDoErro`, `frontend/src/utils/errors.ts`, já leem), mantendo `detail` e `code`. Antes saía `errors: {"field": "campo"}` e a tela mostrava só o
+   nome do campo. Corrigido NA ORIGEM (`apps/core/exceptions.py`): o raio (varredura por `ast` em `v2/backend`) são 15 chamadas com `field=` (a recusa de histórico em 4 serviços,
+   a justificativa da reprovação e os 9 filtros do mapa), nenhuma posicional, nenhuma subclasse, nenhum consumidor de `errors.field` no frontend, na Playwright nem nos scripts.
+   Provado em Node com as funções de `errors.ts` sobre o corpo real: "O histórico está fechado." no campo `ano_uso` (antes: "ano_uso"). O frontend não mudou.
+2. **Ano nas linhas novas da trilha de compra e de plano** (lacuna de auditoria do 5a): ver "A trilha de auditoria" do 5a. A compra grava `ano_uso` e o plano grava `ano`.
+3. **F4, o cache da Grade** (#2504). A chave do cache sai da `impressao_visibilidade` lida ANTES de montar; se a chave de reserva virar durante a montagem, a grade podia ser guardada
+   sob a impressão errada. Agora a impressão é relida DEPOIS de montar (`views_availability_monthly.py`): se mudou, a resposta sai e o cache não é gravado. A impressão (classe, ano vigente e carência) carrega tudo o que decide `mes_visivel`, então o mês não é relido (a mutação provou que a releitura era redundante). Limite: se a
+   chave virar e desvirar dentro da mesma requisição, a impressão relida é igual e a grade é guardada (a janela é de milissegundos e o dado é o mesmo da impressão).
+4. **F5, o cache do `Config`** (#2504). O sinal `post_save` limpava o cache ANTES do commit: uma leitura concorrente relia a linha velha e a repunha por 5 minutos. Agora `post_save` e
+   `post_delete` limpam na hora **e** de novo no `transaction.on_commit` (fora de `atomic()` o `on_commit` dispara na hora: as duas limpezas ficam juntas; dentro, depois do commit
+   mais externo). **Procedimento para mexer na chave `virada_de_ano`:** gravar SEMPRE na mesma linha (`update_or_create`, com `effective_at`), deixar o cache ser limpo DEPOIS do commit e
+   **conferir pela API** (a leitura que a tela faz) em vez de supor. `update_or_create` e `save()` passam pelo sinal; `.delete()` (de objeto ou de `QuerySet`) passa pelo `post_delete`;
+   `QuerySet.update()`, `bulk_update` e SQL cru NÃO passam por sinal: quem os usa chama `bust_cfg("virada_de_ano")` depois da gravação, e o valor velho vale até o TTL de 5 minutos.
+5. **F6 e R2-10, a guarda** (`scripts/check_visibilidade_ano.py`, que roda em TODO PR). Uma função que lê com um `q_visivel_*` e também decide por `is_superuser` ou pela capacidade
+   `manage_admin_registries` no mesmo corpo reprova (quem vê o histórico é só `ve_historico`); as três de hoje (`batch_approve_solicitacoes` e `batch_reject_solicitacoes`, que decidem a
+   autoridade de aprovar, e o `get` do Home, que decide quais contadores entram) constam em `CAPACIDADE_NA_LEITURA` com o porquê. Limite: é heurística por função, só vê o atributo
+   `is_superuser` e a string da capacidade no corpo (não a decisão feita num helper, numa constante ou em outro arquivo). A guarda passou a LER `NotificacaoInterna` e a mensagem
+   da chave posicional (`#2`) diz que a leitura quebrada pode ser a que ficou sem sufixo. **Continuam fora da guarda** (a revisão humana e os testes de comportamento os pegam): o ano
+   dentro da contagem `compras_do_corrente` e o `q_visivel_solicitacao(None)` de `eventos_do_corrente` da pendência (não são leitura de modelo); as 4 leituras `regra` de `Formacao`
+   (`plano__in=qs`), cada uma travada por um caso de `test_virada_dat_leitura.py`.
+6. **F7, o apoio de teste** (#2504): ver "Como provar". `gravar_config` nasce com a chave desligada; `abrir_o_historico()` é a regra de 22/12 dita no teste. Os 60 pontos que dependiam do
+   padrão antigo pedem `historico_liberada=True` explícito. Mutação: ver o relatório do PR.
+7. **A máquina se declara** (A6 do #2505, A10 do #2507): ver "Fora da chave". 
+8. **O PATCH do `ano` do registro para um ano que já existe devolve 400** (A10 do #2505), não 500 `IntegrityError`: o serializer de edição não leva município e projeto, então o DRF não
+   montava o validador de unicidade. O teste trava também cadastro, ação, plano e ciclo, que já respondiam 400. Limite: duas requisições simultâneas ainda podem chegar à constraint (500);
+   a constraint segura o dado.
+9. **Textos** (F8 e F9 do #2504): `gcal.spec.md` e `pages.spec.md` (Todos os Eventos) ganharam a ressalva da chave de reserva; a constante `CODIGO_SO_O_DAT_GRAVA` virou
+   `CODIGO_HISTORICO_FECHADO` e o VALOR do código (`historico_so_o_dat_grava`) não mudou, porque é contrato da API.
+10. **Apagar ciclo e ação por um serviço só, com rastro** (R2-3 e R2-4 do #2507): ver "Ciclos e ações internas". O admin do Django passa pelo mesmo serviço. **Pergunta a Matheus:** a linha
+    de auditoria da exclusão do ciclo é gravada também com o interruptor desligado (escolhi "registrar tudo"); se preferir só com o interruptor ligado, é um `if` no serviço.
+11. **A7: o campo do erro de encurtar a licença.** O 400 do PATCH de bloqueio ou deslocamento que só mexeu no FIM aponta `fim` ou `end_date` (antes apontava `inicio` ou `start_date`, que a pessoa nem tinha mandado). Quem move a janela inteira ou cria para o passado segue com o erro no início. Só a edição recusa (com o interruptor ligado): nada muda desligado.
+12. **Regra fora de `services/`** (R2-12): a decisão por par da pendência e a contagem de demandas por categoria foram para `services/` (`compra_pendencias.py`,
+    `relacionamento_historico.categorias_com_total`). **Ficou na view, por decisão:** a CONSULTA da pendência (as anotações do SQL e a contagem do ano), porque mexer nela muda o SQL e a
+    entrada `regra` da guarda; e a limpeza dos avisos (A5) foi para o serviço do item 10.
+
+13. **O PISO do início da licença (A2 do #2509; decisão de Matheus de 29/12/2026: "piso e sem puxar para trás").** Com o interruptor LIGADO e para quem NÃO é do
+    histórico (`ve_historico` falso; com a chave de reserva desligada isso inclui o superusuário e o DAT), em bloqueio e deslocamento
+    (`visibilidade_ano.inicio_abaixo_do_piso`, chamada por `exigir_janela_gravavel`): (a) na **criação** e na **edição** o início não pode ser anterior a 01/01 do ano
+    anterior ao primeiro ano visível (depois do corte de 04/01/2027 o piso é 01/01/2026; na carência de janeiro de 2027 o primeiro ano visível é 2026 e o piso é 01/01/2025);
+    (b) na **edição** de registro cujo início já é anterior ao primeiro ano visível, o início só pode ficar **igual** ou ir para a **frente**, nunca para trás (nem dentro do
+    piso). A edição que manda o mesmo início (o corpo inteiro da tela) nunca é recusada. A recusa é o 400 de sempre (`historico_so_o_dat_grava`, "O histórico está fechado.") no campo do
+    início (`inicio`, `start_date`) no formato legível. Quem é do histórico (chave de reserva ligada) não tem piso; **desligado, nada é recusado**. Efeito prático: só protege contra
+    registro NOVO ou movido (todo bloqueio e deslocamento de hoje começa em 2026). Testes: `test_virada_b_piso_do_inicio.py` (bordas de 31/12 e 01/01, carência, os dois estados da
+    chave, desligado).
+14. **A aba geral da Grade mostra quem tem licença vigente (A8 do #2509; decisão de Matheus de 29/12/2026).** Na Grade mensal SEM `gerencia_id` (`services/monthly_grid_service.py`) a
+    lista de pessoas de quem não vê o histórico (com o interruptor ligado) passa a ser a participação em evento VISÍVEL **unida** a quem tem bloqueio ou deslocamento **vigente** no
+    mês (o mesmo `q_visivel_vigente` que marca o dia). **Leitura adotada:** só entra quem já era da aba (participação no papel da aba, de qualquer ano); a licença de quem nunca esteve
+    ali não a põe lá (se Matheus quiser "qualquer pessoa com licença vigente", é tirar essa restrição). Quem vê tudo e o interruptor desligado seguem a consulta de sempre (mesmas pessoas,
+    mesmo SQL). **Custo medido:** +2 consultas por requisição fria só para quem não vê o histórico, com o interruptor ligado (4 para 6; o resto não muda). Testes:
+    `test_virada_b_grade_licenca.py`.
+15. **Mantidos como estão (decisão de Matheus de 29/12/2026, só registrados):** (a) a janela de 31/12 para janeiro **continua aceita** (custo conhecido: quem não vê o histórico pode
+    descobrir, por busca binária, a hora em que termina o último evento de 31/12 de alguém que alcance; só vaza a hora, sem título nem projeto); (b) o tipo "Bloqueio total" ou
+    "Bloqueio parcial" do bloqueio de 31/12 que a máscara deixa aparecer **continua aparecendo**. As perguntas (3) e (4) do #2509, acima, estão respondidas assim; a (1) e a (2) viraram os itens 13 e 14.
+
+**Desligado = `main`, com a lista fechada do que muda mesmo com o interruptor desligado** (cada item tem o teste dele):
+
+- o corpo do 400 de todo `ValidationAPIError(field=...)` (item 1: `errors` deixa de ser `{"field": "campo"}`; vale também para o mapa e a justificativa, que não são da virada);
+- o `details` das linhas NOVAS de compra (`ano_uso`) e de plano (`ano`) na trilha (item 2): uma chave a mais;
+- o 500 que vira 400 no PATCH do ano do registro para um ano que existe (item 8);
+- o INSERT da linha de auditoria (e duas contagens) no `DELETE` do ciclo, pela API e pelo admin (item 10);
+- o `on_commit` extra do sinal do `Config` (item 4), que não muda resposta nenhuma.
+
+Tudo o mais (status, corpo das listas, número de consultas, SQL, 0 leitura do `Config` com a variável desligada) é o da `main`: ver o relatório do PR.
 
 ## Decisões do projeto (18/12/2026) que o núcleo implementa
 
@@ -894,14 +1012,15 @@ tipo (total ou parcial) do bloqueio de 31/12 que a máscara deixa aparecer: esco
 Em `v2`, no container do worktree:
 
 ```bash
-make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py apps/core/tests/test_virada_acoes.py apps/core/tests/test_virada_notificacoes.py apps/core/tests/test_virada_relacionamento.py apps/core/tests/test_virada_retrabalho.py apps/core/tests/test_virada_5b_auditoria.py apps/core/tests/test_virada_5b_desligado.py apps/core/tests/test_virada_pendencias.py apps/core/tests/test_virada_vigente.py apps/core/tests/test_virada_vigente_grade_trilha.py apps/core/tests/test_virada_check_recusa.py apps/core/tests/test_virada_ativo_torto.py"
+make verify-fast T="apps/core/tests/test_visibilidade_ano.py apps/core/tests/test_visibilidade_ano_guarda.py apps/core/tests/test_virada_eventos.py apps/core/tests/test_virada_eventos_lote.py apps/core/tests/test_virada_paineis_relatorios.py apps/core/tests/test_virada_agenda_nucleo.py apps/core/tests/test_virada_agenda_registros.py apps/core/tests/test_virada_agenda_grade.py apps/core/tests/test_virada_agenda_auditoria.py apps/core/tests/test_virada_agenda_choque.py apps/core/tests/test_virada_dat_leitura.py apps/core/tests/test_virada_dat_escrita.py apps/core/tests/test_virada_dat_auditoria.py apps/core/tests/test_virada_dat_mapa.py apps/core/tests/test_virada_dat_desligado.py apps/core/tests/test_virada_dat_historico_fechado.py apps/core/tests/test_virada_chave_do_historico.py apps/core/tests/test_virada_acoes.py apps/core/tests/test_virada_notificacoes.py apps/core/tests/test_virada_relacionamento.py apps/core/tests/test_virada_retrabalho.py apps/core/tests/test_virada_5b_auditoria.py apps/core/tests/test_virada_5b_desligado.py apps/core/tests/test_virada_pendencias.py apps/core/tests/test_virada_vigente.py apps/core/tests/test_virada_vigente_grade_trilha.py apps/core/tests/test_virada_check_recusa.py apps/core/tests/test_virada_ativo_torto.py apps/core/tests/test_virada_b_config_cache.py apps/core/tests/test_virada_b_erro_de_recusa.py apps/core/tests/test_virada_b_trilha_compra_plano.py apps/core/tests/test_virada_b_maquina_explicita.py apps/core/tests/test_virada_b_ano_duplicado.py apps/core/tests/test_virada_b_ciclo_exclusao.py apps/core/tests/test_virada_b_pendencias_evento_que_nao_atende.py apps/core/tests/test_virada_b_piso_do_inicio.py apps/core/tests/test_virada_b_grade_licenca.py"
 # a guarda, sozinha, sem Django (de dentro de v2/backend; no container: /app):
 python scripts/check_visibilidade_ano.py
 ```
 
-Os testes `test_virada_dat_*` rodam com a chave de reserva do histórico LIGADA (o apoio `gravar_config` a liga por padrão, para o superusuário e o
-DAT seguirem lendo e escrevendo o histórico); o estado de produção, com a chave DESLIGADA, é o de `test_virada_dat_historico_fechado.py`
-(`fechar_o_historico()`), onde o superusuário e o DAT recebem exatamente o que o Controle recebe em cada superfície do PR 5a.
+O apoio `gravar_config` (`tests/virada_apoio.py`) nasce com a chave de reserva **DESLIGADA**, o estado de produção (ajustes B, F7 do #2504: antes ele a ligava por
+padrão e escondia a superfície que decidisse por capacidade sem passar pela chave). Os testes que querem a regra de 22/12 (o superusuário e o DAT leem e escrevem o histórico)
+pedem `historico_liberada=True` (ou `abrir_o_historico()`); o estado de produção, com a chave DESLIGADA, é o de `test_virada_dat_historico_fechado.py` e dos testes que
+usam `fechar_o_historico()`, onde o superusuário e o DAT recebem exatamente o que o Controle recebe em cada superfície.
 
 O repositório não usa `freezegun`: a data é simulada com `mock.patch("django.utils.timezone.now", ...)`, e por isso o
 serviço chama `timezone.localdate(...)` pelo módulo (nunca `from django.utils.timezone import now`).

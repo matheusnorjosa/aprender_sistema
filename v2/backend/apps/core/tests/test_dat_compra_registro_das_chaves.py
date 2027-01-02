@@ -340,6 +340,7 @@ class TrilhaDaCompraTests(_Base):
         assert log.details == {
             "dat_compra_id": compra_id,
             "origem": "tela_compras",
+            "ano_uso": 2026,
             "municipio_id": self.municipio.id,
             "projeto_id": self.proj.id,
             "quantidade": 40,
@@ -378,6 +379,7 @@ class TrilhaDaCompraTests(_Base):
         assert log.details == {
             "dat_compra_id": compra_id,
             "origem": "tela_compras",
+            "ano_uso": 2026,
             "municipio_id": self.municipio.id,
             "projeto_id": self.proj.id,
             "quantidade": 12,

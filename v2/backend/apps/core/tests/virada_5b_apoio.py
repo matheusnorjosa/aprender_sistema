@@ -54,7 +54,7 @@ URL_MUNICIPIOS = "/api/relacionamento/municipios/"
 URL_QUALIDADE = "/api/metrics/team/quality/"
 URL_AUDITORIA = "/api/audit-logs/"
 
-CODIGO_SO_O_DAT_GRAVA = "historico_so_o_dat_grava"
+CODIGO_HISTORICO_FECHADO = "historico_so_o_dat_grava"
 
 
 def cliente(usuario: Usuario) -> APIClient:

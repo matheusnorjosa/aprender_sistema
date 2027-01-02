@@ -61,6 +61,7 @@ from apps.core.serializers import (
 )
 from apps.core.services.availability_service import cancelado_confirmado_q
 from apps.core.services.compra_elegibilidade import COMBOS
+from apps.core.services.compra_pendencias import marcar_pares_com_evento
 from apps.core.services.dat_codigos import garantir_registro, recompute_registros, tipo_de_compra_sugerido
 from apps.core.services.dat_historico import acoes_do_coordenador, exigir_ano_gravavel, exigir_linha_gravavel
 from apps.core.services.solicitacao_projetos import q_tem_projeto
@@ -369,10 +370,14 @@ class DATCompraFilter(filters.FilterSet):
 
 
 def _grava_trilha(usuario: Any, acao: Any, compra: Any, registro_criado_id: int | None = None) -> None:
-    """AuditLog da compra criada/apagada pela tela, só com ids e números (LGPD: sem nome, CPF ou e-mail)."""
+    """AuditLog da compra criada/apagada pela tela, só com ids e números (LGPD: sem nome, CPF ou e-mail).
+
+    Leva o `ano_uso` (virada de ano, ajustes B): sem ele a linha de uma compra APAGADA não tem de onde tirar o ano e some para todos.
+    """
     details: dict[str, Any] = {
         "dat_compra_id": compra.id,
         "origem": "tela_compras",
+        "ano_uso": compra.ano_uso,
         "municipio_id": compra.municipio_id,
         "projeto_id": compra.projeto_id,
         "quantidade": compra.quantidade,
@@ -487,6 +492,7 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
                         details={
                             "dat_compra_id": c.id,
                             "origem": "tela_compras",
+                            "ano_uso": c.ano_uso,
                             "campo": campo,
                             "de": de,
                             "para": getattr(c, campo),
@@ -871,11 +877,8 @@ class DATCompraViewSet(LockOnWriteMixin, viewsets.ModelViewSet):
         pares = list(base_pairs)
         if ligado:
             # O par com compra do corrente só é atendido por evento do corrente; o par só com compra de histórico (que só o DAT e o
-            # superusuário veem, com a chave de reserva ligada), por evento de qualquer ano. O evento do corrente é também de qualquer ano.
-            for par in pares:
-                par["possui_evento"] = par["evento_do_corrente"] or (
-                    par["compras_do_corrente"] == 0 and par["evento_de_qualquer_ano"]
-                )
+            # superusuário veem, com a chave de reserva ligada), por evento de qualquer ano. A decisão mora em `services/compra_pendencias.py`.
+            marcar_pares_com_evento(pares)
         total_com_compra = len(pares)
         total_com_evento = sum(1 for p in pares if p["possui_evento"])
         pendentes_pairs = [p for p in pares if not p["possui_evento"]]

@@ -274,6 +274,7 @@ class MonthlyAvailabilityView(APIView):
         # o `pendente` do detalhe na Superintendência (17/12/2026): a grade guardada antes não leva a marca. v14: a visibilidade
         # por ano (impressão e mês visível) entra na chave (virada de ano, PR 3): a grade do DAT não serve ao Controle.
         teto = parametros_disponibilidade()["AVAILABILITY_DAILY_LIMIT_HOURS"]
+        visibilidade = visibilidade_ano.impressao_visibilidade(request.user)
         cache_key = chave_cache_grade(
             monthly_ver=monthly_ver,
             year=year,
@@ -283,7 +284,7 @@ class MonthlyAvailabilityView(APIView):
             sector=sector,
             q=q,
             teto=teto,
-            visibilidade=visibilidade_ano.impressao_visibilidade(request.user),
+            visibilidade=visibilidade,
             mes_visivel=visivel,
         )
 
@@ -311,9 +312,14 @@ class MonthlyAvailabilityView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        # ASQ-007: TTL with jitter to prevent cache stampede
-        from apps.core.utils.cache_utils import _ttl_with_jitter
+        # Virada de ano (F4 do #2504): a chave de reserva pode virar ENQUANTO a grade é montada (o `save()` do `Config` no meio da
+        # requisição). A chave do cache saiu da impressão de antes e a montagem pode ter lido a de depois: guardar assim serviria a
+        # grade do histórico a quem não o vê (ou a podada a quem o vê). Relê a impressão; se mudou, responde e não guarda. A impressão
+        # (classe, ano vigente e carência) carrega tudo o que decide `mes_visivel`, então reler o mês seria redundante.
+        if visibilidade_ano.impressao_visibilidade(request.user) == visibilidade:
+            # ASQ-007: TTL with jitter to prevent cache stampede
+            from apps.core.utils.cache_utils import _ttl_with_jitter
 
-        cache.set(cache_key, data, _ttl_with_jitter())
+            cache.set(cache_key, data, _ttl_with_jitter())
 
         return Response(com_o_aviso_do_historico(data, year, month, mes_aberto=visivel))

@@ -189,11 +189,11 @@ Beat sempre registrado: `copiar_mudancas_do_google`, chave `gcal-copia-google`, 
 
 ### Telas do Google para pessoas e a virada de ano (PR 4 de 7, desligada)
 
-Com a virada de ano ligada (`VIRADA_DE_ANO_ATIVA` e o campo `ativo` do `Config`; hoje **desligada**, e desligada o sistema
-responde **igual** ao de antes, com as mesmas consultas SQL), as telas, listas, exportações e painéis do Google **para
-pessoas** mostram só os eventos que a pessoa vê pelo ano (`q_visivel_solicitacao`, em
-[virada-de-ano.spec](./virada-de-ano.spec.md)). O superusuário e o DAT veem todos os anos; o **Controle e os demais veem só o
-corrente**. O Controle não vê o histórico, nem por liberação (decisão de Matheus, 22/12/2026). O filtro entra **uma vez** nos
+Com a virada de ano ligada (`VIRADA_DE_ANO_ATIVA` e o campo `ativo` do `Config`; hoje o mestre está **ligado** desde 28/12/2026 e o `ativo` está **desligado**, e com
+qualquer dos dois desligado o sistema responde **igual** ao de antes, com as mesmas consultas SQL, salvo a leitura do `Config`, que o cache guarda por 5 minutos), as telas,
+listas, exportações e painéis do Google **para pessoas** mostram só os eventos que a pessoa vê pelo ano (`q_visivel_solicitacao`, em
+[virada-de-ano.spec](./virada-de-ano.spec.md)). O superusuário e o DAT veem todos os anos **só com a chave de reserva do histórico ligada** (`historico_liberada`; desligada, o padrão
+ao ligar, nem eles: veem o corrente, como o Controle); o **Controle e os demais veem só o corrente**. O Controle não vê o histórico, nem por liberação (decisão de Matheus, 22/12/2026). O filtro entra **uma vez** nos
 helpers compartilhados, e a guarda estrutural os reconhece como escopo vivo:
 
 - `_filter_events_queryset` (`views_gcal/helpers.py`): lista de eventos (`/gcal/dashboard/events/`), exportação CSV e JSON,

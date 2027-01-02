@@ -5,7 +5,7 @@ leem pelo filtro de ano. Interruptor desligado por padrão.
 Hoje, nos testes, é 15/02/2027 (corte padrão 01/02): 2025 e 2026 são histórico. Regra (decisão de Matheus, 22/12/2026,
 #2458): só o superusuário e o DAT veem o histórico; o Controle e todos os outros veem só o corrente (o ano vigente, os
 seguintes e, até a data de corte, o anterior), e o ano nulo conta como corrente. O número e a lista saem do mesmo recorte.
-Estes testes rodam com a chave de reserva do histórico LIGADA (o padrão de `gravar_config`); com ela desligada, que é o estado de
+Estes testes rodam com a chave de reserva do histórico LIGADA (`historico_liberada=True`, explícito); com ela desligada, que é o estado de
 produção, vale `test_virada_dat_historico_fechado.py`.
 
 Cada tabela tem uma linha por ano (2025, 2026, 2027, 2028 e sem ano), todas do mesmo município e do mesmo projeto.
@@ -58,7 +58,7 @@ def _relogio():
 @pytest.fixture
 def ligada(settings):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -179,7 +179,7 @@ def test_a_virada_do_corte_acontece_a_meia_noite_de_fortaleza(ligada, gente, mun
 
 def test_o_corte_do_config_vale_no_ano_em_que_cai(settings, gente, mundo):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True, corte="2027-03-01")
+    gravar_config(ativo=True, corte="2027-03-01", historico_liberada=True)
     with hoje(2027, 2, 15):  # antes do corte de 01/03: 2026 ainda vale
         ids = _ids(cliente(gente.controle).get(URL_COMPRAS, {"page_size": 100}))
     assert mundo.compras[2026].pk in ids
@@ -191,7 +191,7 @@ def test_o_corte_do_config_vale_no_ano_em_que_cai(settings, gente, mundo):
 def test_o_ano_fixado_muda_o_corrente(settings, gente, mundo):
     """Fixado 2029 com a data real em 15/02/2027: a carência de 2029 ainda não acabou (corte em 01/02/2029), então 2028 vale."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True, ano_fixado=2029)
+    gravar_config(ativo=True, ano_fixado=2029, historico_liberada=True)
     ids = _ids(cliente(gente.controle).get(URL_COMPRAS, {"page_size": 100}))
     assert ids == mundo.ids(mundo.compras, {2028, None})
 
@@ -365,11 +365,11 @@ def test_ligado_os_totais_do_coordenador_contam_so_as_acoes_que_a_pessoa_ve(liga
     assert linha["total_projetos"] == esperado
 
 
-def test_o_cartao_do_coordenador_sem_request_conta_todos_os_anos_e_com_request_so_o_que_a_pessoa_ve(
+def test_o_cartao_do_coordenador_da_maquina_conta_todos_os_anos_e_com_request_so_o_que_a_pessoa_ve(
     ligada, gente, mundo
 ):
-    """Sem `request` no contexto (a máquina: tarefa, comando, exportação) o cartão conta todas as ações; com `request`, só as que
-    quem lê vê. É a divergência declarada na spec ("sem `request` a máquina conta todas"): sem este teste, trocar o ramo da máquina
+    """Com `context={"maquina": True}` (a máquina: tarefa, comando, exportação) o cartão conta todas as ações; com `request`, só as que
+    quem lê vê. É a divergência declarada na spec (a máquina declarada conta todas): sem este teste, trocar o ramo da máquina
     pelo filtro (ou o contrário) passava calado (achado A3 da revisão independente do #2505; mutação M57)."""
     from types import SimpleNamespace
 
@@ -390,7 +390,8 @@ def test_o_cartao_do_coordenador_sem_request_conta_todos_os_anos_e_com_request_s
         return dados["total_municipios"], dados["total_projetos"]
 
     for serializador in (DATCoordenadorSerializer, DATCoordenadorListSerializer):
-        assert contagem(serializador, {}) == (2, 2), "a máquina (sem request) conta todos os anos"
+        assert contagem(serializador, {"maquina": True}) == (2, 2), "a máquina (declarada) conta todos os anos"
+        assert contagem(serializador, {}) == (1, 1), "sem request e sem a declaração vale o usuário nulo: só o corrente"
         assert contagem(serializador, {"request": SimpleNamespace(user=gente.controle)}) == (1, 1)
         assert contagem(serializador, {"request": SimpleNamespace(user=gente.dat)}) == (2, 2)
 

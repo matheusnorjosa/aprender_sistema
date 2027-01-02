@@ -12,6 +12,7 @@ from __future__ import annotations
 from rest_framework import serializers  # type: ignore[attr-defined]
 
 from apps.core.models import DATCoordenador
+from apps.core.serializers.ano_historico import e_a_maquina, usuario_do_contexto
 from apps.core.services.dat_historico import acoes_do_coordenador
 
 
@@ -19,9 +20,9 @@ def _total_de_acoes(
     serializer: serializers.BaseSerializer[DATCoordenador], coordenador: DATCoordenador, campo: str
 ) -> int:
     """Municípios ou projetos distintos das ações do coordenador que QUEM LÊ vê (virada de ano, PR 5a): o cartão não pode
-    contar a ação de histórico que a lista de alocações esconde. Sem `request` (a máquina) conta todas."""
-    request = serializer.context.get("request")
-    acoes = acoes_do_coordenador(coordenador, request.user if request else None, sem_usuario=request is None)
+    contar a ação de histórico que a lista de alocações esconde. A máquina se declara (`context={"maquina": True}`) e conta todas; sem o
+    `request` e sem a marca vale o usuário nulo (só o corrente)."""
+    acoes = acoes_do_coordenador(coordenador, usuario_do_contexto(serializer), maquina=e_a_maquina(serializer))
     return acoes.values(campo).distinct().count()
 
 

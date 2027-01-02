@@ -78,7 +78,7 @@ def _relogio():
 def ligada(settings):
     """Os dois níveis ligados, com a data de corte de 06/01/2027."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True, corte=CORTE)
+    gravar_config(ativo=True, corte=CORTE, historico_liberada=True)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -465,7 +465,7 @@ def _sem_permissao(papel: str) -> Usuario:
 def test_quem_nao_tinha_permissao_segue_com_403(settings, mundo, estado, papel, rota):
     if estado == "ligada":
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte=CORTE)
+        gravar_config(ativo=True, corte=CORTE, historico_liberada=True)
     assert _cliente(_sem_permissao(papel)).get(ROTAS_COM_PERMISSAO[rota]).status_code == 403
 
 

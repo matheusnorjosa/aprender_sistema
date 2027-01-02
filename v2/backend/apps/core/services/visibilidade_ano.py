@@ -386,6 +386,39 @@ def _dia(momento: date | datetime) -> date:
     return momento
 
 
+def inicio_abaixo_do_piso(user: UsuarioOuNulo, novo: date | datetime, anterior: date | datetime | None = None) -> bool:
+    """O PISO do início do bloqueio e do deslocamento (A2 da revisão do #2509; decisão de Matheus de 29/12/2026).
+
+    A licença que ainda vale (`q_visivel_vigente`) pode começar no histórico, mas não em qualquer ponto dele: quem NÃO é do histórico (e com o
+    interruptor ligado) não grava um início anterior a 01/01 do ano anterior ao primeiro ano visível (depois do corte: 01/01 do ano
+    passado; na carência, um ano antes ainda). `novo` é o início DEPOIS da mudança; `anterior` é o que a edição já tinha (`None` na
+    criação).
+
+    - Criação: `novo` não pode ser anterior ao piso.
+    - Edição com o início igual (mesmo dia): nunca é recusada (o corpo inteiro da tela de correção manda o início que já estava).
+    - Edição de registro que já começa ANTES do primeiro ano visível: o início só fica igual ou vai para a frente, nunca para trás.
+    - Edição de registro que começa no primeiro ano visível em diante: vale o piso.
+
+    Quem é do histórico (a chave de reserva ligada) e o interruptor desligado nunca são recusados. Data que não cabe no calendário é
+    recusada (a falta de dado nega).
+    """
+    if _ve_tudo(user):
+        return False
+    primeiro = _primeiro_ano_visivel(ano_vigente())
+    try:
+        novo_dia = _dia(novo)
+        if anterior is None:
+            return novo_dia < date(primeiro - 1, 1, 1)
+        antigo = _dia(anterior)
+    except (ValueError, OverflowError):
+        return True
+    if novo_dia == antigo:
+        return False
+    if antigo < date(primeiro, 1, 1):
+        return novo_dia < antigo
+    return novo_dia < date(primeiro - 1, 1, 1)
+
+
 def historico_so_leitura(
     user: UsuarioOuNulo,
     referencia: date | datetime | int | None,

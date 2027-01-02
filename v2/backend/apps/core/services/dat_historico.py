@@ -22,7 +22,8 @@ veem (decisão de 22/12/2026, depois das 17h: não há liberação).
 
 O predicado é um só (`visibilidade_ano.historico_so_leitura`, em Python, para valer também para o que ainda não foi salvo).
 
-A máquina (o importador, os comandos, as tarefas) não passa por aqui: sem usuário não há filtro nem recusa (`sem_usuario`).
+A máquina (o importador, os comandos, as tarefas) não passa por aqui: não há filtro nem recusa quando ela se DECLARA (`maquina=True`; nos
+serializers, `context={"maquina": True}`). Sem usuário e sem a declaração vale o usuário nulo, que só vê o corrente.
 
 Spec: `docs/specs/backend/virada-de-ano.spec.md`.
 """
@@ -36,7 +37,7 @@ from django.http import Http404
 
 from apps.core.exceptions import ValidationAPIError
 from apps.core.models import DATAcao, DATCoordenador
-from apps.core.services.solicitacao_historico import CODIGO_SO_O_DAT_GRAVA, MENSAGEM_HISTORICO_FECHADO
+from apps.core.services.solicitacao_historico import CODIGO_HISTORICO_FECHADO, MENSAGEM_HISTORICO_FECHADO
 from apps.core.services.visibilidade_ano import UsuarioOuNulo, casa_tudo, historico_so_leitura, q_visivel_ano
 
 
@@ -47,7 +48,7 @@ def exigir_ano_gravavel(user: UsuarioOuNulo, ano: int | None, *, campo: str = "a
     (`ano_uso` na compra, `ano` nas demais).
     """
     if historico_so_leitura(user, ano):
-        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_SO_O_DAT_GRAVA)
+        raise ValidationAPIError(message=MENSAGEM_HISTORICO_FECHADO, field=campo, code=CODIGO_HISTORICO_FECHADO)
 
 
 def exigir_linha_gravavel(user: UsuarioOuNulo, ano: int | None) -> None:
@@ -61,9 +62,9 @@ def exigir_linha_gravavel(user: UsuarioOuNulo, ano: int | None) -> None:
 
 
 def acoes_do_coordenador(
-    coordenador: DATCoordenador, user: UsuarioOuNulo, *, sem_usuario: bool = False
+    coordenador: DATCoordenador, user: UsuarioOuNulo, *, maquina: bool = False
 ) -> QuerySet[DATAcao]:
-    """As ações do coordenador que `user` vê (`sem_usuario`: a máquina, que lê todos os anos).
+    """As ações do coordenador que `user` vê (`maquina`: a máquina, declarada, que lê todos os anos).
 
     Parte do manager reverso (`coordenador.dat_acoes`), e não de `DATAcao.objects.filter(coordenador=...)`: só o reverso entrega as
     linhas com o coordenador já guardado, e o serializer da lista lê o nome dele em cada uma (sem isso viraria uma consulta por
@@ -71,4 +72,4 @@ def acoes_do_coordenador(
     comportamento da lista de alocações e dos totais do cartão protege esta leitura."""
     reverso: Any = coordenador.dat_acoes  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
     acoes = cast("QuerySet[DATAcao]", reverso)
-    return acoes.filter(casa_tudo() if sem_usuario else q_visivel_ano(user, "ano"))
+    return acoes.filter(casa_tudo() if maquina else q_visivel_ano(user, "ano"))

@@ -60,7 +60,7 @@ def _relogio():
 @pytest.fixture
 def ligada(settings):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture

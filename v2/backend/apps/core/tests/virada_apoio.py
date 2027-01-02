@@ -37,14 +37,16 @@ def agora_utc(*args: int):
 
 
 def gravar_config(
-    *, ativo: bool = True, ano_fixado: Any = None, corte: Any = None, historico_liberada: Any = True
+    *, ativo: bool = True, ano_fixado: Any = None, corte: Any = None, historico_liberada: Any = False
 ) -> None:
     """Uma linha só (`update_or_create`) e com `effective_at`: o `get_cfg` ordena por `-effective_at` e, no
     Postgres, o NULL vem primeiro no decrescente. `corte` é o primeiro dia em que o ano anterior some (`AAAA-MM-DD`).
 
     `historico_liberada` é a CHAVE DE RESERVA do histórico. Em produção ela nasce desligada (o histórico fica escondido de
-    todos); aqui nasce LIGADA, para os testes de quem lê e escreve no histórico (o superusuário e o DAT) seguirem valendo
-    sem mudança. Para o estado de produção, `fechar_o_historico()` ou `historico_liberada=False`."""
+    todos), e aqui também: o padrão é o estado de produção, e um teste que quer a regra de 22/12 (o superusuário e o DAT
+    leem e escrevem o histórico) pede `historico_liberada=True` ou `abrir_o_historico()`. Ajustes B (F7 da revisão do #2504): o padrão
+    antigo (ligada) deixava o histórico aberto sem o teste dizer, e uma superfície que decidisse por capacidade, sem passar pela
+    chave, ficava verde."""
     Config.objects.update_or_create(
         key="virada_de_ano",
         defaults={
@@ -63,3 +65,9 @@ def fechar_o_historico(**config: Any) -> None:
     """O interruptor operacional ligado e a chave de reserva DESLIGADA: o estado de produção, em que ninguém (nem o
     superusuário, nem o DAT) lê ou escreve o histórico. O mestre (`settings.VIRADA_DE_ANO_ATIVA`) é do teste."""
     gravar_config(historico_liberada=False, **config)
+
+
+def abrir_o_historico(**config: Any) -> None:
+    """O interruptor operacional ligado e a chave de reserva LIGADA (só a pedido de Matheus): o superusuário e o DAT leem e
+    escrevem o histórico (a regra de 22/12/2026). É o padrão antigo de `gravar_config`, agora dito no teste."""
+    gravar_config(historico_liberada=True, **config)

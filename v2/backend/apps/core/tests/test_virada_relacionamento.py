@@ -26,7 +26,7 @@ import pytest
 from apps.core.models import Demanda, EncaminhamentoDemanda
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory, liberar_par
 from apps.core.tests.virada_5b_apoio import (
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     URL_CATEGORIAS,
     URL_DEMANDAS,
     URL_MUNICIPIOS,
@@ -38,7 +38,7 @@ from apps.core.tests.virada_5b_apoio import (
     mesma_resposta,
     pessoas,
 )
-from apps.core.tests.virada_apoio import fechar_o_historico, gravar_config, hoje
+from apps.core.tests.virada_apoio import abrir_o_historico, fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_dat_apoio import ANOS, Mundo
 
 pytestmark = pytest.mark.django_db
@@ -62,7 +62,7 @@ def _relogio():
 def ligada(settings):
     """Interruptor ligado e a chave de reserva LIGADA: o superusuário vê o histórico."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -115,7 +115,7 @@ def test_o_dat_nao_abre_o_relacionamento_com_a_chave_ligada_ou_desligada(setting
     dat = UsuarioFactory()
     com_pacote_do_dat(dat)
     settings.VIRADA_DE_ANO_ATIVA = True
-    for preparar in (gravar_config, fechar_o_historico):
+    for preparar in (abrir_o_historico, fechar_o_historico):
         cache.clear()
         preparar()
         assert cliente(dat).get(URL_DEMANDAS).status_code == 403
@@ -193,7 +193,7 @@ def _resumo(usuario) -> dict[str, int]:
 
 def _com_corte_em_janeiro(demandas: MundoDasDemandas) -> Demanda:
     """5 de janeiro de 2027, com o corte em 01/01: 2026 é histórico e a concluída de 20/12 cai nos 30 dias do resumo."""
-    gravar_config(ativo=True, corte="2027-01-01")
+    gravar_config(ativo=True, corte="2027-01-01", historico_liberada=True)
     return demandas.demanda(date(2026, 12, 20), "CONCLUIDA")
 
 
@@ -389,8 +389,8 @@ def _corpo(demandas: MundoDasDemandas, contato: date, **extra: Any) -> dict[str,
 def _recusado(resposta) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
-    assert corpo["errors"]["field"] == "data_contato", corpo
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO, corpo
+    assert corpo["errors"] == {"data_contato": ["O histórico está fechado."]}, corpo
 
 
 @pytest.mark.parametrize("estado", ["ligada", "fechada"])

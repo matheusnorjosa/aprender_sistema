@@ -1,7 +1,7 @@
 """
 Virada de ano, PR 5a de 7, com a CHAVE DE RESERVA do histórico DESLIGADA (#2504, decisão de Matheus de 23/12/2026).
 
-Os testes dos outros arquivos `test_virada_dat_*` rodam com a chave LIGADA (o apoio `gravar_config` a liga por padrão): ali o
+Os testes dos outros arquivos `test_virada_dat_*` rodam com a chave LIGADA (`historico_liberada=True`, explícito: o padrão do apoio `gravar_config` é DESLIGADA, o estado de produção): ali o
 superusuário e o DAT veem e escrevem o histórico. Este arquivo cobre o estado em que o interruptor liga em produção: a chave
 DESLIGADA, e ninguém, nem o superusuário nem o DAT, lê ou escreve o histórico. Em cada tela do DAT, o superusuário e o DAT têm
 de receber EXATAMENTE o que recebe quem não é do histórico (o Controle, quando ele abre a tela; senão, só o corrente):
@@ -36,7 +36,7 @@ from apps.core.services.dat_historico import exigir_ano_gravavel, exigir_linha_g
 from apps.core.tests.factories import MunicipioFactory, ProjetoFactory
 from apps.core.tests.virada_apoio import fechar_o_historico, gravar_config, hoje
 from apps.core.tests.virada_dat_apoio import (
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     CORRENTE_EM_FEVEREIRO,
     CORRENTE_EM_JANEIRO,
     TODOS,
@@ -130,9 +130,9 @@ def _inexistente(linhas: dict) -> int:
 def _recusado(resposta, campo: str) -> None:
     assert resposta.status_code == 400, resposta.content
     corpo = resposta.json()
-    assert corpo["code"] == CODIGO_SO_O_DAT_GRAVA, corpo
+    assert corpo["code"] == CODIGO_HISTORICO_FECHADO, corpo
     assert corpo["detail"] == MENSAGEM_FECHADO, corpo
-    assert corpo["errors"]["field"] == campo, corpo
+    assert corpo["errors"] == {campo: [MENSAGEM_FECHADO]}, corpo
 
 
 def _banco() -> tuple[int, int, int, int, int, int]:
@@ -555,7 +555,7 @@ def test_as_travas_do_servico_recusam_o_historico_ao_superusuario_e_ao_dat(fecha
             exigir_linha_gravavel(usuario, ano)
         with pytest.raises(ValidationAPIError) as erro:
             exigir_ano_gravavel(usuario, ano, campo="ano_uso")
-        assert erro.value.code == CODIGO_SO_O_DAT_GRAVA
+        assert erro.value.code == CODIGO_HISTORICO_FECHADO
     for ano in (2027, 2028, None):
         exigir_linha_gravavel(usuario, ano)
         exigir_ano_gravavel(usuario, ano)
@@ -588,9 +588,15 @@ def test_os_serializers_de_registro_e_cadastro_recusam_o_historico_ao_superusuar
         ).is_valid()
     with pytest.raises(ValidationAPIError):
         DATCadastroSerializer(data=cadastro, context=contexto).is_valid()
-    # a máquina (sem `request`: importador, comando, tarefa) nunca passa por aqui e segue gravando em qualquer ano
-    assert DATRegistroUpdateSerializer(mundo.registros[2027], data={"ano": 2026}, partial=True, context={}).is_valid()
-    assert DATCadastroSerializer(data=cadastro, context={}).is_valid()
+    # a máquina (declarada: `context={"maquina": True}`; importador, comando, tarefa) segue gravando em qualquer ano
+    maquina = {"maquina": True}
+    assert DATRegistroUpdateSerializer(
+        mundo.registros[2027],
+        data={"ano": 2020},
+        partial=True,
+        context=maquina,  # 2020: histórico e sem registro (2026 existe)
+    ).is_valid()
+    assert DATCadastroSerializer(data=cadastro, context=maquina).is_valid()
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -675,11 +681,10 @@ def test_o_detalhe_da_linha_escondida_da_trilha_da_o_404_do_id_que_nao_existe(fe
 
 
 @pytest.mark.parametrize("chave_ligada", [True, False])
-def test_a_compra_do_corrente_lancada_e_apagada_so_deixa_rastro_a_quem_e_do_historico(
-    settings, gente, mundo, chave_ligada
-):
-    """Efeito da decisão 3 (a compra e o plano apagados somem da trilha: o retrato não leva o ano) sob a chave desligada: nem o
-    DAT nem o superusuário leem a criação e a exclusão de uma compra do corrente que foi apagada. Ligada, eles as leem.
+def test_a_compra_do_corrente_lancada_e_apagada_deixa_rastro_a_quem_le_a_trilha(settings, gente, mundo, chave_ligada):
+    """Ajustes B: a linha nova da compra leva o `ano_uso`, então a criação e a exclusão de uma compra do corrente que foi apagada
+    seguem na trilha do Controle, do DAT e do superusuário, com a chave ligada ou desligada (antes sumiam para todos com a chave
+    desligada: o retrato não levava o ano e a linha viva já não existia). `test_virada_b_trilha_compra_plano.py` cobre o resto.
     """
     settings.VIRADA_DE_ANO_ATIVA = True
     gravar_config(historico_liberada=chave_ligada)
@@ -695,7 +700,7 @@ def test_a_compra_do_corrente_lancada_e_apagada_so_deixa_rastro_a_quem_e_do_hist
     assert len(linhas) >= 2, "a criação e a exclusão foram gravadas"
     for persona in ("superusuario", "dat", "controle"):
         vistas = linhas & _ids_da_trilha(cliente(getattr(gente, persona)), model_name="DATCompra")
-        assert vistas == (linhas if chave_ligada and persona != "controle" else set()), persona
+        assert vistas == linhas, persona
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -776,9 +781,10 @@ def test_o_cartao_e_as_alocacoes_do_coordenador_do_superusuario_e_do_dat_sao_os_
     assert alocacoes["total_acoes"] == len(CORRENTE_EM_FEVEREIRO)
 
 
-def test_a_maquina_sem_request_segue_contando_todos_os_anos_mesmo_com_a_chave_desligada(fechada, gente, mundo):
-    """`sem_usuario` não passa por `ve_historico`: a máquina (tarefa, comando, exportação) lê e conta todos os anos, com ou sem a
-    chave. É a divergência declarada na spec; o teste a trava no estado de produção."""
+def test_a_maquina_declarada_segue_contando_todos_os_anos_mesmo_com_a_chave_desligada(fechada, gente, mundo):
+    """`maquina=True` não passa por `ve_historico`: a máquina declarada (tarefa, comando, exportação) lê e conta todos os anos, com ou sem
+    a chave. É a divergência declarada na spec; o teste a trava no estado de produção. Sem a declaração vale o usuário nulo (só o
+    corrente: `test_virada_b_maquina_explicita.py`)."""
     from apps.core.serializers import DATCoordenadorSerializer
 
     DATAcao.objects.create(
@@ -788,5 +794,5 @@ def test_a_maquina_sem_request_segue_contando_todos_os_anos_mesmo_com_a_chave_de
         ano=2026,
         created_by=gente.dat,
     )
-    dados = DATCoordenadorSerializer(mundo.coordenador).data
+    dados = DATCoordenadorSerializer(mundo.coordenador, context={"maquina": True}).data
     assert (dados["total_municipios"], dados["total_projetos"]) == (2, 2)

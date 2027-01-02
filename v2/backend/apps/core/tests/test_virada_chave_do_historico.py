@@ -484,7 +484,7 @@ class TestCriarNoHistoricoComAChave:
         assert aberto.status_code == 201, aberto.data
         assert fechado.status_code == 400, fechado.data
         assert fechado.data["code"] == "historico_so_o_dat_grava"
-        assert fechado.data["errors"] == {"field": "inicio"}
+        assert fechado.data["errors"] == {"inicio": ["O histórico está fechado."]}
         assert not Solicitacao.objects.filter(observacoes="criado com a chave").exists()
 
     @pytest.mark.parametrize("persona", QUEM_PERDE_O_HISTORICO)
@@ -543,7 +543,7 @@ class TestCriarNoHistoricoComAChave:
         assert aberto.status_code == 201, aberto.data
         assert fechado.status_code == 400, fechado.data
         assert fechado.data["code"] == "historico_so_o_dat_grava"
-        assert fechado.data["errors"] == {"field": campo}
+        assert fechado.data["errors"] == {campo: ["O histórico está fechado."]}
         assert not modelo.objects.exists()
 
 

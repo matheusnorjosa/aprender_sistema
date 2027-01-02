@@ -60,6 +60,7 @@ from apps.core.services.horas_formacao import horas_formacao
 from apps.core.services.solicitacao_projetos import q_tem_projeto
 from apps.core.services.visibilidade_ano import (
     UsuarioOuNulo,
+    janela_visivel,
     q_visivel_datado,
     q_visivel_solicitacao,
     q_visivel_vigente,
@@ -171,12 +172,30 @@ def build_monthly_grid(
             role__in=(role, Participation.Role.COORD_ACOMPANHA) if role == "COORDENADOR" else (role,)
         )
         participations_qs = participations_qs.filter(solicitacao__projeto__fluxo="SUPER")
+        da_aba = participations_qs  # quem já é da aba, de qualquer ano: o universo da licença abaixo
         if para is not None:  # a pessoa que só atuou em evento de histórico não entra por causa dele
             participations_qs = participations_qs.filter(
                 q_visivel_datado(para, "solicitacao__inicio", "solicitacao__fim")
             )
 
         user_ids = list(set(participations_qs.values_list("usuario_id", flat=True)))
+        if para is not None and janela_visivel(para) is not None:
+            # A8 (decisão de Matheus, 29/12/2026): quem não vê o histórico deixaria de ver na aba a pessoa que só aparecia por um evento de
+            # histórico, mesmo com licença que ainda vale. A licença vigente no mês (o mesmo `q_visivel_vigente` que marca o dia) mantém a
+            # pessoa na aba, mas só quem já era dela (participação no papel da aba, de qualquer ano): a licença de quem nunca esteve ali não a
+            # põe lá. Quem vê tudo e o interruptor desligado seguem a consulta de sempre (sem estas duas consultas).
+            do_universo = da_aba.values("usuario_id")
+            com_bloqueio = AvailabilityBlock.objects.filter(
+                status="aprovado", usuario_id__in=do_universo, inicio__lt=month_end, fim__gt=month_start
+            ).filter(q_visivel_vigente(para, "inicio", "fim", com_hora=True))
+            com_deslocamento = Deslocamento.objects.filter(
+                usuario_id__in=do_universo, start_date__lte=last_day, end_date__gte=first_day
+            ).filter(q_visivel_vigente(para, "start_date", "end_date", com_hora=False))
+            user_ids = list(
+                set(user_ids)
+                | set(com_bloqueio.values_list("usuario_id", flat=True))
+                | set(com_deslocamento.values_list("usuario_id", flat=True))
+            )
 
     # Filtrar por IDs permitidos (se fornecido). Converter para set torna a
     # intersecção O(U) ao invés de O(U × len(allowed)).

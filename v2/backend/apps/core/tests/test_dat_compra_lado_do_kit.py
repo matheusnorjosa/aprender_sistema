@@ -131,6 +131,7 @@ class DATCompraLadoDoKitTests(DATModuleAPITestCase):
                 {
                     "dat_compra_id": compra.id,
                     "origem": "tela_compras",
+                    "ano_uso": 2026,
                     "campo": "tipo",
                     "de": "Aluno",
                     "para": "Professor",

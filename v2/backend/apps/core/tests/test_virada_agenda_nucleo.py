@@ -49,7 +49,7 @@ def _cache_limpo():
 @pytest.fixture
 def ligada(settings):
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -108,12 +108,12 @@ class TestMesVisivel:
 
     def test_segue_o_ano_fixado_e_o_corte_configurado(self, settings, controle):
         settings.VIRADA_DE_ANO_ATIVA = True
-        gravar_config(ativo=True, corte="2027-01-06")
+        gravar_config(ativo=True, corte="2027-01-06", historico_liberada=True)
         with hoje(2027, 1, 5, 23, 59):
             assert va.mes_visivel(controle, 2026, 12) is True  # ainda na carência
         with hoje(2027, 1, 6, 0, 0):
             assert va.mes_visivel(controle, 2026, 12) is False  # dia do corte
-        gravar_config(ativo=True, ano_fixado=2026)
+        gravar_config(ativo=True, ano_fixado=2026, historico_liberada=True)
         with hoje(2027, 2, 15):
             assert va.mes_visivel(controle, 2026, 12) is True  # o ano fixado vira o vigente
             assert va.mes_visivel(controle, 2025, 12) is False

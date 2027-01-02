@@ -25,7 +25,7 @@ import pytest
 from apps.core.models import AcaoInstancia, AuditLog, CicloAcoes, NotificacaoInterna
 from apps.core.tests.virada_5b_apoio import (
     ANOS_DO_CICLO,
-    CODIGO_SO_O_DAT_GRAVA,
+    CODIGO_HISTORICO_FECHADO,
     CORRENTE_EM_FEVEREIRO,
     CORRENTE_EM_JANEIRO,
     HISTORICO_EM_FEVEREIRO,
@@ -62,7 +62,7 @@ def _relogio():
 def ligada(settings):
     """Interruptor ligado e a chave de reserva LIGADA: superusuário e DAT veem o histórico."""
     settings.VIRADA_DE_ANO_ATIVA = True
-    gravar_config(ativo=True)
+    gravar_config(ativo=True, historico_liberada=True)
 
 
 @pytest.fixture
@@ -336,8 +336,8 @@ def test_criar_ciclo_de_historico_e_recusado_a_quem_nao_e_do_historico_e_nada_e_
     antes = CicloAcoes.objects.count()
     resposta = cliente(gente.acoes).post(URL_CICLOS, _corpo_do_ciclo(mundo, 2026), format="json")
     assert resposta.status_code == 400
-    assert resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
-    assert resposta.json()["errors"]["field"] == "ano"
+    assert resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
+    assert resposta.json()["errors"] == {"ano": ["O histórico está fechado."]}
     assert CicloAcoes.objects.count() == antes
     assert not AuditLog.objects.filter(action="CICLO_ACOES_CREATE").exists()
 
@@ -370,14 +370,14 @@ def test_ligada_quem_e_do_historico_cria_ciclo_de_historico(ligada, gente, mundo
 @pytest.mark.parametrize("persona", ["superusuario", "acoes_e_dat"])
 def test_fechada_nem_o_superusuario_nem_o_dat_criam_ciclo_de_historico(fechada, gente, mundo, persona):
     resposta = cliente(getattr(gente, persona)).post(URL_CICLOS, _corpo_do_ciclo(mundo, 2025), format="json")
-    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
 
 
 @pytest.mark.parametrize("estado", ["ligada", "fechada"])
 def test_levar_o_ano_do_ciclo_para_o_historico_e_recusado(request, gente, mundo, estado):
     request.getfixturevalue(estado)
     resposta = cliente(gente.acoes).patch(f"{URL_CICLOS}{mundo.ciclos[2027].pk}/", {"ano": 2026}, format="json")
-    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_SO_O_DAT_GRAVA
+    assert resposta.status_code == 400 and resposta.json()["code"] == CODIGO_HISTORICO_FECHADO
     mundo.ciclos[2027].refresh_from_db()
     assert mundo.ciclos[2027].ano == 2027
 
@@ -462,11 +462,12 @@ def test_o_corte_que_passa_entre_a_leitura_e_a_gravacao_da_o_404_no_ciclo(ligada
     assert not gravou
 
 
-def test_o_serializer_do_ciclo_sem_request_e_a_maquina_e_nao_recusa(ligada, gente, mundo):
-    """Sem `request` no contexto (uma tarefa, um comando) não há recusa."""
+def test_o_serializer_do_ciclo_da_maquina_declarada_nao_recusa(ligada, gente, mundo):
+    """A máquina (uma tarefa, um comando) se declara (`context={"maquina": True}`) e não é recusada. Sem `request` e sem a marca vale o
+    usuário nulo, que é recusado (ajustes B: `test_virada_b_maquina_explicita.py`)."""
     from apps.core.serializers import CicloAcoesSerializer
 
-    serializer = CicloAcoesSerializer(data=_corpo_do_ciclo(mundo, 2025))
+    serializer = CicloAcoesSerializer(data=_corpo_do_ciclo(mundo, 2025), context={"maquina": True})
     assert serializer.is_valid(), serializer.errors
 
 

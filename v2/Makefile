@@ -16,7 +16,7 @@ WEB = $(DC) exec -T web
         solic-pend-super solic-approve solic-reject \
         readyz healthz preview-json apply-json flags-fake flags-google preview-on preview-off \
         ban-v1 up-worker up-beat logs-worker logs-beat logs-worker-last logs-beat-last \
-        seed-e2e test-e2e test-e2e-ui test-e2e-headed verify verify-fast help
+        seed-e2e test-e2e test-e2e-ui test-e2e-headed verify verify-fast rollback help
 
 # Verificação antes de entregar (ver scripts/verify.sh). Usa o container deste checkout.
 verify:
@@ -24,6 +24,11 @@ verify:
 
 verify-fast:
 	@bash scripts/verify.sh --fast $(T)
+
+# Rollback de produção guiado (scripts/rollback.sh). Simulação por padrão: nada é disparado.
+# TAG=<tag> escolhe a tag; só EXECUTAR=1 (exatamente 1) dispara de verdade. TAG chega pelo ambiente.
+rollback:
+	@bash scripts/rollback.sh $(if $(TAG),--tag "$$TAG") $(if $(filter 1,$(EXECUTAR)),--executar)
 
 up:
 	$(DC) up -d --build
@@ -207,6 +212,10 @@ help:
 	@echo "Verificação:"
 	@echo "  make verify                Tudo que a CI do PR checa (backend no container, frontend no host)"
 	@echo "  make verify-fast           Só o que mudou desde a main (T=caminho para escolher testes)"
+	@echo ""
+	@echo "Produção:"
+	@echo "  make rollback             Simula o rollback de produção (nada é disparado; TAG=<tag> escolhe a tag)"
+	@echo "  make rollback EXECUTAR=1  Dispara de verdade (confira a simulação antes; pede a tag digitada)"
 	@echo ""
 	@echo "Django:"
 	@echo "  make shell                 Open bash in web container"

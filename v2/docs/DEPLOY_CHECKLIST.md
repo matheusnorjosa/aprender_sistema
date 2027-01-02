@@ -52,6 +52,7 @@ gh workflow run promote.yml -f release=vYYYY.MM.DD-<sha7>
 - [ ] O agente `aprender-deployer` (VM01) lê o ponteiro, verifica com cosign contra o trusted-root pinado, aplica **por digest** em `127.0.0.1:9443` e confirma de dentro da VM (`confirm_localhost` em `deployer/apply.sh` = `/api/readyz/` + `/api/version/`)
 - [ ] **Gate de backup fresco**: o applier roda `deployer/hooks/check_backup.sh` e **recusa aplicar** se não houver dump com idade ≤ `BACKUP_MAX_AGE` (28h) e tamanho ≥ `BACKUP_MIN_SIZE` (1024B) em `/var/backups/aprender`. Ele só faz `stat` — **não** valida que o backup é restaurável (ver [BACKUP_OPERATIONS.md](BACKUP_OPERATIONS.md))
 - [ ] **Rollback** = promover a tag anterior pelo mesmo caminho gated: `gh workflow run promote.yml -f release=<tag-anterior>`
+- [ ] **`make rollback`** (em `v2/`) guia o rollback e é simulação por padrão: compara as migrations entre a tag alvo e a atual e recusa (saída 2) se alguma não for aditiva, confere a fila do promote e imprime o comando. `TAG=<tag>` escolhe a tag; `EXECUTAR=1` dispara o `promote.yml` com `rollback=true` e acompanha até `/api/version/` mostrar a tag. Ainda sem ensaio cronometrado em produção
 - [ ] **Promoção que cruza o DEF-32 (pedido de operação no Google)** (a primeira, que o leva; a volta para tag
       anterior a ele; o reavanço depois da volta): antes, no Redis do broker (DB 1), `LLEN celery` e
       `ZCARD unacked_index` em zero (só as contagens) e nenhuma `Solicitacao` com `gcal_status=PENDING`; depois,
